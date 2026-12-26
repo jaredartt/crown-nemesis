@@ -174,7 +174,8 @@ function startClock() {
       left = TURN_SECONDS;
       if (clock !== null) set({ clock: null });
     }
-    if (busy || document.hidden || useApp.getState().settingsOpen) return;
+    const app = useApp.getState();
+    if (busy || document.hidden || app.settingsOpen || app.tutorialOpen) return;
     const before = left;
     left -= passed;
     if (left <= 0) {

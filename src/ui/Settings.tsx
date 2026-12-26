@@ -1,5 +1,5 @@
 /** Volume and battle options, reachable from the menu and during a match. */
-import { IconX } from '@tabler/icons-react';
+import { IconSchool, IconUser, IconX } from '@tabler/icons-react';
 import { useEffect } from 'react';
 import { sfx } from '../audio/audio';
 import { useApp, type Volumes } from '../store/app';
@@ -11,7 +11,7 @@ const SLIDERS: [keyof Volumes, string][] = [
 ];
 
 export function Settings() {
-  const { volumes, setVolume, openSettings, duels, danger, fancy, toggle } = useApp();
+  const { volumes, setVolume, openSettings, duels, danger, fancy, toggle, player, openAccount, openTutorial, screen } = useApp();
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -58,6 +58,16 @@ export function Settings() {
             <i />
           </button>
         ))}
+        <div className="row links">
+          <button className="btn small" onClick={() => openTutorial(true)}>
+            <IconSchool /> Tutorial
+          </button>
+          {screen !== 'battle' && (
+            <button className="btn small ghost" onClick={() => openAccount(true)}>
+              <IconUser /> {player || 'Create account'}
+            </button>
+          )}
+        </div>
       </div>
     </div>
   );

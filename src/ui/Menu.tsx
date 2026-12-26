@@ -1,0 +1,126 @@
+/** The front door. The line under the title says what the thing under your pointer does. */
+import {
+  IconArrowLeft, IconBuildingStore, IconCards, IconEye, IconHammer, IconPlayerPlayFilled, IconRobot, IconSettings, IconTrophy,
+} from '@tabler/icons-react';
+import { useEffect, useState } from 'react';
+import type { Difficulty } from '../engine/ai';
+import { online } from '../net/config';
+import { currentCtx, deckProblem, isAdmin, useApp } from '../store/app';
+import { startBattle } from '../store/battle';
+
+type Panel = 'root' | 'play' | 'bots';
+
+const LEVELS: [Difficulty, string][] = [
+  ['easy', 'The bot plays loosely and misses chances.'],
+  ['normal', 'A fair fight.'],
+  ['hard', 'The bot weighs your answer before it moves.'],
+];
+
+const INTRO: Record<Panel, string> = { root: '', play: 'Who do you want to face?', bots: 'How hard should the bot be?' };
+
+export function Menu() {
+  const { go, decks, activeDeck, openSettings, difficulty, setDifficulty, player } = useApp();
+  const [panel, setPanel] = useState<Panel>('root');
+  const [hint, setHint] = useState('');
+  const deck = decks.find((d) => d.id === activeDeck) ?? decks[0];
+  const problem = deckProblem(currentCtx(), deck);
+
+  const open = (next: Panel) => {
+    setHint('');
+    setPanel(next);
+  };
+  const tip = (text: string) => ({
+    onPointerEnter: () => setHint(text),
+    onPointerLeave: () => setHint(''),
+    onFocus: () => setHint(text),
+    onBlur: () => setHint(''),
+  });
+  const versusBot = (level: Difficulty) => {
+    setDifficulty(level);
+    if (problem) go('decks');
+    else startBattle();
+  };
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const { settingsOpen, tutorialOpen } = useApp.getState();
+      if (e.key === 'Escape' && !settingsOpen && !tutorialOpen) setPanel((p) => (p === 'bots' ? 'play' : 'root'));
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  return (
+    <div className="menu">
+      <div className="title">
+        <h1>
+          Crown <span>Nemesis</span>
+        </h1>
+        <p aria-live="polite">{hint || INTRO[panel]}</p>
+      </div>
+      <nav key={panel}>
+        {panel === 'root' && (
+          <>
+            <button className="btn primary big" onClick={() => open('play')} {...tip('Face another player or a bot.')}>
+              <IconPlayerPlayFilled /> Play
+            </button>
+            <button className="btn big" onClick={() => go('decks')} {...tip('Choose your king and the cards you bring.')}>
+              <IconCards /> Decks
+            </button>
+            <button className="btn big" onClick={() => go('shop')} {...tip('New looks for your cards and board.')}>
+              <IconBuildingStore /> Shop
+            </button>
+            <button className="btn big" onClick={() => go('watch')} {...tip('Follow matches being played right now.')}>
+              <IconEye /> Watch
+            </button>
+            <div className="tiles">
+              <button className="btn big" onClick={() => openSettings(true)} aria-label="Settings" {...tip('Settings: sound, graphics and the tutorial.')}>
+                <IconSettings />
+              </button>
+              {isAdmin(player) && (
+                <button className="btn big" onClick={() => go('workshop')} aria-label="Workshop" {...tip('Workshop: edit cards, abilities and rules.')}>
+                  <IconHammer />
+                </button>
+              )}
+            </div>
+          </>
+        )}
+        {panel === 'play' && (
+          <>
+            <button
+              className={`btn primary big ${online ? '' : 'soon'}`}
+              onClick={() => (online ? go('ranked') : setHint('Playing against other people is opening soon.'))}
+              {...tip(online ? 'Play another person and climb the ladder.' : 'Playing against other people is opening soon.')}
+            >
+              <IconTrophy /> Ranked {!online && <em>Soon</em>}
+            </button>
+            <button className="btn big" onClick={() => open('bots')} {...tip('Practice against the computer.')}>
+              <IconRobot /> Vs bots
+            </button>
+            <button className="btn big ghost" onClick={() => open('root')}>
+              <IconArrowLeft /> Back
+            </button>
+          </>
+        )}
+        {panel === 'bots' && (
+          <>
+            {LEVELS.map(([level, text], i) => (
+              <button key={level} className={`btn big level ${difficulty === level ? 'primary' : ''}`} onClick={() => versusBot(level)} {...tip(text)}>
+                <span className="pips" aria-hidden>
+                  {[0, 1, 2].map((n) => (
+                    <i key={n} className={n <= i ? 'on' : ''} />
+                  ))}
+                </span>
+                {level}
+              </button>
+            ))}
+            <button className="btn big ghost" onClick={() => open('play')}>
+              <IconArrowLeft /> Back
+            </button>
+          </>
+        )}
+        <small>{problem ? `${deck.name}: ${problem}` : `${player ? `${player} · ` : ''}Playing with ${deck.name}`}</small>
+      </nav>
+    </div>
+  );
+}

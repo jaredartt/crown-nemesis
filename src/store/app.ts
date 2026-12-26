@@ -7,7 +7,7 @@ import { DEFAULT_RULES } from '../engine/rules';
 import type { CardDef, Ctx, Library, Rules } from '../engine/types';
 import { DATA_VERSION, scaleCards, scaleRules } from './migrate';
 
-export type Screen = 'loading' | 'menu' | 'decks' | 'workshop' | 'howto' | 'battle';
+export type Screen = 'loading' | 'menu' | 'decks' | 'workshop' | 'shop' | 'watch' | 'ranked' | 'battle';
 
 export interface SavedDeck {
   id: string;
@@ -34,6 +34,12 @@ interface AppState {
   settingsOpen: boolean;
   setVolume: (key: keyof Volumes, value: number) => void;
   openSettings: (open: boolean) => void;
+  player: string; // this player's name, empty until they make an account
+  accountOpen: boolean;
+  tutorialOpen: boolean;
+  setPlayer: (name: string) => void;
+  openAccount: (open: boolean) => void;
+  openTutorial: (open: boolean) => void;
   screen: Screen;
   edits: Record<string, CardDef>;
   rules: Rules;
@@ -76,6 +82,13 @@ export const useApp = create<AppState>()(
       settingsOpen: false,
       setVolume: (key, value) => set((s) => ({ volumes: { ...s.volumes, [key]: value } })),
       openSettings: (settingsOpen) => set({ settingsOpen }),
+      player: '',
+      accountOpen: false,
+      tutorialOpen: false,
+      // whoever has just made an account is shown around
+      setPlayer: (player) => set((s) => ({ player, accountOpen: false, tutorialOpen: s.tutorialOpen || !s.player })),
+      openAccount: (accountOpen) => set({ accountOpen, settingsOpen: false }),
+      openTutorial: (tutorialOpen) => set({ tutorialOpen, settingsOpen: false }),
       go: (screen) => set({ screen }),
       saveCard: (card) => set((s) => ({ edits: { ...s.edits, [card.id]: card } })),
       resetCard: (id) =>
@@ -139,7 +152,7 @@ export const useApp = create<AppState>()(
           }
         },
       })),
-      partialize: ({ edits, rules, decks, activeDeck, duels, danger, difficulty, fancy, volumes }) => ({ edits, rules, decks, activeDeck, duels, danger, difficulty, fancy, volumes }),
+      partialize: ({ edits, rules, decks, activeDeck, duels, danger, difficulty, fancy, volumes, player }) => ({ edits, rules, decks, activeDeck, duels, danger, difficulty, fancy, volumes, player }),
       merge: (saved, current) => {
         const data = (saved ?? {}) as Partial<AppState>;
         return { ...current, ...data, rules: { ...DEFAULT_RULES, ...data.rules } };
@@ -149,6 +162,9 @@ export const useApp = create<AppState>()(
 );
 
 const isCard = (c: CardDef) => !!c && typeof c.id === 'string' && typeof c.name === 'string' && !!c.art && Array.isArray(c.keywords);
+
+/** The one player who sees the Workshop. */
+export const isAdmin = (name: string) => name.toLowerCase() === 'jaredartt';
 
 export const libraryWith = (edits: Record<string, CardDef>): Library => ({ ...DEFAULT_LIBRARY, ...edits });
 

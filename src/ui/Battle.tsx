@@ -100,7 +100,7 @@ export function Battle({ stage }: { stage: Stage }) {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (useApp.getState().settingsOpen) return;
+      if (useApp.getState().settingsOpen || useApp.getState().tutorialOpen) return;
       if (e.key === 'Escape') cancel();
       if (e.key.toLowerCase() === 'e') endTurn();
     };
