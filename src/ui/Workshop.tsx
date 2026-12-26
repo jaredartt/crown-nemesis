@@ -1,5 +1,5 @@
 /** The card builder: every property of every card (and the rules) is edited here as pills. */
-import { IconArrowBackUp, IconCopy, IconDownload, IconPhotoUp, IconPlus, IconRestore, IconTrash, IconUpload, IconX } from '@tabler/icons-react';
+import { IconArrowBackUp, IconChevronLeft, IconCopy, IconDownload, IconEye, IconPhotoUp, IconPlus, IconRestore, IconTrash, IconUpload, IconX } from '@tabler/icons-react';
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { DEFAULT_LIBRARY } from '../data/cards';
 import { describeAbility, KEYWORDS, TRIGGERS, WHO } from '../engine/describe';
@@ -17,6 +17,9 @@ export function Workshop() {
   const [tab, setTab] = useState<'cards' | 'rules'>('cards');
   const [id, setId] = useState('keidos');
   const [query, setQuery] = useState('');
+  // on a phone the list and the editor each take the whole screen
+  const [open, setOpen] = useState(false);
+  const [peek, setPeek] = useState(false);
   const card = ctx.lib[id] ?? ctx.lib.keidos;
   const file = useRef<HTMLInputElement>(null);
   const builtIn = !!DEFAULT_LIBRARY[card.id];
@@ -29,14 +32,21 @@ export function Workshop() {
       : { ...structuredClone(card), id: newId, name: `${card.name} copy` };
     app.saveCard(copy);
     setId(newId);
+    setOpen(true);
   };
 
-  const download = () => {
+  const download = async () => {
+    const save = new File([app.exportData()], 'crown-nemesis-cards.json', { type: 'application/json' });
+    // phones get the share sheet (Save to Files, AirDrop...); computers a plain download
+    if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [save] })) {
+      await navigator.share({ files: [save] }).catch(() => {});
+      return;
+    }
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([app.exportData()], { type: 'application/json' }));
-    a.download = 'crown-nemesis-cards.json';
+    a.href = URL.createObjectURL(save);
+    a.download = save.name;
     a.click();
-    URL.revokeObjectURL(a.href);
+    setTimeout(() => URL.revokeObjectURL(a.href), 30_000);
   };
 
   return (
@@ -64,7 +74,7 @@ export function Workshop() {
           <input
             ref={file}
             type="file"
-            accept="application/json"
+            accept="application/json,.json"
             hidden
             onChange={async (e) => {
               const f = e.target.files?.[0];
@@ -79,7 +89,17 @@ export function Workshop() {
       {tab === 'rules' ? (
         <RulesEditor rules={app.rules} onChange={app.setRules} />
       ) : (
-        <div className="workshop-body">
+        <div className={`workshop-body ${open ? 'editing' : ''}`}>
+          <div className="phone-bar">
+            <button className="btn small ghost" onClick={() => setOpen(false)}>
+              <IconChevronLeft /> Cards
+            </button>
+            <Art card={card} crop={card.art.token} ratio={1} className="portrait" />
+            <strong>{card.name}</strong>
+            <button className="btn small" onClick={() => setPeek(true)}>
+              <IconEye /> View
+            </button>
+          </div>
           <nav className="card-index">
             <input placeholder="Search" value={query} onChange={(e) => setQuery(e.target.value)} />
             <button className="btn small" onClick={() => duplicate(true)}>
@@ -91,7 +111,13 @@ export function Workshop() {
                 .sort((a, b) => TYPES.indexOf(a.type) - TYPES.indexOf(b.type) || a.name.localeCompare(b.name))
                 .map((c) => (
                   <li key={c.id}>
-                    <button className={c.id === card.id ? 'on' : ''} onClick={() => setId(c.id)}>
+                    <button
+                      className={c.id === card.id ? 'on' : ''}
+                      onClick={() => {
+                        setId(c.id);
+                        setOpen(true);
+                      }}
+                    >
                       <Art card={c} crop={c.art.token} ratio={1} className="portrait" />
                       <span>{c.name}</span>
                       <small>{app.edits[c.id] ? 'edited' : c.type}</small>
@@ -124,6 +150,7 @@ export function Workshop() {
                   onClick={() => {
                     app.resetCard(card.id);
                     setId('keidos');
+                    setOpen(false);
                   }}
                 >
                   <IconTrash /> Delete
@@ -132,6 +159,11 @@ export function Workshop() {
             </div>
             <small className="note">Changes save by themselves and apply from your next match.</small>
           </aside>
+          {peek && (
+            <div className="peek" onClick={() => setPeek(false)}>
+              <CardFace card={card} ctx={ctx} detail />
+            </div>
+          )}
         </div>
       )}
     </div>
@@ -210,9 +242,15 @@ function CardEditor({ card, ctx, onChange }: { card: CardDef; ctx: Ctx; onChange
     const canvas = document.createElement('canvas');
     canvas.width = Math.round(bitmap.width * scale);
     canvas.height = Math.round(bitmap.height * scale);
-    canvas.getContext('2d')!.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    const paint = canvas.getContext('2d')!;
+    paint.fillStyle = '#d9d2d6';
+    paint.fillRect(0, 0, canvas.width, canvas.height);
+    paint.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    // Safari cannot write WebP and quietly hands back a huge PNG, too big to store
+    let src = canvas.toDataURL('image/webp', 0.85);
+    if (!src.startsWith('data:image/webp')) src = canvas.toDataURL('image/jpeg', 0.85);
     const centre = { x: 0.5, y: 0.5, zoom: 1 };
-    set({ art: { src: canvas.toDataURL('image/webp', 0.85), w: canvas.width, h: canvas.height, card: centre, token: centre } });
+    set({ art: { src, w: canvas.width, h: canvas.height, card: centre, token: centre } });
   };
 
   return (

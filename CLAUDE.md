@@ -1,0 +1,40 @@
+# Crown Nemesis
+
+Single-player 3D card tactics game (Vite, TypeScript, React HUD, three.js). Live at https://crownnemesis.com.
+
+The owner often asks for changes from an iPhone, through a cloud session. Keep replies short and in plain language.
+
+## Commands
+
+```bash
+npm ci
+npm test          # rules engine
+npx tsc --noEmit -p .
+npm run build
+npm run dev       # http://localhost:5173
+```
+
+## Publishing
+
+Every push to `main` runs `.github/workflows/deploy.yml`, which tests, builds and publishes to crownnemesis.com.
+
+A change the owner asks for is meant to end up live. If this session works on a branch, run the tests and the build, open a pull request, merge it when the owner says to publish, and check that the deploy run passed.
+
+## What the owner wants
+
+- Minimalist, professional, competitive look. Smooth ease-out motion. 2D cards standing in a 3D world.
+- White and near-black with a blue accent, rhomboid shapes. Titles in Cinzel 500, text in Lexend 400, Tabler icons.
+- Low-poly scenery, not smoothed high-poly.
+- The camera never moves with the mouse.
+- Health bars on the board show no numbers.
+- No ability is hard-coded: everything about a card is data that the Workshop can edit.
+- Music, sounds, skies and effects are downloaded open-source CC0 assets, credited in the README.
+- Everything must work on an iPhone. Check layouts at 375×812 with touch in mind.
+
+## Things to know
+
+- `src/engine/` has no UI code; change rules there and cover them in `tests/`.
+- Card edits made in the Workshop are saved in the player's browser. To change a card for everyone, edit `src/data/cards.ts`.
+- `public/` holds the finished art and models. The original drawings are not in this repository.
+- `blender/` rebuilds the scenery and needs Blender. It is not needed to build the game.
+- When changing the shape of saved data, raise `DATA_VERSION` and migrate in `src/store/migrate.ts`.

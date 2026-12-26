@@ -19,10 +19,12 @@ html, body, #root { height: 100%; overflow: hidden; }
 body {
   background: radial-gradient(120% 90% at 50% 8%, #8c86b8 0%, #4a4370 45%, #191428 100%);
   -webkit-tap-highlight-color: transparent;
-  user-select: none;
+  -webkit-user-select: none; user-select: none;
+  -webkit-touch-callout: none;
 }
+img { -webkit-user-drag: none; }
 button, input, select, textarea { font: inherit; color: inherit; }
-button { border: 0; background: none; cursor: pointer; }
+button { border: 0; background: none; cursor: pointer; touch-action: manipulation; }
 button:disabled { cursor: default; }
 :focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 h1, h2, h3, h4 { font-family: var(--title); font-weight: 500; }
@@ -306,7 +308,7 @@ footer {
 .page { position: fixed; inset: 0; display: flex; flex-direction: column; animation: fade 0.45s var(--ease); }
 .page > header { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; padding: 14px 18px; }
 .page h2 { font-size: 1.5rem; letter-spacing: 0.1em; text-transform: uppercase; }
-input, select, textarea { background: rgba(255, 255, 255, 0.1); border: 0; border-bottom: 2px solid rgba(255, 255, 255, 0.25); padding: 6px 10px; min-width: 0; user-select: text; }
+input, select, textarea { background: rgba(255, 255, 255, 0.1); border: 0; border-bottom: 2px solid rgba(255, 255, 255, 0.25); padding: 6px 10px; min-width: 0; -webkit-user-select: text; user-select: text; }
 input:focus, select:focus, textarea:focus { outline: 0; border-bottom-color: var(--blue); }
 option { color: var(--ink); }
 ul { list-style: none; }
@@ -373,6 +375,7 @@ ul { list-style: none; }
 .note { font-size: 0.7rem; opacity: 0.6; }
 .warn { margin: 0 16px 10px; padding: 8px 14px; background: #7a4a16; font-size: 0.82rem; }
 .btn.file { align-self: flex-start; }
+.phone-bar, .peek { display: none; }
 
 .howto-grid { flex: 1; overflow: auto; display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; align-content: start; padding: 0 18px 24px; width: min(980px, 100%); margin: 0 auto; }
 
@@ -425,10 +428,39 @@ ul { list-style: none; }
   .card-grid { flex: 1; min-height: 0; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
   .deck-list { max-height: 40%; }
   .deck-list .curve { display: none; }
-  .workshop-body { display: flex; flex-direction: column; overflow: auto; }
-  .card-index { max-height: 220px; flex: none; }
-  .editor, .workshop-preview { overflow: visible; flex: none; }
-  .workshop-preview .card { max-width: 260px; }
+  .workshop > header { gap: 8px 12px; padding: max(10px, env(safe-area-inset-top)) 10px 10px; }
+  .workshop > header h2 { font-size: 1.1rem; }
+  .workshop-body { display: flex; flex-direction: column; gap: 10px; overflow: auto; overscroll-behavior: contain; padding: 0 10px max(16px, env(safe-area-inset-bottom)); }
+  .editor.rules { min-height: 0; padding: 0 10px max(16px, env(safe-area-inset-bottom)); }
+  .workshop-body > * { flex: none; }
+  .workshop-body:not(.editing) > .editor, .workshop-body:not(.editing) > .workshop-preview, .workshop-body.editing > .card-index { display: none; }
+  .card-index ul { overflow: visible; }
+  .card-index > input { position: sticky; top: 0; z-index: 2; background: #241d36; }
+  .card-index li button { min-height: 52px; font-size: 0.95rem; gap: 12px; }
+  .card-index .portrait { width: 40px; height: 40px; }
+  .card-index small { font-size: 0.72rem; }
+  .workshop-body.editing > .phone-bar { display: flex; position: sticky; top: 0; z-index: 3; align-items: center; gap: 10px; padding: 8px; background: #1b1529; }
+  .phone-bar .portrait { width: 36px; height: 36px; flex: none; border-radius: 6px; }
+  .phone-bar strong { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-family: var(--title); font-weight: 500; }
+  .workshop-body > .editor, .workshop-body > .workshop-preview { overflow: visible; }
+  .workshop-preview > .card, .workshop-preview > .row:has(.token-preview) { display: none; }
+  .peek { display: grid; place-items: center; position: fixed; inset: 0; z-index: 12; padding: 24px; background: rgba(10, 7, 18, 0.84); animation: fade 0.25s var(--ease); }
+  .peek .card { width: min(340px, 86vw, 58vh); }
+}
+
+/* ───────── fingers: nothing smaller than a thumb, and 16px fields so iPhone never zooms in */
+@media (pointer: coarse), (max-width: 899px) {
+  input:not([type='range'], [type='color'], .name-input, .deck-name), select, textarea { font-size: 16px; }
+  select, .editor input:not([type='range']), .card-index > input { min-height: 44px; }
+  .stepper button { width: 44px; height: 44px; font-size: 1.3rem; }
+  .stepper input { width: 56px; height: 44px; }
+  .editor .pill { min-height: 40px; padding: 0.5em 1.2em; font-size: 0.85rem; }
+  .effect .icon-btn { width: 44px; height: 44px; }
+  .editor .tag-input { width: 130px; }
+  .crop label { width: 100%; font-size: 0.82rem; }
+  .crop label span { width: 92px; flex: none; }
+  .crop input { flex: 1; width: auto; height: 36px; }
+  .editor .btn.small { min-height: 42px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
