@@ -14,6 +14,7 @@ import {
   refresh, startBattle, startDrag, TURN_WARNING, useBattle,
 } from '../store/battle';
 import { Art, CardFace } from './CardFace';
+import { rich } from './marks';
 import { History } from './History';
 import { Zooms } from './Zoom';
 
@@ -88,7 +89,7 @@ export function Battle({ stage }: { stage: Stage }) {
   // keep the camera's board clear of the HUD
   useEffect(() => {
     // room for the history on the left and the card on the right; nothing that happens in a turn moves the view
-    stage.setInsets({ top: wide ? 76 : 92, bottom: cardW * 1.4 + (wide ? 36 : 76), left: wide ? 250 : 42, right: wide ? 250 : 6 });
+    stage.setInsets({ top: wide ? 76 : 92, bottom: cardW * 1.4 + (wide ? 92 : 84), left: wide ? 250 : 42, right: wide ? 250 : 6 });
     return () => stage.setInsets({ top: 0, bottom: 0, left: 0, right: 0 });
   }, [stage, cardW, wide]);
 
@@ -232,14 +233,14 @@ export function Battle({ stage }: { stage: Stage }) {
               <>End turn</>
             )}
           </button>
-          <div className="foe-info" title="Enemy coins and cards">
-            <span>
-              <IconCoinFilled /> {foe.coins}
-            </span>
-            <span>
-              <IconCards /> {foe.hand.length}
-            </span>
-          </div>
+        </div>
+        <div className="foe-info" title="Enemy coins and cards">
+          <span>
+            <IconCoinFilled /> {foe.coins}
+          </span>
+          <span>
+            <IconCards /> {foe.hand.length}
+          </span>
         </div>
       </footer>
 
@@ -292,13 +293,13 @@ function LifeBar({ life, max, side, ghost }: { life: number; max: number; side: 
   );
 }
 
-/** Fire Emblem style command list beside the unit that just moved. */
+/** The orders for the unit that just moved, listed right beside it. */
 function ActionMenu({ stage }: { stage: Stage }) {
   const { selection, busy, ctx } = useBattle();
   const ref = useRef<HTMLDivElement>(null);
   const sel = selection?.kind === 'unit' && selection.mode !== 'move' && !busy ? selection : null;
 
-  // follow the unit as the camera drifts
+  // follow the card as the camera drifts
   useEffect(() => {
     if (!sel) return;
     let frame = 0;
@@ -306,10 +307,13 @@ function ActionMenu({ stage }: { stage: Stage }) {
       frame = requestAnimationFrame(place);
       const el = ref.current;
       if (!el) return;
-      const p = stage.screenOf(sel.to);
-      const width = el.offsetWidth;
-      const left = p.x + 56 + width > window.innerWidth - 8 ? p.x - 56 - width : p.x + 56;
-      el.style.transform = `translate(${Math.max(8, left)}px, ${Math.min(Math.max(70, p.y - el.offsetHeight / 2), window.innerHeight - el.offsetHeight - 8)}px)`;
+      const tile = stage.tileRect(sel.to.x, sel.to.y);
+      const { offsetWidth: w, offsetHeight: h } = el;
+      const right = tile.right + 6 + w <= window.innerWidth - 6;
+      const x = right ? tile.right + 6 : Math.max(6, tile.left - 6 - w);
+      const y = Math.max(58, Math.min(tile.top + tile.height / 2 - h / 2, window.innerHeight - h - 8));
+      el.dataset.side = right ? 'right' : 'left';
+      el.style.transform = `translate(${x}px, ${y}px)`;
     };
     place();
     return () => cancelAnimationFrame(frame);
@@ -333,37 +337,41 @@ function ActionMenu({ stage }: { stage: Stage }) {
 
   return (
     <div className="action-menu" ref={ref}>
-      {sel.mode === 'menu' && (
-        <>
-          {options.attack && (
-            <button onClick={() => chooseMenu('attack')}>
-              <IconSwords /> Attack
+      {/* keyed by step, so each new list opens with its own motion */}
+      <div className="list" key={`${sel.uid}-${sel.mode}`}>
+        {sel.mode === 'menu' && (
+          <>
+            {options.attack && (
+              <button onClick={() => chooseMenu('attack')}>
+                <IconSwords /> Attack
+              </button>
+            )}
+            {options.ability && (
+              <button disabled={!options.ability.ready} onClick={() => chooseMenu('ability')}>
+                <IconSparkles /> {options.ability.name}
+              </button>
+            )}
+            {options.protect && (
+              <button onClick={() => chooseMenu('defend')} title="An ally next to this card takes less damage until your next turn">
+                <IconShield /> Protect
+              </button>
+            )}
+            <button onClick={() => chooseMenu('wait')}>
+              <IconCheck /> Wait
             </button>
-          )}
-          {options.ability && (
-            <button disabled={!options.ability.ready} onClick={() => chooseMenu('ability')}>
-              <IconSparkles /> {options.ability.name}
-            </button>
-          )}
-          {options.defend && (
-            <button onClick={() => chooseMenu('defend')} title="Take less damage until your next turn">
-              <IconShield /> Defend
-            </button>
-          )}
-          <button onClick={() => chooseMenu('wait')}>
-            <IconCheck /> Wait
+          </>
+        )}
+        {sel.mode === 'ability' && ab && <p>{rich(ctx, describeAbility(ctx, cardOf(ctx, options.unit)))}</p>}
+        {sel.mode === 'protect' && <p>Choose an ally next to this card</p>}
+        {needsConfirm && (
+          <button className="go" disabled={!locked} onClick={confirm}>
+            <IconCheck /> {locked ? 'Confirm' : 'Pick a target'}
           </button>
-        </>
-      )}
-      {sel.mode === 'ability' && ab && <p>{describeAbility(ctx, cardOf(ctx, options.unit))}</p>}
-      {needsConfirm && (
-        <button className="go" disabled={!locked} onClick={confirm}>
-          <IconCheck /> {locked ? 'Confirm' : 'Pick a target'}
+        )}
+        <button className="back" onClick={cancel}>
+          <IconX /> Back
         </button>
-      )}
-      <button onClick={cancel}>
-        <IconX /> Back
-      </button>
+      </div>
     </div>
   );
 }

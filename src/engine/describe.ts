@@ -1,5 +1,5 @@
 /** Turns ability pills into a plain sentence, so edited cards always describe themselves correctly. */
-import type { AbilityDef, CardDef, Condition, Ctx, Effect, Keyword, Trigger, Who } from './types';
+import type { AbilityDef, CardDef, Condition, Ctx, Effect, Keyword, StatusDef, Trigger, Who } from './types';
 
 export const KEYWORDS: Record<Keyword, { name: string; icon: string; text: string }> = {
   strikeFirst: { name: 'Quick', icon: 'bolt', text: 'Counters before the attack lands.' },
@@ -113,6 +113,21 @@ function effectText(ctx: Ctx, e: Effect, to: string, one: boolean): string {
     case 'draw':
       return `draw ${e.amount}`;
   }
+}
+
+/** What a status does to whoever has it, read from its own numbers. */
+export function describeStatus(d: StatusDef): string {
+  const parts: string[] = [];
+  if (d.turnStartDamage) parts.push(`takes ${d.turnStartDamage} damage at the start of its turn`);
+  if (d.strikeSelfDamage) parts.push(`takes ${d.strikeSelfDamage} damage when it strikes`);
+  if (d.bonusDamageTaken) parts.push(`takes ${d.bonusDamageTaken} extra damage`);
+  if (d.damageTakenMultiplier !== 1)
+    parts.push(d.damageTakenMultiplier === 0.5 ? 'takes half damage' : `takes ${Math.round(d.damageTakenMultiplier * 100)}% damage`);
+  if (d.blocksAction) parts.push("can't move or act");
+  let body = parts.join(', ') || (d.negative ? 'a curse' : 'a blessing');
+  if (d.expires === 'ownerTurnStart') body += ' until its next turn';
+  if (d.expires === 'ownerTurnEnd') body += ' until its turn ends';
+  return `${body.charAt(0).toUpperCase()}${body.slice(1)}.`;
 }
 
 export function describeAbility(ctx: Ctx, card: Pick<CardDef, 'type' | 'ability'>): string {

@@ -65,7 +65,7 @@ export function describeAction(ctx: Ctx, before: GameState, action: Action, even
 
   if (action.type === 'defend') {
     const u = units.get(action.uid);
-    return u ? [{ kind: 'defend', side, cardId: u.cardId, uid: action.uid, title: `${card(u.cardId)} defended`, results: results() }] : [];
+    return u ? [{ kind: 'defend', side, cardId: u.cardId, uid: action.uid, target: units.get(action.target), title: `${card(u.cardId)} protected ${name(action.target)}`, results: results() }] : [];
   }
 
   if (action.type === 'move') {

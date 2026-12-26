@@ -1,6 +1,6 @@
 /** Shader patches for the scenery: a light breeze for leaves, grass and banners, and surface texture. */
 import * as THREE from 'three';
-import { addDetail, detailUniforms, surfaceOf, type Surface } from './surface';
+import { addDetail, detailUniforms, quality, surfaceOf, type Surface } from './surface';
 
 export type WindKind = 'trees' | 'grass' | 'flags';
 
@@ -38,15 +38,45 @@ const FLAG_NORMAL = `{${FLAG}
   objectNormal = normalize(vec3(-fx, -fy, 1.0)) * sign(objectNormal.z);
 }`;
 
-/** Patch a material so that it sways, wears a detail texture, or both. */
+/** The sun as the shaders see it, refreshed every frame by the stage. */
+export const sunLight = { direction: { value: new THREE.Vector3(0, 1, 0) }, colour: { value: new THREE.Color() } };
+
+/** How much light comes through each thin surface. */
+const THIN: Partial<Record<Surface, number>> = { leaves: 0.34, grass: 0.16, fabric: 0.3 };
+
+// occlusion baked into the vertex colours (see blender/build_environment.py)
+const OCCLUSION = `#if defined( USE_COLOR ) || defined( USE_COLOR_ALPHA )
+  diffuseColor.rgb *= mix(vec3(1.0), vColor.rgb, uQuality);
+#endif`;
+
+// cheap subsurface scattering: leaves and banners glow when the sun is behind them
+const TRANSLUCENT = `
+  if (uQuality > 0.5) {
+    vec3 towardsSun = normalize((viewMatrix * vec4(uSunDirection, 0.0)).xyz);
+    float behind = pow(saturate(dot(geometryViewDir, -towardsSun) * 0.5 + 0.5), 2.0);
+    float wrap = saturate(dot(-geometryNormal, towardsSun) * 0.6 + 0.4);
+    reflectedLight.directDiffuse += diffuseColor.rgb * uSunColour * behind * wrap * uThin;
+  }`;
+
+/** Patch a material so that it sways, wears its surface maps, or both. */
 export function dress<T extends THREE.Material>(material: T, wind?: WindKind, surface?: Surface): T {
+  // ask for the maps now, so loading can wait for them
+  const detail = surface ? detailUniforms(surface) : null;
+  const thin = (surface && THIN[surface]) || 0;
   material.onBeforeCompile = (shader) => {
     let vertex = shader.vertexShader;
-    if (surface) {
-      Object.assign(shader.uniforms, detailUniforms(surface));
+    shader.uniforms.uQuality = quality;
+    if (detail) {
+      Object.assign(shader.uniforms, detail);
       const detailed = addDetail(vertex, shader.fragmentShader);
       vertex = detailed.vertex;
-      shader.fragmentShader = detailed.fragment;
+      shader.fragmentShader = detailed.fragment.replace('#include <color_fragment>', OCCLUSION);
+    } else if (shader.fragmentShader.includes('#include <color_fragment>')) {
+      shader.fragmentShader = `uniform float uQuality;\n${shader.fragmentShader.replace('#include <color_fragment>', OCCLUSION)}`;
+    }
+    if (thin) {
+      Object.assign(shader.uniforms, { uThin: { value: thin }, uSunDirection: sunLight.direction, uSunColour: sunLight.colour });
+      shader.fragmentShader = `uniform float uThin;\nuniform vec3 uSunDirection;\nuniform vec3 uSunColour;\n${shader.fragmentShader.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>${TRANSLUCENT}`)}`;
     }
     if (wind) {
       shader.uniforms.uWindTime = windTime;
@@ -57,7 +87,7 @@ export function dress<T extends THREE.Material>(material: T, wind?: WindKind, su
     shader.vertexShader = vertex;
   };
   // the textures and strengths are uniforms, so one program serves every surface
-  material.customProgramCacheKey = () => `dress-${wind ?? 'still'}-${surface ? 'detail' : 'plain'}-${material.type}`;
+  material.customProgramCacheKey = () => `dress-${wind ?? 'still'}-${surface ? 'detail' : 'plain'}-${thin ? 'thin' : 'solid'}-${material.type}`;
   return material;
 }
 

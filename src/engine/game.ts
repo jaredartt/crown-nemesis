@@ -1,8 +1,7 @@
 /** The rules engine: takes a state and an action, returns the next state plus the events to animate. */
 import { buildDeck, drawOne, random, returnToDeck, reweigh } from './draw';
 import {
-  abilityOptions, attackTargets, canAct, cardOf, dist, hasKeyword, homeRow, inside, itemTargets, maxLife, modifier,
-  reachable, selectTargets, silenced, stat, statusDef, statusesOf, summonTiles, unitAt, unitById,
+  abilityOptions, attackTargets, canAct, cardOf, dist, hasKeyword, homeRow, inside, itemTargets, maxLife, modifier, protectTargets, reachable, selectTargets, silenced, stat, statusDef, statusesOf, summonTiles, unitAt, unitById,
 } from './query';
 import type { AbilityDef, Action, Ctx, Effect, GameEvent, GameState, HitKind, PlayerState, Side, Trigger, Unit } from './types';
 
@@ -143,11 +142,13 @@ export function apply(ctx: Ctx, state: GameState, action: Action): Step {
     }
     case 'defend': {
       const u = unitById(s, action.uid);
-      if (!u || u.owner !== side || !canAct(ctx, u) || !statusDef(ctx, ctx.rules.guardStatus)) return illegal();
+      if (!u || u.owner !== side || !canAct(ctx, u)) return illegal();
+      const ally = protectTargets(ctx, s, u).find((t) => t.uid === action.target);
+      if (!ally) return illegal();
       u.acted = u.moved = true;
       const id = ctx.rules.guardStatus;
-      u.statuses = [...u.statuses.filter((x) => x.id !== id), { id, at: s.turn }];
-      r.events.push({ type: 'status', to: u.uid, status: id, on: true });
+      ally.statuses = [...ally.statuses.filter((x) => x.id !== id), { id, at: s.turn }];
+      r.events.push({ type: 'status', to: ally.uid, status: id, on: true });
       break;
     }
     case 'wait': {
@@ -367,6 +368,7 @@ function applyEffect(r: Run, e: Effect, source: Unit | null, side: Side, t: Unit
     }
     case 'status': {
       if (!statusDef(ctx, e.status)) break;
+      if (e.status === ctx.rules.guardStatus && source?.uid === t.uid) break; // no shielding yourself
       const existing = t.statuses.find((x) => x.id === e.status);
       if (existing) existing.at = s.turn;
       else {

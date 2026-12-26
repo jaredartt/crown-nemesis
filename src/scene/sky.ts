@@ -1,10 +1,13 @@
 /**
- * The sky and the light it casts. Four photographs (Poly Haven, CC0) cross-fade on a loop:
- * two minutes of day, two of night, with sunset and sunrise in between.
+ * The sky and the light it casts. Four skies (Poly Haven, CC0) cross-fade on a loop: two minutes of day,
+ * two of night, with sunset and sunrise in between. The photographs are what you see; their HDRI
+ * versions light the scenery.
  */
 import * as THREE from 'three';
+import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 
 type Name = 'day' | 'sunset' | 'night' | 'dawn';
+const NAMES: Name[] = ['day', 'sunset', 'night', 'dawn'];
 
 interface Look {
   sky: string; // hemisphere light from above
@@ -12,23 +15,23 @@ interface Look {
   fill: number;
   sun: string; // the sun, or the moon at night
   power: number;
-  from: [number, number, number];
   rim: string;
   rimPower: number;
   stars: number;
+  env: number; // how strongly the HDRI sky lights the scenery
 }
 
 const LOOKS: Record<Name, Look> = {
-  day: { sky: '#eaf2ff', ground: '#6d5a58', fill: 1.55, sun: '#fff0da', power: 2.2, from: [-4, 9, 5], rim: '#8fb0ff', rimPower: 0.55, stars: 0 },
-  sunset: { sky: '#efd9f2', ground: '#76586a', fill: 1.65, sun: '#ffbd8e', power: 1.85, from: [-6, 6, 4], rim: '#a98cff', rimPower: 0.75, stars: 0.15 },
-  night: { sky: '#a3b2ee', ground: '#3b3659', fill: 1.6, sun: '#c0d0ff', power: 1.3, from: [3, 9, 4], rim: '#7a86ff', rimPower: 0.8, stars: 1 },
-  dawn: { sky: '#ffeae6', ground: '#705a66', fill: 1.6, sun: '#ffd0a8', power: 1.85, from: [-7, 5.5, 4], rim: '#9fa8ff', rimPower: 0.7, stars: 0.1 },
+  day: { sky: '#eaf2ff', ground: '#6d5a58', fill: 1.5, sun: '#fff0da', power: 2.35, rim: '#8fb0ff', rimPower: 0.5, stars: 0, env: 0.3 },
+  sunset: { sky: '#f3c3b0', ground: '#5e4256', fill: 1.15, sun: '#ff8a3a', power: 2.7, rim: '#9a6cff', rimPower: 0.8, stars: 0.12, env: 0.24 },
+  night: { sky: '#6676c4', ground: '#1c1a34', fill: 0.62, sun: '#9db2ff', power: 0.75, rim: '#5966f0', rimPower: 0.55, stars: 1, env: 0.09 },
+  dawn: { sky: '#f8d6dc', ground: '#5c4356', fill: 1.15, sun: '#ffaf72', power: 2.5, rim: '#938fff', rimPower: 0.7, stars: 0.1, env: 0.28 },
 };
 
 export const CYCLE = 240;
 /** [seconds into the cycle, sky]: the first half is day, the second night. */
 const TIMELINE: [number, Name][] = [
-  [0, 'dawn'], [16, 'day'], [102, 'day'], [120, 'sunset'], [138, 'night'], [222, 'night'], [240, 'dawn'],
+  [0, 'dawn'], [28, 'day'], [88, 'day'], [116, 'sunset'], [148, 'night'], [212, 'night'], [240, 'dawn'],
 ];
 
 export function skyAt(seconds: number): { a: Name; b: Name; mix: number } {
@@ -38,6 +41,23 @@ export function skyAt(seconds: number): { a: Name; b: Name; mix: number } {
   const [to, b] = TIMELINE[i + 1];
   const k = (t - from) / (to - from);
   return { a, b, mix: k * k * (3 - 2 * k) };
+}
+
+/** When the sun rises and sets; the moon has the rest of the cycle. */
+const SUNRISE = -12;
+const SUNSET = 130;
+
+/**
+ * Where the sun or moon stands: a half circle from one side of the island to the other, so shadows
+ * swing round and stretch as it sinks. `up` falls to 0 at the horizon, where one hands over to the other.
+ */
+export function orbit(seconds: number) {
+  const t = ((((seconds - SUNRISE) % CYCLE) + CYCLE) % CYCLE) + SUNRISE;
+  const day = t < SUNSET;
+  const k = day ? (t - SUNRISE) / (SUNSET - SUNRISE) : (t - SUNSET) / (CYCLE + SUNRISE - SUNSET);
+  const height = Math.sin(Math.PI * k);
+  const edge = Math.min(1, Math.min(k, 1 - k) / 0.09);
+  return { x: Math.cos(Math.PI * k) * 10, y: 2.6 + height * 8.5, z: 3.5 + height * 2, up: edge * edge * (3 - 2 * edge) };
 }
 
 const vertex = /* glsl */ `
@@ -82,6 +102,18 @@ void main() {
   gl_FragColor = vec4(col, 1.0);
 }`;
 
+const envFragment = /* glsl */ `
+uniform sampler2D uA;
+uniform sampler2D uB;
+uniform float uMix;
+varying vec3 vDir;
+vec2 around(vec3 d) { return vec2(atan(d.z, d.x) / 6.2831853 + 0.5, asin(clamp(d.y, -1.0, 1.0)) / 3.14159265 + 0.5); }
+void main() {
+  vec2 uv = around(normalize(vDir));
+  // the sun disc is clipped: the directional light already plays the sun
+  gl_FragColor = vec4(min(mix(texture2D(uA, uv).rgb, texture2D(uB, uv).rgb, uMix), vec3(4.0)), 1.0);
+}`;
+
 export class Sky {
   readonly mesh: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
   private textures = {} as Record<Name, THREE.Texture>;
@@ -89,9 +121,29 @@ export class Sky {
   private sun = new THREE.DirectionalLight();
   private rim = new THREE.DirectionalLight();
   // half the matches open in daylight, half at night
-  private offset = Math.random() < 0.5 ? 30 : 150;
+  private offset = Math.random() < 0.5 ? 36 : 156;
+  private hdr = {} as Record<Name, THREE.DataTexture>;
+  private envScene = new THREE.Scene();
+  private envMaterial: THREE.ShaderMaterial;
+  private pmrem: THREE.PMREMGenerator;
+  private env: THREE.WebGLRenderTarget | null = null;
+  private envAt = { key: '', mix: 0, time: 0 };
+  private fancy = true;
+  /** 0 in daylight, 1 in the dead of night: the torches follow it. */
+  night = 0;
+  /** The direction and colour of the sun or moon, for materials that light themselves. */
+  readonly sunDirection = new THREE.Vector3(0, 1, 0);
+  readonly sunColour = new THREE.Color();
 
-  constructor(scene: THREE.Scene) {
+  constructor(private scene: THREE.Scene, renderer: THREE.WebGLRenderer) {
+    this.pmrem = new THREE.PMREMGenerator(renderer);
+    this.envMaterial = new THREE.ShaderMaterial({
+      vertexShader: 'varying vec3 vDir; void main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: envFragment,
+      uniforms: { uA: { value: null }, uB: { value: null }, uMix: { value: 0 } },
+      side: THREE.BackSide,
+    });
+    this.envScene.add(new THREE.Mesh(new THREE.SphereGeometry(10, 32, 16), this.envMaterial));
     const black = new THREE.DataTexture(new Uint8Array([20, 16, 34, 255]), 1, 1);
     black.needsUpdate = true;
     this.mesh = new THREE.Mesh(
@@ -116,14 +168,32 @@ export class Sky {
     this.mesh.renderOrder = -1000;
 
     this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(2048, 2048);
-    Object.assign(this.sun.shadow.camera, { left: -8, right: 8, top: 8, bottom: -8, near: 1, far: 30 });
-    this.sun.shadow.bias = -0.0006;
+    const size = matchMedia('(pointer: coarse)').matches ? 1024 : 2048;
+    this.sun.shadow.mapSize.set(size, size);
+    Object.assign(this.sun.shadow.camera, { left: -8, right: 8, top: 8, bottom: -8, near: 1, far: 36 });
+    this.sun.shadow.bias = -0.0005;
+    this.sun.shadow.normalBias = 0.02;
+    this.sun.shadow.radius = 3.5;
     this.rim.position.set(5, 4, -6);
     scene.add(this.mesh, this.hemi, this.sun, this.rim);
   }
 
+  setFancy(on: boolean) {
+    this.fancy = on;
+    this.sun.shadow.radius = on ? 3.5 : 1;
+    this.envAt.key = '';
+    if (!on) this.scene.environment = null;
+  }
+
   async load() {
+    const hdrLoader = new RGBELoader();
+    const lighting = Promise.all(
+      NAMES.map(async (name) => {
+        const texture = await hdrLoader.loadAsync(`sky/${name}.hdr`);
+        texture.wrapS = THREE.RepeatWrapping;
+        this.hdr[name] = texture;
+      }),
+    );
     const loader = new THREE.TextureLoader();
     await Promise.all(
       (Object.keys(LOOKS) as Name[]).map(async (name) => {
@@ -135,6 +205,23 @@ export class Sky {
         this.textures[name] = texture;
       }),
     );
+    await lighting;
+  }
+
+  /** Filter the blended sky into reflections and ambient light. Only when it has visibly changed. */
+  private light(a: Name, b: Name, mix: number, time: number) {
+    const key = a + b;
+    if (!this.fancy || !this.hdr[a] || !this.hdr[b]) return;
+    if (key === this.envAt.key && (Math.abs(mix - this.envAt.mix) < 0.07 || time - this.envAt.time < 1.5)) return;
+    const u = this.envMaterial.uniforms;
+    u.uA.value = this.hdr[a];
+    u.uB.value = this.hdr[b];
+    u.uMix.value = mix;
+    const next = this.pmrem.fromScene(this.envScene);
+    this.scene.environment = next.texture;
+    this.env?.dispose();
+    this.env = next;
+    this.envAt = { key, mix, time };
   }
 
   update(time: number, camera: THREE.PerspectiveCamera) {
@@ -153,15 +240,22 @@ export class Sky {
     const to = LOOKS[b];
     const n = (x: number, y: number) => x + (y - x) * mix;
     const colour = (target: THREE.Color, x: string, y: string) => target.set(x).lerp(scratch.set(y), mix);
-    u.uStars.value = n(from.stars, to.stars);
+    const arc = orbit(time + this.offset);
+    const env = this.fancy && this.env ? n(from.env, to.env) : 0;
+    u.uStars.value = this.night = n(from.stars, to.stars);
     colour(this.hemi.color, from.sky, to.sky);
     colour(this.hemi.groundColor, from.ground, to.ground);
-    this.hemi.intensity = n(from.fill, to.fill);
+    // the sky's own light takes over part of the flat fill; a low sun leaves a little more of it
+    this.hemi.intensity = n(from.fill, to.fill) * (env ? 0.72 : 1) + (1 - arc.up) * 0.2;
+    this.scene.environmentIntensity = env;
     colour(this.sun.color, from.sun, to.sun);
-    this.sun.intensity = n(from.power, to.power);
-    this.sun.position.set(n(from.from[0], to.from[0]), n(from.from[1], to.from[1]), n(from.from[2], to.from[2]));
+    this.sun.intensity = n(from.power, to.power) * arc.up;
+    this.sun.position.set(arc.x, arc.y, arc.z);
+    this.sunDirection.copy(this.sun.position).normalize();
+    this.sunColour.copy(this.sun.color).multiplyScalar(this.sun.intensity);
     colour(this.rim.color, from.rim, to.rim);
     this.rim.intensity = n(from.rimPower, to.rimPower);
+    this.light(a, b, mix, time);
   }
 }
 

@@ -22,7 +22,7 @@ npm run build    # static site in dist/
 - A deck is 1 king or queen plus 15 units, structures and items, with no repeats. You hold 4 cards.
 - Each turn you gain 2 coins (unspent coins carry over) and your hand refills.
 - Summon next to one of your own cards. A summoned card usually waits a turn.
-- Every card can move, then attack, use its ability or defend, once per turn.
+- Every card can move, then attack, use its ability or protect an ally next to it, once per turn.
 - You have one minute per turn, and may swap one card from your hand each turn. A turn with nothing left to do ends by itself.
 - An attack deals full strength. The target strikes back with half, rounded up, if its reach allows.
 - Defeated cards and used items return to the deck.
@@ -66,11 +66,14 @@ node scripts/compose-renders.mjs
 
 - Character art: the Crown Nemesis project. All rights reserved; not for reuse.
 - Scenery models: [Nature Kit by Kenney](https://kenney.nl/assets/nature-kit), CC0 (`blender/kit/LICENSE-kenney-nature-kit.txt`)
-- Sky photographs: [Poly Haven](https://polyhaven.com), CC0 (Kloofendal 48d, Belfast Sunset, Qwantani Night, Kloppenheim 06)
+- Sky photographs and lighting: [Poly Haven](https://polyhaven.com), CC0 (Kloofendal 48d, Belfast Sunset, Qwantani Night, Kloppenheim 06)
 - Menu music: [Medieval: The Old Tower Inn](https://opengameart.org/content/medieval-the-old-tower-inn) by RandomMind, CC0
 - Battle music: [Heartfelt Battle](https://opengameart.org/content/heartfelt-battle-loopable-fantasy-stringspianohorn) by request, CC0
 - Sound effects: [50 RPG sound effects](https://opengameart.org/content/50-rpg-sound-effects) and [Interface Sounds](https://opengameart.org/content/interface-sounds) by Kenney, CC0
-- Battle effects: [Brackeys' VFX Bundle](https://brackeysgames.itch.io/brackeys-vfx-bundle), CC0. Sprite sheets by CodeManu and flipbooks by Thomas Iché, resized to WebP in `public/vfx/`
+- Battle effects: sample effects from the [Effekseer](https://effekseer.github.io) community, CC0, by the Effekseer team, tktk, MAGICALxSPIRAL, AndrewFM and NextSoft, via [effekseer-sample-effects](https://github.com/mrxz/effekseer-sample-effects) (`public/effects/`)
+- Effect player: [EffekseerForWebGL](https://github.com/effekseer/EffekseerForWebGL), MIT (`public/effekseer/LICENSE.txt`)
+- Torch flame: flipbook by Thomas Iché from [Brackeys' VFX Bundle](https://brackeysgames.itch.io/brackeys-vfx-bundle), CC0 (`public/vfx/flame.webp`)
+- Surface textures: [Poly Haven](https://polyhaven.com), CC0 (`public/surface/`)
 - Icons: [Tabler Icons](https://tabler.io/icons), MIT
 - Fonts: Cinzel and Lexend, SIL Open Font License
 - Card draw weighting follows the behaviour documented for Stormbound by [Stormbound Kitty](https://stormbound-kitty.com/drawing-mechanics)

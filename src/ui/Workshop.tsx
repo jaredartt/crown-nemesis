@@ -554,7 +554,7 @@ function RulesEditor({ rules, onChange }: { rules: Rules; onChange: (r: Rules) =
           <Stepper label="Counter strength" value={rules.counterRatio} min={0} max={1} step={0.25} onChange={(counterRatio) => set({ counterRatio })} />
           <Stepper label="Card swaps per turn" value={rules.cyclesPerTurn} min={0} max={3} onChange={(cyclesPerTurn) => set({ cyclesPerTurn })} />
         </div>
-        <Select label="Defend gives" value={rules.guardStatus} options={[['', 'nothing (no Defend)'], ...rules.statuses.map((s) => [s.id, s.name] as [string, string])]} onChange={(guardStatus) => set({ guardStatus })} />
+        <Select label="Protect gives" value={rules.guardStatus} options={[['', 'nothing (no Protect)'], ...rules.statuses.map((s) => [s.id, s.name] as [string, string])]} onChange={(guardStatus) => set({ guardStatus })} />
       </Block>
       {rules.statuses.map((s, i) => (
         <Block key={s.id} title={s.name}>

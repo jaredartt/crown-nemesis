@@ -3,9 +3,7 @@
  * leaves the best position, so any ability built in the Workshop works without special code.
  */
 import { apply, type DeckList } from './game';
-import {
-  abilityOptions, attackTargets, canAct, cardOf, dist, itemTargets, reachable, stat, statusesOf, summonTiles,
-} from './query';
+import { abilityOptions, attackTargets, canAct, cardOf, dist, itemTargets, protectTargets, reachable, stat, statusesOf, summonTiles } from './query';
 import type { Action, Ctx, GameState, Side, Unit } from './types';
 
 const POINT = 0.1; // life and strength run to about a hundred; weigh ten of them as one
@@ -112,7 +110,7 @@ function options(ctx: Ctx, s: GameState, careless: boolean): Option[] {
       const after = moving ? apply(ctx, s, prefix[0]).state : s;
       const moved = after.units.find((m) => m.uid === u.uid)!;
       consider([...prefix, { type: 'wait', uid: u.uid }]);
-      consider([...prefix, { type: 'defend', uid: u.uid }]);
+      for (const t of protectTargets(ctx, after, moved)) consider([...prefix, { type: 'defend', uid: u.uid, target: t.uid }]);
       for (const t of attackTargets(ctx, after, moved)) consider([...prefix, { type: 'attack', uid: u.uid, target: t.uid }], 0.4);
       const opts = abilityOptions(ctx, after, moved);
       if (!opts) continue;

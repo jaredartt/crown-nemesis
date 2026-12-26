@@ -18,6 +18,9 @@ export function App() {
   const [progress, setProgress] = useState(0);
   const [failed, setFailed] = useState<string | null>(null);
 
+  const fancy = useApp((s) => s.fancy);
+  useEffect(() => stage?.setFancy(fancy), [stage, fancy]);
+
   // on the menu, slide the diorama to the right of the title
   useEffect(() => {
     if (!stage || screen !== 'menu') return;
@@ -157,7 +160,7 @@ function HowTo() {
         `You gain ${rules.coinsPerTurn} coins, and your hand refills to ${rules.handSize}. Coins you do not spend are kept.`,
         'Drag a card onto the board, or click it and then the tile. Units and structures go next to one of yours, and most wait a turn before acting.',
         'Items can be used on any valid target, then go back into your deck.',
-        'Each unit may move, then attack, use its ability, defend (taking less damage until your next turn) or wait.',
+        'Each unit may move, then attack, use its ability, protect an ally next to it (that ally takes half damage until your next turn) or wait.',
         `You may swap ${rules.cyclesPerTurn === 1 ? 'one card' : `${rules.cyclesPerTurn} cards`} from your hand for a new draw each turn.`,
         'Who goes first is random. Your turn ends by itself when there is nothing left to do.',
       ],

@@ -1,0 +1,8 @@
+{
+  "name": "Crown Nemesis",
+  "short_name": "Crown Nemesis",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#161222",
+  "theme_color": "#161222"
+}

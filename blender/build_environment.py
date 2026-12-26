@@ -185,7 +185,9 @@ def banner(x, y, colour):
 
     windy['wind_flags'].append(grid('cloth', 8, 14, cloth, mat(colour)))
     windy['wind_flags'].append(grid('crest', 4, 4, crest, mat('#f4efe8')))
-    static.append(gem('finial', 0.07, 0.12, mat('#e3c171', 0.35, 0.2, 0.4), (x, y, 1.34)))
+    # an iron bowl with a brass lip; the game lights the fire in it
+    static.append(cyl('brazier', 0.055, 0.115, 0.13, mat('#4a3c48'), (x, y, 1.3), seg=8))
+    static.append(cyl('brazier_lip', 0.135, 0.135, 0.035, mat('#e3c171', 0.35, 0.2, 0.4), (x, y, 1.375), seg=8, bevel=0.008))
 
 
 for x in (-2.95, 2.95):
@@ -219,12 +221,61 @@ join(static, 'scenery')
 for name, objects in windy.items():
     join(objects, name)
 
+
+def refine(o, longest):
+    """Cut long edges so there are vertices to hold the baked shading. Flat faces keep their shape."""
+    bm = bmesh.new()
+    bm.from_mesh(o.data)
+    bmesh.ops.triangulate(bm, faces=bm.faces)
+    for _ in range(7):
+        edges = [e for e in bm.edges if e.calc_length() > longest]
+        if not edges:
+            break
+        bmesh.ops.subdivide_edges(bm, edges=edges, cuts=1)
+        bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 3])
+    bm.to_mesh(o.data)
+    bm.free()
+
+
+def bake_occlusion():
+    """Ambient occlusion, rendered once into the vertex colours."""
+    scene = bpy.context.scene
+    scene.render.engine = 'CYCLES'
+    scene.cycles.samples = 96
+    if scene.world is None:
+        scene.world = bpy.data.worlds.new('w')
+    scene.world.light_settings.distance = 0.8
+    for o in [o for o in scene.collection.all_objects if o.type == 'MESH' and not o.hide_render]:
+        if o.name == 'scenery':
+            refine(o, 0.32)
+        me = o.data
+        while me.color_attributes:
+            me.color_attributes.remove(me.color_attributes[0])
+        layer = me.color_attributes.new('Color', 'FLOAT_COLOR', 'POINT')
+        me.color_attributes.active_color = layer
+        bpy.ops.object.select_all(action='DESELECT')
+        o.select_set(True)
+        bpy.context.view_layer.objects.active = o
+        bpy.ops.object.bake(type='AO', target='VERTEX_COLORS')
+        values = [0.0] * (len(layer.data) * 4)
+        layer.data.foreach_get('color', values)
+        # soften: deepest corners keep a little light
+        for i in range(0, len(values), 4):
+            v = 0.42 + 0.58 * values[i] ** 0.8
+            values[i] = values[i + 1] = values[i + 2] = v
+        layer.data.foreach_set('color', values)
+        print('BAKED', o.name, len(layer.data))
+
+
 # floating crystals stay separate so the game can bob them
 for i, (x, y, z, s) in enumerate([(-5.6, 0.2, 0.9, 1.0), (5.7, 0.9, 1.3, 1.25), (-4.9, -3.6, 0.35, 0.65),
                                   (5.2, -3.4, 0.6, 0.8), (0.0, 5.6, 1.2, 1.4)]):
     g = gem(f'crystal_{i}', 0.2 * s, 0.38 * s, mat('#9fb8ee', 0.2, 0.55), (x, y, z))
 
+bake_occlusion()
+
 out = os.path.join(ROOT, 'public', 'models', 'environment.glb')
-bpy.ops.export_scene.gltf(filepath=out, export_format='GLB', export_yup=True, export_apply=True)
+bpy.ops.export_scene.gltf(filepath=out, export_format='GLB', export_yup=True, export_apply=True,
+                          export_vertex_color='ACTIVE', export_all_vertex_colors=True, export_active_vertex_color_when_no_material=True)
 print('EXPORTED', out, os.path.getsize(out), 'tris', sum(len(p.vertices) - 2 for o in bpy.data.objects
                                                         if o.type == 'MESH' for p in o.data.polygons))

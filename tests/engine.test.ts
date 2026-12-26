@@ -135,13 +135,17 @@ describe('combat', () => {
     expect(get(n, d.uid).life).toBe(49);
   });
 
-  it('can defend instead of striking, until its next turn', () => {
+  it('can protect an adjacent ally instead of striking, until its next turn', () => {
     let s = arena();
     const d = put(s, 'wuzu', 0, 1, 2); // life 81
+    const guard = put(s, 'dorme', 0, 0, 2);
     const a = put(s, 'mako', 1, 1, 1); // strength 31
-    s = run(s, { type: 'defend', uid: d.uid });
-    expect(get(s, d.uid).acted).toBe(true);
-    expect(apply(ctx, s, { type: 'attack', uid: d.uid, target: a.uid }).events).toHaveLength(0);
+    // never yourself, never an enemy
+    expect(apply(ctx, s, { type: 'defend', uid: guard.uid, target: guard.uid }).events).toHaveLength(0);
+    expect(apply(ctx, s, { type: 'defend', uid: d.uid, target: a.uid }).events).toHaveLength(0);
+    s = run(s, { type: 'defend', uid: guard.uid, target: d.uid });
+    expect(get(s, guard.uid).acted).toBe(true);
+    expect(get(s, guard.uid).statuses).toHaveLength(0);
     s = run(s, { type: 'endTurn' });
     s = run(s, { type: 'attack', uid: a.uid, target: d.uid });
     expect(get(s, d.uid).life).toBe(65);

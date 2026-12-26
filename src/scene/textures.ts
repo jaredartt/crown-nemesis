@@ -7,6 +7,9 @@ import { iconUrl } from '../ui/icons';
 
 export const TEAM = ['#2f6bff', '#d0445c'] as const;
 
+/** Width over height of the picture on a card: a 5:7 card less the name plate under it. */
+export const ART_RATIO = 100 / 104;
+
 /** Where to draw the whole image so that it covers a cw×ch frame focused on the crop point. */
 export function cropRect(art: Pick<CardArt, 'w' | 'h'>, crop: Crop, cw: number, ch: number) {
   const scale = Math.max(cw / art.w, ch / art.h) * Math.max(1, crop.zoom);
@@ -14,6 +17,17 @@ export function cropRect(art: Pick<CardArt, 'w' | 'h'>, crop: Crop, cw: number, 
   const h = art.h * scale;
   const clamp = (v: number, min: number) => Math.min(0, Math.max(min, v));
   return { x: clamp(cw / 2 - crop.x * w, cw - w), y: clamp(ch / 2 - crop.y * h, ch - h), w, h };
+}
+
+/**
+ * The crop for a frame that may be shorter than the 5:7 card it was chosen for: keep the same framing and
+ * trim mostly from the bottom, where faces aren't.
+ */
+export function frameRect(art: Pick<CardArt, 'w' | 'h'>, crop: Crop, cw: number, ch: number) {
+  const full = cw * 1.4;
+  if (ch >= full - 0.5) return cropRect(art, crop, cw, ch);
+  const r = cropRect(art, crop, cw, full);
+  return { ...r, y: Math.min(0, Math.max(ch - r.h, r.y - (full - ch) * 0.14)) };
 }
 
 const images = new Map<string, HTMLImageElement>();
@@ -68,7 +82,7 @@ function drawArt(g: CanvasRenderingContext2D, art: CardArt, crop: Crop, x: numbe
   g.fillStyle = '#d9d2d6';
   g.fillRect(x, y, w, h);
   if (!img || !img.width) return void loadImage(art.src);
-  const r = cropRect(art, crop, w, h);
+  const r = crop === art.card ? frameRect(art, crop, w, h) : cropRect(art, crop, w, h);
   g.save();
   g.beginPath();
   g.rect(x, y, w, h);
@@ -186,11 +200,12 @@ export function paintCard(canvas: HTMLCanvasElement, card: CardDef, owner: 0 | 1
   g.fillStyle = '#ffffff';
   roundRect(g, 0, 0, W, H, W * 0.07);
   g.fill();
-  drawArt(g, card.art, card.art.card, W * 0.045, W * 0.045, W * 0.91, H - W * 0.09);
+  const plate = H * 0.745; // the picture stops here
+  drawArt(g, card.art, card.art.card, W * 0.045, W * 0.045, W * 0.91, plate - W * 0.045);
   g.fillStyle = 'rgba(255,255,255,.95)';
   g.beginPath();
-  g.moveTo(W * 0.045, H * 0.8);
-  g.lineTo(W * 0.955, H * 0.77);
+  g.moveTo(W * 0.045, plate);
+  g.lineTo(W * 0.955, plate - H * 0.022);
   g.lineTo(W * 0.955, H - W * 0.045);
   g.lineTo(W * 0.045, H - W * 0.045);
   g.fill();
@@ -202,7 +217,7 @@ export function paintCard(canvas: HTMLCanvasElement, card: CardDef, owner: 0 | 1
     g.font = `500 ${size}px Cinzel, serif`;
     size -= 1;
   } while (g.measureText(card.name).width > W * 0.82 && size > 8);
-  g.fillText(card.name, W / 2, H * 0.875);
+  g.fillText(card.name, W / 2, H * 0.86);
   g.fillStyle = TEAM[owner];
   rhombusPath(g, W * 0.15, W * 0.16, W * 0.1, W * 0.12);
   g.fill();

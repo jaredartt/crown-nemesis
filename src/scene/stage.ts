@@ -6,6 +6,9 @@ import { statusDef } from '../engine/query';
 import { DEFAULT_RULES } from '../engine/rules';
 import type { Ctx, GameEvent, GameState, Side, VfxName } from '../engine/types';
 import { arrowGeometry } from './arrow';
+import { Motes, Torches } from './atmosphere';
+import { setGrade } from './grade';
+import { quality, surfacesReady } from './surface';
 import { Birds } from './birds';
 import { CameraRig, type Insets } from './camera';
 import { makeDecal, makeFlyingCard, makeTile, MARKS, TILE, TILT, REST_Y, Token, TOKEN, type MarkKind } from './meshes';
@@ -13,7 +16,7 @@ import { Sky } from './sky';
 import { loadImage, tokenInfo } from './textures';
 import { easeBack, easeIn, easeInOut, easeOut, easeOutSoft, linear, Tweens } from './tween';
 import { Effects } from './vfx';
-import { dress, dressScenery, windTime, type WindKind } from './wind';
+import { dress, dressScenery, sunLight, windTime, type WindKind } from './wind';
 
 export interface Tile {
   x: number;
@@ -58,9 +61,12 @@ export class Stage {
   private dim: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
   private crystals: THREE.Object3D[] = [];
   private birds = new Birds();
+  private torches = new Torches();
+  private motes = new Motes();
   private sky: Sky;
-  private fx = new Effects(this.scene, this.tweens);
+  private fx!: Effects;
   private casting?: VfxName; // the look chosen for the ability being played
+  private flying = new Set<ReturnType<typeof makeFlyingCard>>(); // cards still in the air
   private observer: ResizeObserver;
   private frame = 0;
   private generation = 0; // bumped on reset so a stale animation stops itself
@@ -78,12 +84,14 @@ export class Stage {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    setGrade(this.renderer, true);
+    this.fx = new Effects(this.renderer, this.tweens);
     container.appendChild(this.renderer.domElement);
     this.popups.className = 'popups';
     container.appendChild(this.popups);
 
-    this.sky = new Sky(this.scene);
+    this.sky = new Sky(this.scene, this.renderer);
 
     this.dim = new THREE.Mesh(
       new THREE.PlaneGeometry(30, 30),
@@ -93,7 +101,7 @@ export class Stage {
     this.dim.renderOrder = 10;
     this.dim.visible = false;
     this.rig.camera.add(this.dim);
-    this.scene.add(this.rig.camera, this.board, this.path, this.cursor, this.birds.group);
+    this.scene.add(this.rig.camera, this.board, this.path, this.cursor, this.birds.group, this.torches.group, this.motes.points);
     this.buildBoard(4, 5);
 
     const el = this.renderer.domElement;
@@ -115,7 +123,8 @@ export class Stage {
 
   async load(onProgress: (k: number) => void) {
     const sky = this.sky.load();
-    const effects = this.fx.load();
+    // effects arrive in their own time; nothing waits for them
+    void this.fx.load();
     const gltf = await new GLTFLoader().loadAsync('models/environment.glb', (e) => onProgress(e.total ? e.loaded / e.total : 0.5));
     gltf.scene.traverse((o) => {
       if (o instanceof THREE.Mesh) {
@@ -133,10 +142,18 @@ export class Stage {
       dressScenery(part, wind);
     }
     this.scene.add(gltf.scene);
-    await Promise.all([sky, effects]);
+    await Promise.all([sky, surfacesReady()]);
     // compile shaders now so the first turn doesn't stutter
     this.renderer.compile(this.scene, this.rig.camera);
     onProgress(1);
+  }
+
+  /** The settings switch: surface maps, occlusion, sky light, soft shadows, particles, scattering and grade. */
+  setFancy(on: boolean) {
+    quality.value = on ? 1 : 0;
+    this.sky.setFancy(on);
+    setGrade(this.renderer, on);
+    this.motes.points.visible = on;
   }
 
   private buildBoard(width: number, height: number) {
@@ -172,6 +189,7 @@ export class Stage {
   dispose() {
     cancelAnimationFrame(this.frame);
     this.observer.disconnect();
+    this.fx.dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();
     this.popups.remove();
@@ -187,15 +205,25 @@ export class Stage {
     this.rig.update(dt);
     this.sky.update(this.time, this.rig.camera);
     windTime.value = this.time;
+    sunLight.direction.value.copy(this.sky.sunDirection);
+    sunLight.colour.value.copy(this.sky.sunColour);
+    this.torches.update(this.time, this.sky.night);
+    if (this.motes.points.visible) this.motes.update(this.time, this.sky.night);
     this.birds.update(this.time);
     for (const [i, c] of this.crystals.entries()) {
       c.position.y = c.userData.y + Math.sin(this.time * 0.8 + i * 1.7) * 0.14;
       c.rotation.y += dt * 0.35;
     }
     const pulse = 0.86 + Math.sin(this.time * 3.4) * 0.14;
-    for (const mark of this.marks) if (mark.visible) mark.material.opacity = mark.userData.opacity * pulse;
+    this.marks.forEach((mark, i) => {
+      if (!mark.visible) return;
+      // tiles you may summon onto breathe white, one after the next
+      const wave = 0.5 + 0.5 * Math.sin(this.time * 2.7 - ((i % this.width) + Math.floor(i / this.width)) * 0.55);
+      mark.material.opacity = mark.userData.kind === 'summon' ? 0.16 + 0.62 * wave * wave : mark.userData.opacity * pulse;
+    });
     this.cursor.scale.setScalar(1.02 + Math.sin(this.time * 4) * 0.035);
     this.renderer.render(this.scene, this.rig.camera);
+    this.fx.draw(dt, this.rig.camera);
   };
 
   // ───────────────────────── input and view
@@ -275,6 +303,7 @@ export class Stage {
       if (kind) {
         mesh.material.color.set(MARKS[kind].color);
         mesh.userData.opacity = MARKS[kind].opacity;
+        mesh.userData.kind = kind;
       }
     });
   }
@@ -312,10 +341,14 @@ export class Stage {
     this.watch(0);
     for (const t of this.tokens.values()) t.dispose();
     this.tokens.clear();
+    // a match left mid-summon must not leave its card hanging in the air
+    for (const card of this.flying) card.dispose();
+    this.flying.clear();
     this.setMarks(new Map());
     this.setPath(null);
     this.setCursor(null);
     this.popups.replaceChildren();
+    this.fx.stop();
     this.hideDim();
     this.rig.frozen = false;
     this.on.duel(null);
@@ -432,6 +465,7 @@ export class Stage {
     const flat = new THREE.Quaternion().setFromEuler(new THREE.Euler(TILT, 0, 0));
     token.group.visible = false;
     const flying = makeFlyingCard(token.card, e.side);
+    this.flying.add(flying);
     this.scene.add(flying.mesh);
     const from = e.fromHand ? this.handPose(e.side) : { p: rest.clone().add(new V(0, 3.4, e.side === 0 ? 1.6 : -1.6)), q: flat, s: 1.1 };
     flying.mesh.position.copy(from.p);
@@ -465,8 +499,8 @@ export class Stage {
     flying.dispose();
     token.group.visible = true;
     sfx('summon');
-    void this.fx.play(e.side === 0 ? 'ring' : 'firering', rest.clone().setY(0.04), { size: 1.9, flat: true, grow: 0.4 });
-    void this.fx.play('smoke', rest.clone().setY(0.15), { size: 1.5, opacity: 0.55, grow: 0.5 });
+    void this.fx.play(e.side === 0 ? 'ring' : 'firering', rest.clone().setY(0.04), { size: 1.9, flat: true });
+    void this.fx.play('smoke', rest.clone().setY(0.15), { size: 1.5 });
     this.rig.shake(0.05);
     await this.tweens.run(0.22, (k) => token.group.scale.setScalar(1 + 0.12 * (1 - k)), easeBack);
   }
@@ -498,6 +532,7 @@ export class Stage {
     const target = this.tokens.get(e.target);
     if (!target) return;
     const flying = makeFlyingCard(card, e.side);
+    this.flying.add(flying);
     this.scene.add(flying.mesh);
     const from = this.handPose(e.side);
     flying.mesh.position.copy(from.p);
@@ -538,7 +573,7 @@ export class Stage {
         x === tx && y === ty ? easeOut : linear,
       );
     }
-    void this.fx.play('smoke', token.group.position.clone().setY(0.08), { size: 0.9, opacity: 0.4, grow: 0.5, duration: 0.4 });
+    void this.fx.play('smoke', token.group.position.clone().setY(0.08), { size: 0.9, duration: 0.4 });
   }
 
   /** Show a move before it is committed. */
@@ -548,7 +583,8 @@ export class Stage {
 
   /** Where an effect on this card is drawn. */
   private over(token: Token) {
-    return token.group.position.clone().add(new V(0, 0.25, 0));
+    // a little towards the camera, so the card does not hide the back half of an effect
+    return token.group.position.clone().add(new V(0, 0.25, 0)).lerp(this.rig.camera.position, 0.05);
   }
 
   /** A status's own effect; saves made before effects existed fall back to the standard one. */
@@ -571,8 +607,8 @@ export class Stage {
     this.on.banner({ text: e.name, side, kind: 'ability' });
     sfx('magic');
     const at = source.group.position.clone();
-    void this.fx.play(side === 0 ? 'ring' : 'firering', at.clone().setY(0.04), { size: 1.9, flat: true, grow: 0.4 });
-    void this.fx.play('vortex', this.over(source), { size: 1.3, opacity: 0.85 });
+    void this.fx.play(side === 0 ? 'ring' : 'firering', at.clone().setY(0.04), { size: 1.9, flat: true });
+    void this.fx.play('vortex', this.over(source), { size: 1.3 });
     await this.tweens.run(0.34, (k) => {
       source.group.position.y = at.y + Math.sin(k * Math.PI) * 0.35;
       source.group.scale.setScalar(1 + Math.sin(k * Math.PI) * 0.14);
@@ -627,7 +663,7 @@ export class Stage {
     this.tokens.delete(uid);
     const at = token.group.position.clone();
     void this.fx.play('burst', this.over(token), { size: 2 });
-    void this.fx.play('smoke', this.over(token), { size: 1.7, opacity: 0.8, grow: 0.5, duration: 0.85 });
+    void this.fx.play('smoke', this.over(token), { size: 1.7, duration: 0.85 });
     const s = token.group.scale.x;
     await this.tweens.run(0.38, (k) => {
       token.group.scale.setScalar(s * (1 - k));
@@ -710,7 +746,7 @@ export class Stage {
         hud();
         sfx('hit');
         this.popup(there.p, e.amount ? `-${e.amount}` : '0', 'damage big');
-        const spark = there.p.clone().lerp(impact, 0.45);
+        const spark = there.p.clone().lerp(impact, 0.45).lerp(this.rig.camera.position, 0.12);
         void this.fx.play(e.kind === 'counter' ? 'impact' : 'hit', spark, { size: 1.5 * home.s });
         this.rig.shake(0.045 + e.amount * 0.014);
         const away = there.p.clone().lerp(home.p, -0.1);

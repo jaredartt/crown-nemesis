@@ -7,7 +7,6 @@ import { stat, statusesOf, unitById } from '../engine/query';
 import type { Stage } from '../scene/stage';
 import { dismissZoom, useBattle, type PreviewRef } from '../store/battle';
 import { CardFace } from './CardFace';
-import { STATUS_ICONS } from './icons';
 
 const same = (a: PreviewRef | null, b: PreviewRef | null) => !!a && !!b && a.cardId === b.cardId && a.uid === b.uid && a.entry === b.entry;
 
@@ -95,7 +94,7 @@ function Zoom({ of, dock, stage, wide }: { of: PreviewRef; dock?: 'left' | 'righ
       onClick={wide ? undefined : dismissZoom}
     >
       <div key={`${of.cardId}-${of.uid ?? of.entry ?? 'h'}`}>
-        <CardFace card={card} ctx={ctx} detail live={live} />
+        <CardFace card={card} ctx={ctx} detail live={live} statuses={unit ? statusesOf(ctx, unit) : undefined} />
         {entry && (
           <div className={`log side-${entry.side}`}>
             <strong>{entry.title}</strong>
@@ -103,16 +102,6 @@ function Zoom({ of, dock, stage, wide }: { of: PreviewRef; dock?: 'left' | 'righ
               <span key={i}>{line}</span>
             ))}
           </div>
-        )}
-        {unit && statusesOf(ctx, unit).length > 0 && (
-          <ul className="status-list">
-            {statusesOf(ctx, unit).map((d) => (
-              <li key={d.id} style={{ ['--c' as string]: d.color }}>
-                <span dangerouslySetInnerHTML={{ __html: STATUS_ICONS[d.icon] ?? '' }} />
-                {d.name}
-              </li>
-            ))}
-          </ul>
         )}
       </div>
     </aside>

@@ -161,6 +161,12 @@ export function attackTargets(ctx: Ctx, s: GameState, u: Unit, from: { x: number
   return s.units.filter((t) => t.life > 0 && t.owner !== u.owner && dist(from, t) <= reach);
 }
 
+/** Allies this unit could stand guard over: the ones right next to it, never itself. */
+export function protectTargets(ctx: Ctx, s: GameState, u: Unit, from: { x: number; y: number } = u): Unit[] {
+  if (!ctx.rules.statuses.some((d) => d.id === ctx.rules.guardStatus)) return [];
+  return s.units.filter((t) => t.life > 0 && t.owner === u.owner && t.uid !== u.uid && dist(from, t) === 1);
+}
+
 export interface AbilityOptions {
   units: Unit[]; // pickable units (who = chosen)
   tiles: [number, number][]; // pickable tiles (who = tile)
@@ -184,18 +190,20 @@ export function abilityOptions(ctx: Ctx, s: GameState, u: Unit): AbilityOptions 
   }
   if (ab.who === 'chosen') {
     const units = s.units.filter(
-      (t) => t.life > 0 && dist(u, t) <= radius && sideMatches(ab.side, u, t) && ab.conditions.every((c) => meets(ctx, c, t, u)) && useful(ctx, ab, t),
+      (t) => t.life > 0 && dist(u, t) <= radius && sideMatches(ab.side, u, t) && ab.conditions.every((c) => meets(ctx, c, t, u)) && useful(ctx, ab, t, u),
     );
     return units.length ? { units, tiles: [], affected: [], needsPick: true } : null;
   }
-  const affected = selectTargets(ctx, s, u, ab).filter((t) => useful(ctx, ab, t));
+  const affected = selectTargets(ctx, s, u, ab).filter((t) => useful(ctx, ab, t, u));
   const global = ab.effects.some((e) => e.type === 'coins' || e.type === 'draw');
   return affected.length || global ? { units: [], tiles: [], affected, needsPick: false } : null;
 }
 
 /** False when nothing in the ability would change this unit (e.g. healing someone at full life). */
-export function useful(ctx: Ctx, ab: Pick<AbilityDef, 'effects'>, t: Unit): boolean {
+export function useful(ctx: Ctx, ab: Pick<AbilityDef, 'effects'>, t: Unit, source?: Unit): boolean {
   return ab.effects.some((e) => {
+    // nobody can shield themselves
+    if (e.type === 'status' && e.status === ctx.rules.guardStatus && t.uid === source?.uid) return false;
     if (e.type === 'heal') return t.life < maxLife(ctx, t);
     if (e.type === 'cleanse') return statusesOf(ctx, t).some((d) => d.negative);
     if (e.type === 'status') return !t.statuses.some((x) => x.id === e.status);

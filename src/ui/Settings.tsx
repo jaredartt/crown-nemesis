@@ -11,7 +11,7 @@ const SLIDERS: [keyof Volumes, string][] = [
 ];
 
 export function Settings() {
-  const { volumes, setVolume, openSettings, duels, danger, toggle } = useApp();
+  const { volumes, setVolume, openSettings, duels, danger, fancy, toggle } = useApp();
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -50,6 +50,7 @@ export function Settings() {
           [
             ['danger', 'Show enemy reach', danger],
             ['duels', 'Show battle scenes', duels],
+            ['fancy', 'High quality graphics', fancy],
           ] as const
         ).map(([key, label, on]) => (
           <button key={key} className="switch" role="switch" aria-checked={on} onClick={() => toggle(key)}>

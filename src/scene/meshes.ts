@@ -73,7 +73,7 @@ export const MARKS: Record<MarkKind, { color: string; opacity: number }> = {
   attack: { color: '#ff3b57', opacity: 0.72 },
   reach: { color: '#ff6f81', opacity: 0.36 },
   heal: { color: '#3ee0a0', opacity: 0.66 },
-  summon: { color: '#ffffff', opacity: 0.55 },
+  summon: { color: '#ffffff', opacity: 0.6 },
   danger: { color: '#a1348f', opacity: 0.42 },
   selected: { color: '#ffd874', opacity: 0.62 },
 };

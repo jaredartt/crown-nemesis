@@ -116,7 +116,7 @@ export interface Rules {
   coinsPerTurn: number;
   counterRatio: number;
   cyclesPerTurn: number;
-  guardStatus: string; // what a card gets when it spends its action on Defend
+  guardStatus: string; // what an adjacent ally gets when a card spends its action on Protect
   statuses: StatusDef[];
 }
 
@@ -171,7 +171,7 @@ export type Action =
   | { type: 'move'; uid: number; x: number; y: number }
   | { type: 'attack'; uid: number; target: number }
   | { type: 'ability'; uid: number; target?: number; x?: number; y?: number }
-  | { type: 'defend'; uid: number }
+  | { type: 'defend'; uid: number; target: number } // shield an ally next to you
   | { type: 'wait'; uid: number }
   | { type: 'cycle'; cardId: string }
   | { type: 'endTurn' };

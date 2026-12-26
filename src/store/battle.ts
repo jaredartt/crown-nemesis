@@ -4,7 +4,7 @@ import { sfx } from '../audio/audio';
 import { chooseActions, randomDeck } from '../engine/ai';
 import { apply, newGame } from '../engine/game';
 import {
-  abilityOptions, attackTargets, canAct, cardOf, dist, itemTargets, reachable, stat, summonTiles, threatTiles, unitAt, unitById,
+  abilityOptions, attackTargets, canAct, cardOf, dist, itemTargets, protectTargets, reachable, stat, summonTiles, threatTiles, unitAt, unitById,
 } from '../engine/query';
 import type { Action, Ctx, GameEvent, GameState, Unit } from '../engine/types';
 import type { Banner, DuelSide, Stage, Tile } from '../scene/stage';
@@ -35,7 +35,7 @@ export type Selection =
   | {
       kind: 'unit';
       uid: number;
-      mode: 'move' | 'menu' | 'attack' | 'ability';
+      mode: 'move' | 'menu' | 'attack' | 'ability' | 'protect';
       to: Tile; // where it will act from
       target: number | null; // locked unit
       tile: Tile | null; // locked tile (abilities)
@@ -284,7 +284,7 @@ export function menuOptions() {
   const opts = abilityOptions(ctx, s, unit);
   return {
     unit,
-    defend: !!ctx.rules.statuses.find((st) => st.id === ctx.rules.guardStatus),
+    protect: protectTargets(ctx, s, unit).length > 0,
     attack: attackTargets(ctx, s, unit).length > 0,
     ability: ab?.kind === 'ability' ? { name: ab.name, ready: !!opts, needsPick: !!opts?.needsPick } : null,
   };
@@ -346,8 +346,8 @@ async function lock(sel: Extract<Selection, { kind: 'unit' }>) {
 export function chooseMenu(choice: 'attack' | 'ability' | 'defend' | 'wait') {
   const sel = get().selection;
   if (!myTurn() || sel?.kind !== 'unit') return;
-  if (choice === 'wait' || choice === 'defend') return commit(sel, { type: choice, uid: sel.uid });
-  set({ selection: { ...sel, mode: choice, target: null, tile: null }, forecast: null });
+  if (choice === 'wait') return commit(sel, { type: choice, uid: sel.uid });
+  set({ selection: { ...sel, mode: choice === 'defend' ? 'protect' : choice, target: null, tile: null }, forecast: null });
   refresh();
 }
 
@@ -379,7 +379,7 @@ export function cancel() {
   set({ pinned: null, forecast: null });
   if (!sel) return;
   if (sel.kind === 'hand') set({ selection: null });
-  else if (sel.mode === 'attack' || sel.mode === 'ability') set({ selection: { ...sel, mode: 'menu', target: null, tile: null } });
+  else if (sel.mode === 'attack' || sel.mode === 'ability' || sel.mode === 'protect') set({ selection: { ...sel, mode: 'menu', target: null, tile: null } });
   else if (sel.mode === 'menu') {
     const unit = unitById(get().state!, sel.uid)!;
     void goTo(sel, tileOf(unit));
@@ -427,6 +427,10 @@ async function clickTile(tile: Tile | null) {
   if (sel?.kind === 'unit' && tile && mine) {
     const { state: s, unit } = standing(sel);
     const at = unitAt(s, tile.x, tile.y);
+
+    // tapping the ally is the whole order
+    if (sel.mode === 'protect' && at && protectTargets(ctx, s, unit).some((t) => t.uid === at.uid))
+      return commit(sel, { type: 'defend', uid: sel.uid, target: at.uid });
 
     if (sel.mode === 'ability') {
       const opts = abilityOptions(ctx, s, unit);
@@ -680,6 +684,7 @@ export function refresh() {
         if (sel.mode === 'attack' || sel.mode === 'menu') {
           for (const t of attackTargets(ctx, s, unit)) mark(t.x, t.y, 'attack');
         }
+        if (sel.mode === 'protect') for (const t of protectTargets(ctx, s, unit)) mark(t.x, t.y, 'heal');
         if (sel.mode === 'ability') {
           const opts = abilityOptions(ctx, s, unit);
           if (opts) {

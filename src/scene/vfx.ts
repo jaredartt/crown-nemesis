@@ -1,106 +1,155 @@
 /**
- * Battle effects: animated sprite sheets from the CC0 Brackeys VFX Bundle (public/vfx, see README),
- * standing up facing the camera or lying flat on the board.
+ * Battle effects: true 3D particle effects from the Effekseer sample packs (CC0), played by the
+ * Effekseer runtime (MIT) into the same picture as the board. Files are in public/effects, see README.
  */
 import * as THREE from 'three';
 import type { VfxName } from '../engine/types';
 import type { Tweens } from './tween';
 import { linear } from './tween';
 
-interface Sheet {
-  cols: number;
-  rows: number;
-  /** Frames worth showing (some sheets trail off into empty ones). */
-  frames: number;
-  /** Width over height of one frame. */
-  aspect: number;
+interface Look {
+  /** Folder under public/effects. */
+  dir: string;
+  /** The packs were authored at very different sizes. */
+  scale: number;
+  /** Playback speed: they were made to be admired, a turn should not wait for them. */
+  speed: number;
+  /** How long the game waits for it, in seconds. */
   duration: number;
-  /** Loops and still clouds need easing in and out; bursts already do. */
-  fade?: boolean;
+  /** How high above the spot it starts. */
+  lift?: number;
+  tint?: [number, number, number];
 }
 
-const SHEETS: Record<VfxName, Sheet> = {
-  hit: { cols: 6, rows: 5, frames: 13, aspect: 1, duration: 0.36 },
-  impact: { cols: 6, rows: 4, frames: 13, aspect: 148 / 192, duration: 0.34 },
-  burst: { cols: 6, rows: 5, frames: 28, aspect: 1, duration: 0.6 },
-  stars: { cols: 6, rows: 5, frames: 23, aspect: 140 / 131, duration: 0.6 },
-  ring: { cols: 6, rows: 5, frames: 30, aspect: 1, duration: 0.6, fade: true },
-  firering: { cols: 6, rows: 5, frames: 30, aspect: 190 / 192, duration: 0.6, fade: true },
-  vortex: { cols: 6, rows: 5, frames: 22, aspect: 190 / 192, duration: 0.6 },
-  rise: { cols: 6, rows: 5, frames: 30, aspect: 1, duration: 0.65, fade: true },
-  venom: { cols: 6, rows: 5, frames: 30, aspect: 160 / 119, duration: 0.65, fade: true },
-  flame: { cols: 16, rows: 4, frames: 40, aspect: 0.5, duration: 0.7, fade: true },
-  smoke: { cols: 8, rows: 8, frames: 30, aspect: 1, duration: 0.6, fade: true },
+const LOOKS: Record<VfxName, Look> = {
+  hit: { dir: 'hit', scale: 0.04, speed: 1.5, duration: 0.36 },
+  impact: { dir: 'impact', scale: 0.28, speed: 1.5, duration: 0.34 },
+  burst: { dir: 'burst', scale: 0.25, speed: 1.3, duration: 0.6 },
+  stars: { dir: 'stars', scale: 0.25, speed: 1.6, duration: 0.6 },
+  ring: { dir: 'ring', scale: 0.24, speed: 2, duration: 0.6 },
+  firering: { dir: 'ring', scale: 0.24, speed: 2, duration: 0.6, tint: [255, 110, 80] },
+  vortex: { dir: 'vortex', scale: 0.085, speed: 1.6, duration: 0.6 },
+  rise: { dir: 'rise', scale: 0.28, speed: 1.4, duration: 0.65 },
+  venom: { dir: 'venom', scale: 0.2, speed: 1.4, duration: 0.65, tint: [130, 255, 90] },
+  flame: { dir: 'flame', scale: 0.18, speed: 1.4, duration: 0.7 },
+  smoke: { dir: 'smoke', scale: 0.26, speed: 1.4, duration: 0.6 },
 };
 
 export interface EffectOptions {
+  /** Relative to the effect's usual size. */
   size?: number;
   color?: string;
-  opacity?: number;
   duration?: number;
-  /** Lie on the board instead of facing the camera. */
+  /** Lie on the board: it starts at the height given, with no lift. */
   flat?: boolean;
   /** Travel here while playing, in an arc. */
   to?: THREE.Vector3;
-  /** Swell from this share of the size to all of it. */
-  grow?: number;
 }
 
-type Drawn = THREE.Sprite | THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
+let runtime: Promise<boolean> | undefined;
+
+/** The runtime is a classic script plus a wasm file; fetch both once. */
+function loadRuntime() {
+  return (runtime ??= new Promise<boolean>((done) => {
+    const script = document.createElement('script');
+    script.src = 'effekseer/effekseer.min.js';
+    script.onload = () => effekseer.initRuntime('effekseer/effekseer.wasm', () => done(true), () => done(false));
+    script.onerror = () => done(false);
+    document.head.appendChild(script);
+  }));
+}
 
 export class Effects {
-  private sheets = new Map<VfxName, THREE.Texture>();
-  // a texture per effect on screen, reused so each is only sent to the graphics card once
-  private spare = new Map<VfxName, THREE.Texture[]>();
-  private plane = new THREE.PlaneGeometry(1, 1);
+  private context: effekseer.EffekseerContext | null = null;
+  private effects = new Map<string, effekseer.EffekseerEffect>();
+  private live = new Set<effekseer.EffekseerHandle>();
+  private disposed = false;
 
-  constructor(private scene: THREE.Scene, private tweens: Tweens) {}
+  constructor(private renderer: THREE.WebGLRenderer, private tweens: Tweens) {}
 
   async load() {
-    const loader = new THREE.TextureLoader();
-    await Promise.all(
-      (Object.keys(SHEETS) as VfxName[]).map(async (name) => {
-        const texture = await loader.loadAsync(`vfx/${name}.webp`);
-        texture.colorSpace = THREE.SRGBColorSpace;
-        texture.generateMipmaps = false;
-        texture.minFilter = THREE.LinearFilter;
-        this.sheets.set(name, texture);
-      }),
-    );
+    if (!(await loadRuntime()) || this.disposed) return; // the game plays on without sparkle
+    const context = effekseer.createContext();
+    context.init(this.renderer.getContext() as WebGLRenderingContext, { instanceMaxCount: 4000, squareMaxCount: 8000 });
+    // three.js keeps its own record of the graphics state, and is reset after we draw
+    context.setRestorationOfStatesFlag(false);
+    this.context = context;
+    await Promise.all([...new Set(Object.values(LOOKS).map((l) => l.dir))].map((dir) => this.fetch(dir)));
+    this.renderer.state.reset();
+  }
+
+  private fetch(dir: string) {
+    return new Promise<void>((done) => {
+      const effect = this.context!.loadEffect(
+        `effects/${dir}/fx.efkefc`,
+        1,
+        () => {
+          this.effects.set(dir, effect);
+          done();
+        },
+        () => done(),
+        // textures are filed under the keys the effect asks for them by
+        (path) => `${path}.png`,
+      );
+    });
+  }
+
+  /** Call right after the scene is rendered, so effects sit among the 3D things. */
+  draw(dt: number, camera: THREE.PerspectiveCamera) {
+    const context = this.context;
+    if (!context || !this.live.size) return;
+    context.update(dt * 60);
+    context.setProjectionMatrix(camera.projectionMatrix.elements as unknown as Float32Array);
+    context.setCameraMatrix(camera.matrixWorldInverse.elements as unknown as Float32Array);
+    context.draw();
+    this.renderer.state.reset();
+    for (const handle of this.live) if (!handle.exists) this.live.delete(handle);
+  }
+
+  stop() {
+    this.context?.stopAll();
+    this.live.clear();
+  }
+
+  dispose() {
+    this.disposed = true;
+    this.stop();
+    if (this.context) effekseer.releaseContext(this.context);
+    this.context = null;
   }
 
   async play(name: VfxName, at: THREE.Vector3, options: EffectOptions = {}) {
-    const sheet = SHEETS[name];
-    const base = this.sheets.get(name);
-    if (!sheet || !base) return;
-    const { size = 1, color = '#ffffff', opacity = 1, duration = sheet.duration, flat = false, to, grow = 1 } = options;
-    const pool = this.spare.get(name) ?? [];
-    this.spare.set(name, pool);
-    const map = pool.pop() ?? base.clone();
-    map.repeat.set(1 / sheet.cols, 1 / sheet.rows);
-
-    const settings = { map, color, transparent: true, depthWrite: false, depthTest: flat, toneMapped: false };
-    const drawn: Drawn = flat ? new THREE.Mesh(this.plane, new THREE.MeshBasicMaterial(settings)) : new THREE.Sprite(new THREE.SpriteMaterial(settings));
-    if (flat) drawn.rotation.x = -Math.PI / 2;
-    drawn.renderOrder = flat ? 3 : 30;
+    const look = LOOKS[name];
+    if (!look) return;
+    const { size = 1, color, duration = look.duration, flat = false, to } = options;
+    const effect = this.effects.get(look.dir);
     const from = at.clone();
-    this.scene.add(drawn);
-
-    const show = (t: number) => {
-      const frame = Math.min(sheet.frames - 1, Math.floor(t * sheet.frames));
-      map.offset.set((frame % sheet.cols) / sheet.cols, 1 - (Math.floor(frame / sheet.cols) + 1) / sheet.rows);
-      const s = size * (grow + (1 - grow) * Math.min(1, t * 2.5));
-      drawn.scale.set(s * sheet.aspect, s, 1);
-      drawn.material.opacity = opacity * (sheet.fade ? Math.min(1, t * 6, (1 - t) * 3) : 1);
-      if (to) {
-        drawn.position.lerpVectors(from, to, t);
-        drawn.position.y += Math.sin(t * Math.PI) * 0.8;
-      } else drawn.position.copy(from);
-    };
-    show(0);
-    await this.tweens.run(duration, (_, t) => show(t), linear);
-    drawn.removeFromParent();
-    drawn.material.dispose();
-    pool.push(map);
+    if (!flat) from.y += look.lift ?? 0;
+    const handle = effect && this.context ? this.context.play(effect, from.x, from.y, from.z) : null;
+    if (handle) {
+      const s = look.scale * size;
+      handle.setScale(s, s, s);
+      handle.setSpeed(look.speed);
+      const tint = color ? rgb(color) : look.tint;
+      if (tint) handle.setAllColor(tint[0], tint[1], tint[2], 255);
+      this.live.add(handle);
+    }
+    // the game keeps its rhythm even if the effect could not load
+    await this.tweens.run(
+      duration,
+      (_, t) => {
+        if (!to || !handle) return;
+        const p = from.clone().lerp(to, t);
+        handle.setLocation(p.x, p.y + Math.sin(t * Math.PI) * 0.8, p.z);
+      },
+      linear,
+    );
+    if (to && handle) handle.stopRoot();
   }
+}
+
+function rgb(hex: string): [number, number, number] | undefined {
+  if (hex === '#ffffff') return undefined;
+  const n = parseInt(hex.slice(1), 16);
+  return [n >> 16, (n >> 8) & 255, n & 255];
 }
