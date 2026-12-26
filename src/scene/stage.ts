@@ -1,12 +1,17 @@
 /** The 3D side of the game: draws the board and plays the engine's events as animation. */
 import * as THREE from 'three';
+import { sfx } from '../audio/audio';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { statusDef } from '../engine/query';
 import type { Ctx, GameEvent, GameState, Side } from '../engine/types';
+import { arrowGeometry } from './arrow';
+import { Birds } from './birds';
 import { CameraRig, type Insets } from './camera';
 import { makeDecal, makeFlyingCard, makeTile, MARKS, rhombusTexture, TILE, TILT, REST_Y, Token, TOKEN, type MarkKind } from './meshes';
+import { Sky } from './sky';
 import { loadImage, TEAM, tokenInfo } from './textures';
 import { easeBack, easeIn, easeInOut, easeOut, easeOutSoft, linear, Tweens } from './tween';
+import { dress, dressScenery, windTime, type WindKind } from './wind';
 
 export interface Tile {
   x: number;
@@ -34,6 +39,7 @@ export interface StageEvents {
 }
 
 const V = THREE.Vector3;
+const ENEMY_DISTANCE = 1.12;
 type Pose = { p: THREE.Vector3; q: THREE.Quaternion; s: number };
 
 export class Stage {
@@ -49,6 +55,8 @@ export class Stage {
   private path = new THREE.Group();
   private dim: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
   private crystals: THREE.Object3D[] = [];
+  private birds = new Birds();
+  private sky: Sky;
   private shard = rhombusTexture();
   private observer: ResizeObserver;
   private frame = 0;
@@ -72,17 +80,7 @@ export class Stage {
     this.popups.className = 'popups';
     container.appendChild(this.popups);
 
-    this.scene.add(new THREE.HemisphereLight('#f1ecff', '#5d4a5c', 1.7));
-    const sun = new THREE.DirectionalLight('#ffe9d2', 2.1);
-    sun.position.set(-4, 9, 5);
-    sun.castShadow = true;
-    sun.shadow.mapSize.set(2048, 2048);
-    Object.assign(sun.shadow.camera, { left: -8, right: 8, top: 8, bottom: -8, near: 1, far: 30 });
-    sun.shadow.bias = -0.0006;
-    this.scene.add(sun);
-    const rim = new THREE.DirectionalLight('#8fa6ff', 0.7);
-    rim.position.set(5, 4, -6);
-    this.scene.add(rim);
+    this.sky = new Sky(this.scene);
 
     this.dim = new THREE.Mesh(
       new THREE.PlaneGeometry(30, 30),
@@ -92,7 +90,7 @@ export class Stage {
     this.dim.renderOrder = 10;
     this.dim.visible = false;
     this.rig.camera.add(this.dim);
-    this.scene.add(this.rig.camera, this.board, this.path, this.cursor);
+    this.scene.add(this.rig.camera, this.board, this.path, this.cursor, this.birds.group);
     this.buildBoard(4, 5);
 
     const el = this.renderer.domElement;
@@ -113,6 +111,7 @@ export class Stage {
   // ───────────────────────── setup
 
   async load(onProgress: (k: number) => void) {
+    const sky = this.sky.load();
     const gltf = await new GLTFLoader().loadAsync('models/environment.glb', (e) => onProgress(e.total ? e.loaded / e.total : 0.5));
     gltf.scene.traverse((o) => {
       if (o instanceof THREE.Mesh) {
@@ -124,7 +123,13 @@ export class Stage {
         this.crystals.push(o);
       }
     });
+    for (const part of [...gltf.scene.children]) {
+      if (part.name.startsWith('crystal')) continue;
+      const wind = part.name.startsWith('wind_') ? (part.name.slice(5) as WindKind) : undefined;
+      dressScenery(part, wind);
+    }
     this.scene.add(gltf.scene);
+    await sky;
     // compile shaders now so the first turn doesn't stutter
     this.renderer.compile(this.scene, this.rig.camera);
     onProgress(1);
@@ -138,9 +143,8 @@ export class Stage {
     for (let y = 0; y < height; y++)
       for (let x = 0; x < width; x++) {
         const light = (x + y) % 2 === 0;
-        const color =
-          y === 0 ? (light ? '#dcc3c6' : '#c9abb2') : y === height - 1 ? (light ? '#c3cae0' : '#abb3cf') : light ? '#e4dcd2' : '#c9bfbd';
-        const tile = makeTile(color);
+        const tile = makeTile(light ? '#e4dcd2' : '#c9bfbd');
+        dress(tile.material, undefined, 'stone');
         tile.position.x = this.wx(x);
         tile.position.z = this.wz(y);
         const mark = makeDecal('mark') as THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
@@ -177,6 +181,9 @@ export class Stage {
     this.time += dt;
     this.tweens.step(dt);
     this.rig.update(dt);
+    this.sky.update(this.time, this.rig.camera);
+    windTime.value = this.time;
+    this.birds.update(this.time);
     for (const [i, c] of this.crystals.entries()) {
       c.position.y = c.userData.y + Math.sin(this.time * 0.8 + i * 1.7) * 0.14;
       c.rotation.y += dt * 0.35;
@@ -203,7 +210,6 @@ export class Stage {
 
   private pointerMove = (e: PointerEvent) => {
     if (e.pointerType === 'mouse') {
-      this.rig.pointer.set((e.clientX / window.innerWidth) * 2 - 1, -((e.clientY / window.innerHeight) * 2 - 1));
       this.on.hover(this.tileFromEvent(e));
     }
   };
@@ -227,10 +233,6 @@ export class Stage {
 
   setHandOrigin(rect: DOMRect | null) {
     this.handOrigin = rect;
-  }
-
-  focus(tile: Tile | null) {
-    this.rig.focus = tile ? new V(this.wx(tile.x), 0, this.wz(tile.y)) : null;
   }
 
   hurry() {
@@ -264,41 +266,36 @@ export class Stage {
   }
 
   setPath(path: [number, number][] | null) {
-    for (const child of this.path.children) (child as THREE.Mesh).geometry.dispose();
+    for (const child of this.path.children) {
+      const mesh = child as THREE.Mesh<THREE.BufferGeometry, THREE.Material>;
+      mesh.geometry.dispose();
+      mesh.material.dispose();
+    }
     this.path.clear();
     if (!path || path.length < 2) return;
-    const material = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.92, depthTest: false, toneMapped: false });
-    const points = path.map(([x, y]) => new V(this.wx(x), 0.2, this.wz(y)));
-    points.slice(1).forEach((b, i) => {
-      const a = points[i];
-      const last = i === points.length - 2;
-      const end = last ? b.clone().lerp(a, 0.28) : b;
-      const length = a.distanceTo(end);
-      const bar = new THREE.Mesh(new THREE.BoxGeometry(length + 0.13, 0.015, 0.13), material);
-      bar.position.copy(a).lerp(end, 0.5);
-      bar.rotation.y = -Math.atan2(end.z - a.z, end.x - a.x);
-      bar.renderOrder = 8;
-      this.path.add(bar);
-      if (last) {
-        const head = new THREE.Mesh(new THREE.ConeGeometry(0.19, 0.28, 3), material);
-        head.position.copy(end);
-        head.quaternion.setFromUnitVectors(new V(0, 1, 0), b.clone().sub(a).normalize());
-        head.renderOrder = 8;
-        this.path.add(head);
-      }
-    });
+    const mesh = new THREE.Mesh(
+      arrowGeometry(path.map(([x, y]) => new THREE.Vector2(this.wx(x), this.wz(y)))),
+      new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.92, depthTest: false, toneMapped: false, side: THREE.DoubleSide }),
+    );
+    mesh.position.y = 0.2;
+    mesh.renderOrder = 8;
+    this.path.add(mesh);
   }
 
   // ───────────────────────── state
 
+  private watch(side: Side) {
+    this.rig.distance = side === 1 ? ENEMY_DISTANCE : 1;
+  }
+
   reset() {
     this.generation++;
+    this.watch(0);
     for (const t of this.tokens.values()) t.dispose();
     this.tokens.clear();
     this.setMarks(new Map());
     this.setPath(null);
     this.setCursor(null);
-    this.focus(null);
     this.popups.replaceChildren();
     this.hideDim();
     this.rig.frozen = false;
@@ -332,6 +329,7 @@ export class Stage {
   }
 
   sync(s: GameState) {
+    if (s.phase === 'play') this.watch(s.active);
     for (const u of s.units) {
       const token = this.tokens.get(u.uid) ?? this.makeToken(s, u.uid, u.cardId, u.owner, u.x, u.y);
       token.x = u.x;
@@ -490,6 +488,7 @@ export class Stage {
     );
     flying.dispose();
     token.group.visible = true;
+    sfx('summon');
     this.ring(rest, TEAM[e.side], 1.3);
     this.shards(rest.clone().setY(0.1), '#ffffff', 10, 0.8, 0.25);
     this.rig.shake(0.05);
@@ -512,10 +511,12 @@ export class Stage {
       s: 1.15,
     };
     this.on.banner({ text: card.name, side: e.side, kind: 'ability' });
+    sfx('draw');
     await this.fly(flying.mesh, over, 0.55, 0.3, easeOutSoft);
     await this.tweens.wait(0.35);
     await this.fly(flying.mesh, { p: target.group.position.clone().setY(0.3), q: over.q, s: 0.1 }, 0.22, 0, easeIn);
     flying.dispose();
+    sfx('magic');
     this.shards(target.group.position.clone().setY(0.4), '#ffffff', 16, 0.9);
     this.ring(target.group.position, '#ffffff', 1.4);
   }
@@ -530,6 +531,7 @@ export class Stage {
     for (const [x, y] of path.slice(1)) {
       const from = token.group.position.clone();
       const to = this.restPosition(x, y);
+      sfx('step');
       await this.tweens.run(
         0.15,
         (k) => {
@@ -575,6 +577,7 @@ export class Stage {
     if (!source) return;
     const side = source.info.owner;
     this.on.banner({ text: e.name, side, kind: 'ability' });
+    sfx('magic');
     this.ring(source.group.position, '#ffd874', 1.2);
     const base = source.group.position.clone();
     await this.tweens.run(0.34, (k) => {
@@ -591,6 +594,7 @@ export class Stage {
     token.update({ life: e.life });
     const def = e.status ? statusDef(this.ctx, e.status) : undefined;
     this.popup(token.group.position, e.amount ? `-${e.amount}` : '0', 'damage', def?.color);
+    sfx(def ? 'status' : 'hit');
     this.shards(token.group.position.clone().setY(0.35), def?.color ?? '#ffffff', 6 + e.amount * 2, 0.6, 0.3);
     if (e.amount) this.rig.shake(0.03 + e.amount * 0.012);
     const base = token.group.position.clone();
@@ -603,6 +607,7 @@ export class Stage {
     if (!token) return;
     token.update({ life: e.life });
     this.popup(token.group.position, `+${e.amount}`, 'heal');
+    sfx('heal');
     this.shards(token.group.position.clone().setY(0.15), '#8ff0c4', 12, 0.5, 0.9);
     await this.tweens.wait(0.22);
   }
@@ -614,6 +619,7 @@ export class Stage {
     const rest = token.info.statuses.filter((s) => s.icon !== def.icon);
     token.update({ statuses: e.on ? [...rest, { icon: def.icon, color: def.color }] : rest });
     if (!e.on) return;
+    sfx(e.status === this.ctx.rules.guardStatus ? 'defend' : 'status');
     this.popup(token.group.position, def.name, 'word', def.color);
     this.ring(token.group.position, def.color, 1);
     await this.tweens.wait(0.26);
@@ -622,6 +628,7 @@ export class Stage {
   private async death(uid: number) {
     const token = this.tokens.get(uid);
     if (!token) return;
+    sfx('death');
     this.tokens.delete(uid);
     const at = token.group.position.clone();
     this.shards(at.clone().add(new V(0, 0.2, 0)), TEAM[token.info.owner], 26, 1.2, 0.8);
@@ -702,9 +709,11 @@ export class Stage {
         striker.setOrder(23);
         target.setOrder(21);
         await this.fly(striker.group, { p: back, q: home.q, s: home.s * 1.04 }, 0.2);
+        sfx('swing');
         await this.fly(striker.group, { p: impact, q: home.q, s: home.s * 1.1 }, 0.14, 0, easeIn);
         target.update({ life: e.life });
         hud();
+        sfx('hit');
         this.popup(there.p, e.amount ? `-${e.amount}` : '0', 'damage big');
         const spark = there.p.clone().lerp(impact, 0.45);
         this.shards(spark, '#ffffff', 14, 0.55, 0.15);
@@ -724,6 +733,7 @@ export class Stage {
         t.update({ life: e.life });
         hud();
         this.popup(t.group.position, `-${e.amount}`, 'damage big', def?.color);
+        sfx(def ? 'status' : 'hit');
         this.shards(t.group.position.clone(), def?.color ?? '#ffffff', 10, 0.5, 0.2);
         await this.tweens.wait(0.32);
       } else if (e.type === 'status') await this.status(e).then(hud);
@@ -755,6 +765,7 @@ export class Stage {
         const [striker, target] = e.from === a.uid ? [a, d] : [d, a];
         const home = striker.group.position.clone();
         const impact = home.clone().lerp(target.group.position, 0.55).setY(0.3);
+        sfx('swing');
         await this.tweens.run(0.16, (k) => striker.group.position.lerpVectors(home, impact, k), easeIn);
         await Promise.all([this.hit(e), this.tweens.run(0.22, (k) => striker.group.position.lerpVectors(impact, home, k))]);
       } else if (e.type === 'hit') await this.hit(e);
@@ -808,10 +819,14 @@ export class Stage {
           await this.death(e.uid);
           break;
         case 'turnStart':
+          this.watch(e.side);
+          if (e.side === 0) sfx('turn');
           this.on.banner({ text: e.side === 0 ? 'Your turn' : 'Enemy turn', side: e.side, kind: 'turn' });
           await this.tweens.wait(0.85);
           break;
         case 'coins':
+          if (events[i - 2]?.type === 'ability') sfx('coins');
+          break;
         case 'draw':
         case 'win':
           break;

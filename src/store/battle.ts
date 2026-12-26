@@ -1,5 +1,6 @@
 /** Drives a match: what is selected, what gets highlighted, when the computer plays. */
 import { create } from 'zustand';
+import { sfx } from '../audio/audio';
 import { chooseActions, randomDeck } from '../engine/ai';
 import { apply, newGame } from '../engine/game';
 import {
@@ -9,10 +10,12 @@ import type { Action, Ctx, GameEvent, GameState, Unit } from '../engine/types';
 import type { Banner, DuelSide, Stage, Tile } from '../scene/stage';
 import type { MarkKind } from '../scene/meshes';
 import { currentCtx, deckProblem, useApp } from './app';
+import { addEntries, describeAction, type HistoryEntry } from './history';
 
 export interface PreviewRef {
   cardId: string;
   uid?: number;
+  entry?: number; // the history line it was opened from
 }
 
 export type Selection =
@@ -44,6 +47,9 @@ interface BattleState {
   forecast: Forecast | null;
   banner: (Banner & { key: number }) | null;
   duel: [DuelSide, DuelSide] | null;
+  history: HistoryEntry[];
+  swapping: boolean; // "Swap" was pressed and the next hand card is traded
+  clock: number | null; // seconds left, only once your turn is nearly out of time
 }
 
 const initial = (): BattleState => ({
@@ -58,6 +64,9 @@ const initial = (): BattleState => ({
   forecast: null,
   banner: null,
   duel: null,
+  history: [],
+  swapping: false,
+  clock: null,
 });
 
 export const useBattle = create<BattleState>(initial);
@@ -67,6 +76,7 @@ const set = useBattle.setState;
 let stage: Stage | null = null;
 let session = 0;
 let bannerKey = 0;
+let entryId = 0;
 
 export function attachStage(s: Stage) {
   stage = s;
@@ -95,6 +105,7 @@ export function startBattle() {
   stage.duels = app.duels;
   void stage.prepare();
   set({ ...initial(), ctx, state, shown: state });
+  startClock();
   stage.setMode('battle');
   app.go('battle');
   refresh();
@@ -102,6 +113,7 @@ export function startBattle() {
 
 export function leaveBattle() {
   session++;
+  stopClock();
   stage?.reset();
   stage?.setMode('menu');
   set(initial());
@@ -113,11 +125,55 @@ const myTurn = () => {
   return !!state && !busy && state.phase === 'play' && state.active === 0;
 };
 
+// ───────────────────────── the turn clock
+
+const TURN_SECONDS = 60;
+export const TURN_WARNING = 15;
+let ticking: ReturnType<typeof setInterval> | undefined;
+
+/** One minute to think. It waits while things animate or the settings are open. */
+function startClock() {
+  stopClock();
+  let turn = -1;
+  let left = TURN_SECONDS;
+  let last = performance.now();
+  ticking = setInterval(() => {
+    const now = performance.now();
+    const passed = Math.min(0.5, (now - last) / 1000); // a sleeping tab doesn't use up your turn
+    last = now;
+    const { state, busy, clock } = get();
+    if (!state || state.phase !== 'play' || state.active !== 0) {
+      if (clock !== null) set({ clock: null });
+      return;
+    }
+    if (state.turn !== turn) {
+      turn = state.turn;
+      left = TURN_SECONDS;
+      if (clock !== null) set({ clock: null });
+    }
+    if (busy || document.hidden || useApp.getState().settingsOpen) return;
+    const before = left;
+    left -= passed;
+    if (left <= 0) {
+      set({ clock: null });
+      endTurn();
+    } else if (left <= TURN_WARNING) {
+      if (left <= 5 && Math.ceil(left) !== Math.ceil(before)) sfx('tick');
+      set({ clock: Math.round(left * 10) / 10 });
+    }
+  }, 100);
+}
+
+function stopClock() {
+  clearInterval(ticking);
+  ticking = undefined;
+}
+
 // ───────────────────────── performing actions
 
 async function perform(actions: Action[]) {
   const mine = session;
-  set({ busy: true, selection: null, forecast: null, pinned: null });
+  set({ busy: true, selection: null, forecast: null, pinned: null, swapping: false });
   refresh();
   for (const action of actions) {
     const { state, ctx } = get();
@@ -127,7 +183,9 @@ async function perform(actions: Action[]) {
     set({ state: step.state });
     await stage!.play(step.events, step.state);
     if (mine !== session) return;
-    set({ shown: step.state });
+    const drafts = describeAction(ctx, state, action, step.events);
+    set({ shown: step.state, history: addEntries(get().history, drafts, () => ++entryId) });
+    if (step.events.some((e) => e.type === 'win')) sfx(step.state.winner === 0 ? 'win' : 'lose');
   }
   set({ busy: false });
   refresh();
@@ -175,6 +233,7 @@ export function menuOptions() {
   const opts = abilityOptions(ctx, s, unit);
   return {
     unit,
+    defend: !!ctx.rules.statuses.find((st) => st.id === ctx.rules.guardStatus),
     attack: attackTargets(ctx, s, unit).length > 0,
     ability: ab?.kind === 'ability' ? { name: ab.name, ready: !!opts, needsPick: !!opts?.needsPick } : null,
   };
@@ -233,10 +292,10 @@ async function lock(sel: Extract<Selection, { kind: 'unit' }>) {
 }
 
 /** Attack, ability, wait — from the little menu or from clicking a target. */
-export function chooseMenu(choice: 'attack' | 'ability' | 'wait') {
+export function chooseMenu(choice: 'attack' | 'ability' | 'defend' | 'wait') {
   const sel = get().selection;
   if (!myTurn() || sel?.kind !== 'unit') return;
-  if (choice === 'wait') return commit(sel, { type: 'wait', uid: sel.uid });
+  if (choice === 'wait' || choice === 'defend') return commit(sel, { type: choice, uid: sel.uid });
   set({ selection: { ...sel, mode: choice, target: null, tile: null }, forecast: null });
   refresh();
 }
@@ -262,8 +321,10 @@ export function confirm() {
 }
 
 export function cancel() {
-  const { selection: sel, busy } = get();
+  const { selection: sel, busy, swapping } = get();
   if (busy) return;
+  if (sel || swapping) sfx('back');
+  if (swapping) return set({ swapping: false });
   set({ pinned: null, forecast: null });
   if (!sel) return;
   if (sel.kind === 'hand') set({ selection: null });
@@ -288,7 +349,7 @@ function release() {
     const u = unitById(get().state!, sel.uid);
     if (u) void goTo(sel, tileOf(u));
   }
-  set({ selection: null, forecast: null });
+  set({ selection: null, forecast: null, swapping: false });
 }
 
 async function clickTile(tile: Tile | null) {
@@ -386,8 +447,9 @@ export function hoverHand(cardId: string | null) {
 }
 
 export function clickHand(cardId: string, element: HTMLElement) {
-  const { selection: sel, state, busy } = get();
+  const { selection: sel, state, busy, swapping } = get();
   if (!state || busy) return;
+  if (swapping) return swapCard(cardId);
   const again = sel?.kind === 'hand' && sel.cardId === cardId;
   release();
   set({ pinned: again ? null : { cardId }, selection: again || !myTurn() ? null : { kind: 'hand', cardId, target: null } });
@@ -409,8 +471,39 @@ export function endTurn() {
   void runAction([{ type: 'endTurn' }]);
 }
 
+/** Trade one hand card for a new draw: any time during your turn, as often as the rules allow. */
+export const canSwap = () => {
+  const { state, ctx } = get();
+  return myTurn() && state!.players[0].cycles < ctx.rules.cyclesPerTurn && state!.players[0].deck.length > 0;
+};
+
 export function swapCard(cardId: string) {
-  if (myTurn()) void runAction([{ type: 'cycle', cardId }]);
+  if (!canSwap()) return;
+  sfx('swap');
+  void runAction([{ type: 'cycle', cardId }]);
+}
+
+/** The Swap button: trades the picked card, or waits for you to pick one. */
+export function pressSwap() {
+  const { selection: sel, swapping } = get();
+  if (!canSwap()) return;
+  if (sel?.kind === 'hand') return swapCard(sel.cardId);
+  release();
+  set({ swapping: !swapping, pinned: null });
+  refresh();
+}
+
+// ───────────────────────── history
+
+export function hoverHistory(entry: HistoryEntry | null) {
+  set({ hoverCard: entry?.cardId ? { cardId: entry.cardId, entry: entry.id } : null });
+}
+
+export function clickHistory(entry: HistoryEntry) {
+  if (!entry.cardId) return;
+  release();
+  set({ pinned: { cardId: entry.cardId, entry: entry.id } });
+  refresh();
 }
 
 // ───────────────────────── highlights
@@ -420,7 +513,6 @@ export function refresh() {
   const { state, ctx, selection: sel, busy, hover } = get();
   const marks = new Map<string, MarkKind>();
   let path: [number, number][] | null = null;
-  let focus: Tile | null = null;
   const mark = (x: number, y: number, kind: MarkKind) => marks.set(`${x},${y}`, kind);
   const tileMarks = (tiles: [number, number][], kind: MarkKind) => tiles.forEach(([x, y]) => mark(x, y, kind));
 
@@ -436,7 +528,6 @@ export function refresh() {
     } else if (state.phase === 'play' && sel?.kind === 'unit' && unitById(state, sel.uid)) {
       const real = unitById(state, sel.uid)!;
       const { state: s, unit } = standing(sel);
-      focus = sel.to;
       if (sel.mode === 'move') {
         const moves = real.moved ? [`${real.x},${real.y}`] : [...reachable(ctx, state, real).keys()];
         const reach = stat(ctx, state, real, 'reach');
@@ -476,5 +567,4 @@ export function refresh() {
   stage.setMarks(marks);
   stage.setPath(path);
   stage.setCursor(state && !busy ? hover : null);
-  stage.focus(focus);
 }

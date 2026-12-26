@@ -1,7 +1,7 @@
 /** The 2D heads-up display over the 3D battlefield. */
 import {
   IconAlertTriangle, IconArrowBackUp, IconCards, IconCheck, IconCoinFilled, IconHourglass, IconMovie, IconMovieOff,
-  IconRefresh, IconSparkles, IconSwords, IconX,
+  IconRefresh, IconSettings, IconShield, IconSparkles, IconSwords, IconX,
 } from '@tabler/icons-react';
 import { useEffect, useRef, useState } from 'react';
 import { describeAbility } from '../engine/describe';
@@ -10,10 +10,11 @@ import type { Side } from '../engine/types';
 import type { Stage } from '../scene/stage';
 import { useApp } from '../store/app';
 import {
-  cancel, chooseMenu, clearPinned, clickHand, confirm, endTurn, hoverHand, leaveBattle, menuOptions, refresh, startBattle, swapCard,
-  useBattle,
+  cancel, canSwap, chooseMenu, clearPinned, clickHand, confirm, endTurn, hoverHand, leaveBattle, menuOptions, pressSwap, refresh, startBattle,
+  TURN_WARNING, useBattle,
 } from '../store/battle';
 import { Art, CardFace } from './CardFace';
+import { History } from './History';
 import { STATUS_ICONS } from './icons';
 
 function useWindowSize() {
@@ -31,21 +32,18 @@ export function handCardWidth(w: number, h: number) {
 }
 
 export function Battle({ stage }: { stage: Stage }) {
-  const { state, shown, ctx, busy, selection, banner, duel } = useBattle();
-  const { duels, danger, toggle } = useApp();
+  const { state, shown, ctx, busy, selection, banner, duel, swapping, clock } = useBattle();
+  const { duels, danger, toggle, openSettings } = useApp();
   const [w, h] = useWindowSize();
   const cardW = handCardWidth(w, h);
   const wide = w >= 900;
-  // below 900px the menu and forecast dock under the board, so the camera makes room for them
-  const forecast = useBattle((s) => s.forecast);
-  const menuOpen = selection?.kind === 'unit' && selection.mode !== 'move';
-  const dock = wide || busy ? 0 : forecast ? 138 : menuOpen ? 42 : 0;
 
   // keep the camera's board clear of the HUD
   useEffect(() => {
-    stage.setInsets({ top: wide ? 76 : 92, bottom: cardW * 1.4 + (wide ? 36 : 76) + dock, left: wide ? 250 : 6, right: wide ? 210 : 6 });
+    // room for the history on the left and the card on the right; nothing that happens in a turn moves the view
+    stage.setInsets({ top: wide ? 76 : 92, bottom: cardW * 1.4 + (wide ? 36 : 76), left: wide ? 250 : 42, right: wide ? 250 : 6 });
     return () => stage.setInsets({ top: 0, bottom: 0, left: 0, right: 0 });
-  }, [stage, cardW, wide, dock]);
+  }, [stage, cardW, wide]);
 
   useEffect(() => {
     stage.duels = duels;
@@ -54,6 +52,7 @@ export function Battle({ stage }: { stage: Stage }) {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (useApp.getState().settingsOpen) return;
       if (e.key === 'Escape') cancel();
       if (e.key.toLowerCase() === 'e') endTurn();
     };
@@ -67,10 +66,11 @@ export function Battle({ stage }: { stage: Stage }) {
   const myTurn = state.phase === 'play' && state.active === 0 && !busy;
   const over = shown.phase === 'over';
   const selectedCard = selection?.kind === 'hand' ? ctx.lib[selection.cardId] : null;
-  const canSwap = myTurn && selection?.kind === 'hand' && me.cycles < ctx.rules.cyclesPerTurn && me.deck.length > 0;
+  const swapsLeft = Math.max(0, ctx.rules.cyclesPerTurn - me.cycles);
 
   let hint = '';
   if (state.phase === 'placeKing') hint = 'Place your king on your front row';
+  else if (swapping) hint = 'Pick a card to swap';
   else if (selectedCard && selectedCard.cost > me.coins) hint = `${selectedCard.name} needs ${selectedCard.cost} coins`;
   else if (selectedCard) hint = selectedCard.type === 'item' ? 'Choose a target' : 'Choose a tile next to an ally';
   else if (selection?.kind === 'unit' && selection.mode === 'move') hint = 'Choose where to move';
@@ -90,9 +90,22 @@ export function Battle({ stage }: { stage: Stage }) {
           <button className={`icon-btn ${duels ? 'on' : ''}`} onClick={() => toggle('duels')} title="Battle scenes">
             {duels ? <IconMovie /> : <IconMovieOff />}
           </button>
+          <button className="icon-btn" onClick={() => openSettings(true)} title="Settings">
+            <IconSettings />
+          </button>
         </div>
       </header>
 
+      {clock !== null && !over && (
+        <div className={`turn-clock ${clock <= 5 ? 'urgent' : ''}`} role="timer" aria-label="Time left in your turn">
+          <div>
+            <i style={{ width: `${(clock / TURN_WARNING) * 100}%` }} />
+          </div>
+          <b>{Math.ceil(clock)}</b>
+        </div>
+      )}
+
+      <History />
       <Preview />
 
       {!duel && <ActionMenu stage={stage} />}
@@ -136,9 +149,14 @@ export function Battle({ stage }: { stage: Stage }) {
           ))}
         </div>
         <div className="commands">
-          {canSwap && (
-            <button className="btn ghost small" onClick={() => swapCard((selection as { cardId: string }).cardId)} title="Once per turn: trade this card for a new draw">
-              <IconRefresh /> Swap
+          {ctx.rules.cyclesPerTurn > 0 && (
+            <button
+              className={`btn ghost small swap ${swapping || (selection?.kind === 'hand' && canSwap()) ? 'on' : ''}`}
+              disabled={!canSwap()}
+              onClick={pressSwap}
+              title="Trade a card in your hand for a new draw"
+            >
+              <IconRefresh /> <span>Swap</span> <b>{swapsLeft}</b>
             </button>
           )}
           <button className="btn primary" disabled={!myTurn} onClick={endTurn}>
@@ -193,25 +211,26 @@ function KingBar({ side }: { side: Side }) {
       <Art card={kingCard} crop={kingCard.art.token} ratio={1} className="portrait" />
       <div>
         <h3>{side === 0 ? 'You' : 'Rival'} · {kingCard.name}</h3>
-        <Segments life={life} max={max} side={side} />
+        <LifeBar life={life} max={max} side={side} />
       </div>
     </div>
   );
 }
 
-function Segments({ life, max, side, ghost }: { life: number; max: number; side: Side; ghost?: number }) {
+/** A continuous bar. With `ghost`, the part above that value blinks as about to be lost. */
+function LifeBar({ life, max, side, ghost }: { life: number; max: number; side: Side; ghost?: number }) {
+  const share = (v: number) => `${(Math.max(0, Math.min(v, max)) / Math.max(1, max)) * 100}%`;
   return (
-    <div className={`segments side-${side}`}>
-      {Array.from({ length: max }, (_, i) => (
-        <i key={i} className={i < life ? (ghost !== undefined && i >= ghost ? 'losing' : 'full') : ''} />
-      ))}
+    <div className={`lifebar side-${side}`}>
+      {ghost !== undefined && ghost < life && <i className="losing" style={{ width: share(life) }} />}
+      <i className="full" style={{ width: share(ghost !== undefined ? Math.min(life, ghost) : life) }} />
     </div>
   );
 }
 
-/** The big card on the left: follows the mouse, stays put once clicked. */
+/** The big card on the right: follows the mouse, stays put once clicked. */
 function Preview() {
-  const { pinned, hoverCard, shown, ctx, duel, busy } = useBattle();
+  const { pinned, hoverCard, shown, ctx, duel, busy, history } = useBattle();
   const ref = pinned ?? hoverCard;
   if (!ref || !shown || duel) return null;
   const card = ctx.lib[ref.cardId];
@@ -221,9 +240,18 @@ function Preview() {
   const live = unit
     ? { life: unit.life, strength: stat(ctx, shown, unit, 'strength'), speed: stat(ctx, shown, unit, 'speed'), reach: stat(ctx, shown, unit, 'reach') }
     : undefined;
+  const entry = ref.entry === undefined ? undefined : history.find((h) => h.id === ref.entry);
   return (
-    <aside className="preview" key={`${ref.cardId}-${ref.uid ?? 'h'}`}>
+    <aside className="preview" key={`${ref.cardId}-${ref.uid ?? ref.entry ?? 'h'}`}>
       <CardFace card={card} ctx={ctx} detail live={live} />
+      {entry && (
+        <div className={`log side-${entry.side}`}>
+          <strong>{entry.title}</strong>
+          {entry.results.map((line, i) => (
+            <span key={i}>{line}</span>
+          ))}
+        </div>
+      )}
       {unit && statusesOf(ctx, unit).length > 0 && (
         <ul className="status-list">
           {statusesOf(ctx, unit).map((d) => (
@@ -291,6 +319,11 @@ function ActionMenu({ stage }: { stage: Stage }) {
               <IconSparkles /> {options.ability.name}
             </button>
           )}
+          {options.defend && (
+            <button onClick={() => chooseMenu('defend')} title="Take less damage until your next turn">
+              <IconShield /> Defend
+            </button>
+          )}
           <button onClick={() => chooseMenu('wait')}>
             <IconCheck /> Wait
           </button>
@@ -321,7 +354,7 @@ function ForecastPanel() {
         <span>→</span>
         <b className={f.after < f.before ? 'down' : ''}>{f.after}</b>
       </div>
-      <Segments life={f.before} ghost={f.after} max={Math.max(f.max, f.before)} side={side} />
+      <LifeBar life={f.before} ghost={f.after} max={Math.max(f.max, f.before)} side={side} />
       {f.after === 0 && <em>Defeated</em>}
     </div>
   );
@@ -346,7 +379,7 @@ function DuelHud() {
           <h3>{d.name}</h3>
           <div className="line">
             <b key={d.life}>{d.life}</b>
-            <Segments life={d.life} max={Math.max(d.max, d.life)} side={d.owner} />
+            <LifeBar life={d.life} max={Math.max(d.max, d.life)} side={d.owner} />
           </div>
         </div>
       ))}

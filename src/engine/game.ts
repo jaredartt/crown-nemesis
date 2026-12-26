@@ -138,6 +138,15 @@ export function apply(ctx: Ctx, state: GameState, action: Action): Step {
       runAbility(r, u, ab, picked, undefined, tile, false);
       break;
     }
+    case 'defend': {
+      const u = unitById(s, action.uid);
+      if (!u || u.owner !== side || !canAct(ctx, u) || !statusDef(ctx, ctx.rules.guardStatus)) return illegal();
+      u.acted = u.moved = true;
+      const id = ctx.rules.guardStatus;
+      u.statuses = [...u.statuses.filter((x) => x.id !== id), { id, at: s.turn }];
+      r.events.push({ type: 'status', to: u.uid, status: id, on: true });
+      break;
+    }
     case 'wait': {
       const u = unitById(s, action.uid);
       if (!u || u.owner !== side || u.acted) return illegal();

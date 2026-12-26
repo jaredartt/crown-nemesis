@@ -13,9 +13,10 @@ export class CameraRig {
   camera = new THREE.PerspectiveCamera(34, 1, 0.1, 120);
   mode: 'menu' | 'battle' = 'menu';
   insets: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
-  pointer = new THREE.Vector2();
-  focus: THREE.Vector3 | null = null;
   frozen = false;
+  /** How far back the match camera sits: 1 on your turn, a little more while the enemy plays. */
+  distance = 1;
+  private eased = 1;
   private width = 1;
   private height = 1;
   private home = new THREE.Vector3(0, 9, 7);
@@ -96,16 +97,11 @@ export class CameraRig {
       const r = Math.max(14, this.home.length() * 1.4);
       goal.set(Math.sin(a) * r * 0.75, r * 0.55, Math.cos(a) * r * 0.75);
       target.set(0, 0.2, 0);
-    } else {
-      if (this.focus) {
-        const shift = new THREE.Vector3(this.focus.x, 0, this.focus.z).sub(target).multiplyScalar(0.14);
-        target.add(shift);
-        goal.add(shift);
-        goal.lerp(target, 0.035);
-      }
-      goal.x += this.pointer.x * 0.28 + Math.sin(this.time * 0.31) * 0.05;
-      goal.y += this.pointer.y * 0.16 + Math.sin(this.time * 0.23) * 0.04;
     }
+    // a slow glide out for the enemy's turn and back in for yours
+    this.eased += (this.distance - this.eased) * (1 - Math.exp(-dt * 1.6));
+    if (this.mode === 'battle') goal.sub(target).multiplyScalar(this.eased).add(target);
+    // during a match the view holds still: a camera that drifts with the mouse is nauseating
     const k = 1 - Math.exp(-dt * 3.2);
     if (!this.frozen) {
       this.position.lerp(goal, k);

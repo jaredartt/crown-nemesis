@@ -20,10 +20,11 @@ export const DEFAULT_RULES: Rules = {
   coinsPerTurn: 2,
   counterRatio: 0.5,
   cyclesPerTurn: 1,
+  guardStatus: 'protected',
   statuses: [
-    status({ id: 'poisoned', name: 'Poisoned', icon: 'droplet', color: '#7bbf5a', turnStartDamage: 1 }),
-    status({ id: 'burned', name: 'Burned', icon: 'flame', color: '#ef7d3c', strikeSelfDamage: 1 }),
-    status({ id: 'broken', name: 'Broken', icon: 'shield-off', color: '#c96a8b', bonusDamageTaken: 1 }),
+    status({ id: 'poisoned', name: 'Poisoned', icon: 'droplet', color: '#7bbf5a', turnStartDamage: 10 }),
+    status({ id: 'burned', name: 'Burned', icon: 'flame', color: '#ef7d3c', strikeSelfDamage: 10 }),
+    status({ id: 'broken', name: 'Broken', icon: 'shield-off', color: '#c96a8b', bonusDamageTaken: 10 }),
     status({
       id: 'protected',
       name: 'Protected',

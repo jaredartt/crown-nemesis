@@ -37,6 +37,7 @@ export type Condition =
   | { type: 'status'; status: string }
   | { type: 'tag'; tag: string }
   | { type: 'cardType'; cardType: CardType }
+  | { type: 'notCardType'; cardType: CardType }
   | { type: 'lifeAtMost'; value: number }
   | { type: 'selfLifeAtMost'; value: number }
   | { type: 'damaged' };
@@ -109,6 +110,7 @@ export interface Rules {
   coinsPerTurn: number;
   counterRatio: number;
   cyclesPerTurn: number;
+  guardStatus: string; // what a card gets when it spends its action on Defend
   statuses: StatusDef[];
 }
 
@@ -163,6 +165,7 @@ export type Action =
   | { type: 'move'; uid: number; x: number; y: number }
   | { type: 'attack'; uid: number; target: number }
   | { type: 'ability'; uid: number; target?: number; x?: number; y?: number }
+  | { type: 'defend'; uid: number }
   | { type: 'wait'; uid: number }
   | { type: 'cycle'; cardId: string }
   | { type: 'endTurn' };

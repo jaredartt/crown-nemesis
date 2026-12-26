@@ -8,10 +8,12 @@ import {
 } from './query';
 import type { Action, Ctx, GameState, Side, Unit } from './types';
 
+const POINT = 0.1; // life and strength run to about a hundred; weigh ten of them as one
+
 function unitValue(ctx: Ctx, s: GameState, u: Unit) {
   const card = cardOf(ctx, u);
-  let v = 2 + card.cost * 1.6 + u.life * 1.1 + stat(ctx, s, u, 'strength') * 1.4;
-  for (const d of statusesOf(ctx, u)) v += d.negative ? -(1.2 + d.turnStartDamage * 1.5 + (d.blocksAction ? 3 : 0)) : 1.5;
+  let v = 2 + card.cost * 1.6 + (u.life * 1.1 + stat(ctx, s, u, 'strength') * 1.4) * POINT;
+  for (const d of statusesOf(ctx, u)) v += d.negative ? -(1.2 + d.turnStartDamage * 1.5 * POINT + (d.blocksAction ? 3 : 0)) : 0.3;
   return v;
 }
 
@@ -23,8 +25,8 @@ export function evaluate(ctx: Ctx, s: GameState, side: Side): number {
   const theirKing = kings[foe];
   let score = s.players[side].coins * 0.45;
 
-  if (myKing) score += myKing.life * 7;
-  if (theirKing) score -= theirKing.life * 7;
+  if (myKing) score += myKing.life * 7 * POINT;
+  if (theirKing) score -= theirKing.life * 7 * POINT;
 
   for (const u of s.units) {
     const mine = u.owner === side;
@@ -48,9 +50,10 @@ export function evaluate(ctx: Ctx, s: GameState, side: Side): number {
         if (dist(a, v) <= stat(ctx, s, a, 'speed') + stat(ctx, s, a, 'reach')) incoming += stat(ctx, s, a, 'strength');
       }
       if (!incoming) continue;
+      for (const d of statusesOf(ctx, v)) incoming *= d.damageTakenMultiplier;
       const isKing = cardOf(ctx, v).type === 'king';
       const lethal = incoming >= v.life;
-      total += Math.min(incoming, v.life) * (isKing ? 2.4 : 0.35) + (lethal ? (isKing ? 45 : unitValue(ctx, s, v) * 0.3) : 0);
+      total += Math.min(incoming, v.life) * POINT * (isKing ? 2.4 : 0.35) + (lethal ? (isKing ? 45 : unitValue(ctx, s, v) * 0.3) : 0);
     }
     return total;
   };
@@ -104,6 +107,7 @@ export function chooseActions(ctx: Ctx, s: GameState): Action[] {
       const after = moving ? apply(ctx, s, prefix[0]).state : s;
       const moved = after.units.find((m) => m.uid === u.uid)!;
       consider([...prefix, { type: 'wait', uid: u.uid }]);
+      consider([...prefix, { type: 'defend', uid: u.uid }]);
       for (const t of attackTargets(ctx, after, moved)) consider([...prefix, { type: 'attack', uid: u.uid, target: t.uid }], 0.4);
       const opts = abilityOptions(ctx, after, moved);
       if (!opts) continue;

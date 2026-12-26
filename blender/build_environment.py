@@ -56,6 +56,8 @@ def rounded_slab(name, w, d, radius, z_top, z_bottom, material, shrink=1.0, jitt
 
 
 static = []
+# things the wind moves are kept apart so the game can sway them
+windy = {'wind_trees': [], 'wind_grass': [], 'wind_flags': []}
 
 # island
 static.append(rounded_slab('grass', 11.6, 9.8, 2.6, -0.30, -0.62, mat('#93a886')))
@@ -121,7 +123,12 @@ def place(name, x, y, height, z=-0.31, turn=None):
         c.hide_render = False
         c.matrix_world = (Matrix.Translation((x, y, z - low * s)) @ Matrix.Rotation(turn, 4, 'Z')
                           @ Matrix.Scale(s, 4) @ p.matrix_world)
-        static.append(c)
+        if name.startswith('tree'):
+            windy['wind_trees'].append(c)
+        elif name.startswith(('grass', 'plant', 'flower')):
+            windy['wind_grass'].append(c)
+        else:
+            static.append(c)
 
 
 # tall things stay behind and beside the board so they never hide a card
@@ -146,12 +153,38 @@ for x, y in [(-3.3, -1.0), (3.35, -0.5)]:
     place('log', x, y, 0.22)
 
 
+def grid(name, cols, rows, point, material):
+    """A single sheet of small quads, so it can ripple. point(u, v) gives its shape, u and v in 0..1."""
+    me = bpy.data.meshes.new(name)
+    bm = bmesh.new()
+    verts = [[bm.verts.new(point(c / cols, r / rows)) for c in range(cols + 1)] for r in range(rows + 1)]
+    for r in range(rows):
+        for c in range(cols):
+            bm.faces.new((verts[r][c], verts[r + 1][c], verts[r + 1][c + 1], verts[r][c + 1]))
+    bm.to_mesh(me)
+    bm.free()
+    return obj(name, me, material)
+
+
 def banner(x, y, colour):
     static.append(cyl('pole', 0.045, 0.045, 1.55, mat('#4a3c48'), (x, y, 0.46), seg=10))
-    static.append(box('arm', (0.62, 0.05, 0.05), mat('#4a3c48'), (x, y, 1.18)))
-    static.append(poly('cloth', [(-0.26, 0.36), (0.26, 0.36), (0.26, -0.28), (0, -0.46), (-0.26, -0.28)], 0.025,
-                       mat(colour), (x, y - 0.03, 0.8)))
-    static.append(rhombus('crest', 0.2, 0.3, 0.012, mat('#f4efe8'), (x, y - 0.055, 0.86)))
+    static.append(box('arm', (0.62, 0.07, 0.05), mat('#4a3c48'), (x, y - 0.07, 1.18)))
+
+    def cloth(u, v):  # a pennant hanging from z = 1.16, pointed at the bottom
+        px = -0.26 + 0.52 * u
+        bottom = -0.28 - 0.18 * (1 - abs(px) / 0.26)
+        return (x + px, y - 0.115, 0.8 + 0.36 + (bottom - 0.36) * v)
+
+    def crest(u, v):  # a rhombus lying just in front of the cloth
+        top, left, low, right = (0, 0.15), (-0.1, 0), (0, -0.15), (0.1, 0)
+        ax = top[0] + (left[0] - top[0]) * v
+        az = top[1] + (left[1] - top[1]) * v
+        bx = right[0] + (low[0] - right[0]) * v
+        bz = right[1] + (low[1] - right[1]) * v
+        return (x + ax + (bx - ax) * u, y - 0.133, 0.86 + az + (bz - az) * u)
+
+    windy['wind_flags'].append(grid('cloth', 8, 14, cloth, mat(colour)))
+    windy['wind_flags'].append(grid('crest', 4, 4, crest, mat('#f4efe8')))
     static.append(gem('finial', 0.07, 0.12, mat('#e3c171', 0.35, 0.2, 0.4), (x, y, 1.34)))
 
 
@@ -165,20 +198,26 @@ for x, y, h in [(-3.45, 3.3, 1.0), (3.45, 3.25, 0.65)]:
     static.append(cyl('pillar', 0.19, 0.17, h, mat('#cfc7c4'), (x, y, -0.14 + h / 2), seg=8, bevel=0.025))
     static.append(box('capital', (0.48, 0.48, 0.12), mat('#b6aeb8'), (x, y, -0.1 + h), (0, 0, 0.12), bevel=0.03))
 
-# join the scenery so the game draws it in a handful of calls
-for o in static:
-    for m in list(o.modifiers):
-        bpy.context.view_layer.objects.active = o
+def join(objects, name):
+    """Merge into one object so the game draws it in a handful of calls."""
+    bpy.ops.object.select_all(action='DESELECT')
+    for o in objects:
+        for m in list(o.modifiers):
+            bpy.context.view_layer.objects.active = o
+            o.select_set(True)
+            bpy.ops.object.modifier_apply(modifier=m.name)
+            o.select_set(False)
+    for o in objects:
         o.select_set(True)
-        bpy.ops.object.modifier_apply(modifier=m.name)
-        o.select_set(False)
-bpy.ops.object.select_all(action='DESELECT')
-for o in static:
-    o.select_set(True)
-bpy.context.view_layer.objects.active = static[0]
-bpy.ops.object.join()
-bpy.context.object.name = 'scenery'
-bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+    bpy.context.view_layer.objects.active = objects[0]
+    bpy.ops.object.join()
+    bpy.context.object.name = name
+    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+
+
+join(static, 'scenery')
+for name, objects in windy.items():
+    join(objects, name)
 
 # floating crystals stay separate so the game can bob them
 for i, (x, y, z, s) in enumerate([(-5.6, 0.2, 0.9, 1.0), (5.7, 0.9, 1.3, 1.25), (-4.9, -3.6, 0.35, 0.65),

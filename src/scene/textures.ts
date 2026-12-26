@@ -134,26 +134,25 @@ export function paintToken(canvas: HTMLCanvasElement, card: CardDef, info: Token
   roundRect(g, 23 * u, 23 * u, S - 46 * u, S - 46 * u, 26 * u);
   g.stroke();
 
-  // life: one skewed segment per point, never a number
-  const segments = Math.max(1, info.maxLife);
-  const x0 = 44 * u;
-  const width = S - 88 * u;
-  const gap = 6 * u;
-  const sw = (width - gap * (segments - 1)) / segments;
+  // life: one continuous skewed bar, never a number
+  const x0 = 46 * u;
+  const width = S - 92 * u;
   const y = S - 76 * u;
   const h = 34 * u;
   const skew = 9 * u;
-  for (let i = 0; i < segments; i++) {
-    const x = x0 + i * (sw + gap);
+  const bar = (w: number, color: string) => {
     g.beginPath();
-    g.moveTo(x + skew, y);
-    g.lineTo(x + sw + skew, y);
-    g.lineTo(x + sw - skew, y + h);
-    g.lineTo(x - skew, y + h);
+    g.moveTo(x0 + skew, y);
+    g.lineTo(x0 + w + skew, y);
+    g.lineTo(x0 + w - skew, y + h);
+    g.lineTo(x0 - skew, y + h);
     g.closePath();
-    g.fillStyle = i < info.life ? (info.owner === 0 ? '#5b93ff' : '#ff6079') : 'rgba(255,255,255,.22)';
+    g.fillStyle = color;
     g.fill();
-  }
+  };
+  bar(width, 'rgba(255,255,255,.22)');
+  const share = Math.max(0, Math.min(1, info.life / Math.max(1, info.maxLife)));
+  if (share > 0) bar(width * share, info.owner === 0 ? '#5b93ff' : '#ff6079');
 
   if (info.king) {
     g.fillStyle = '#ffffff';

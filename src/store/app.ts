@@ -5,6 +5,7 @@ import { DEFAULT_LIBRARY } from '../data/cards';
 import { randomDeck } from '../engine/ai';
 import { DEFAULT_RULES } from '../engine/rules';
 import type { CardDef, Ctx, Library, Rules } from '../engine/types';
+import { DATA_VERSION, scaleCards, scaleRules } from './migrate';
 
 export type Screen = 'loading' | 'menu' | 'decks' | 'workshop' | 'howto' | 'battle';
 
@@ -22,7 +23,17 @@ const STARTER: SavedDeck = {
   cards: ['shu', 'mako', 'staccata', 'himanta', 'marin', 'keidos', 'dorme', 'eva', 'solenne', 'wuzu', 'war-banner', 'stone-wall', 'healing-potion', 'fire-flask', 'temporal-shield'],
 };
 
+export interface Volumes {
+  menu: number;
+  battle: number;
+  sfx: number;
+}
+
 interface AppState {
+  volumes: Volumes;
+  settingsOpen: boolean;
+  setVolume: (key: keyof Volumes, value: number) => void;
+  openSettings: (open: boolean) => void;
   screen: Screen;
   edits: Record<string, CardDef>;
   rules: Rules;
@@ -55,6 +66,10 @@ export const useApp = create<AppState>()(
       duels: true,
       danger: false,
       storageFull: false,
+      volumes: { menu: 0.7, battle: 0.6, sfx: 0.8 },
+      settingsOpen: false,
+      setVolume: (key, value) => set((s) => ({ volumes: { ...s.volumes, [key]: value } })),
+      openSettings: (settingsOpen) => set({ settingsOpen }),
       go: (screen) => set({ screen }),
       saveCard: (card) => set((s) => ({ edits: { ...s.edits, [card.id]: card } })),
       resetCard: (id) =>
@@ -76,16 +91,21 @@ export const useApp = create<AppState>()(
       toggle: (key) => set((s) => ({ [key]: !s[key] })),
       exportData: () => {
         const { edits, rules, decks } = get();
-        return JSON.stringify({ game: 'crown-nemesis', edits, rules, decks }, null, 2);
+        return JSON.stringify({ game: 'crown-nemesis', version: DATA_VERSION, edits, rules, decks }, null, 2);
       },
       importData: (json) => {
         try {
           const data = JSON.parse(json);
           if (data.game !== 'crown-nemesis' || typeof data.edits !== 'object') return false;
-          const edits = Object.fromEntries(Object.entries(data.edits as Record<string, CardDef>).filter(([, c]) => isCard(c)));
+          let edits = Object.fromEntries(Object.entries(data.edits as Record<string, CardDef>).filter(([, c]) => isCard(c)));
+          let rules: Rules = { ...DEFAULT_RULES, ...data.rules };
+          if (!data.version) {
+            edits = scaleCards(edits);
+            if (data.rules) rules = scaleRules(rules);
+          }
           set({
             edits,
-            rules: { ...DEFAULT_RULES, ...data.rules },
+            rules,
             decks: Array.isArray(data.decks) && data.decks.length ? data.decks : get().decks,
           });
           return true;
@@ -97,6 +117,11 @@ export const useApp = create<AppState>()(
     }),
     {
       name: 'crown-nemesis',
+      version: DATA_VERSION,
+      migrate: (saved) => {
+        const data = saved as Partial<AppState>;
+        return { ...data, edits: scaleCards(data.edits ?? {}), rules: data.rules && scaleRules(data.rules) } as AppState;
+      },
       storage: createJSONStorage(() => ({
         getItem: (k) => localStorage.getItem(k),
         removeItem: (k) => localStorage.removeItem(k),
@@ -108,7 +133,7 @@ export const useApp = create<AppState>()(
           }
         },
       })),
-      partialize: ({ edits, rules, decks, activeDeck, duels, danger }) => ({ edits, rules, decks, activeDeck, duels, danger }),
+      partialize: ({ edits, rules, decks, activeDeck, duels, danger, volumes }) => ({ edits, rules, decks, activeDeck, duels, danger, volumes }),
       merge: (saved, current) => {
         const data = (saved ?? {}) as Partial<AppState>;
         return { ...current, ...data, rules: { ...DEFAULT_RULES, ...data.rules } };

@@ -1,0 +1,72 @@
+/** Shader patches for the scenery: a light breeze for leaves, grass and banners, and surface texture. */
+import * as THREE from 'three';
+import { addDetail, detailUniforms, surfaceOf, type Surface } from './surface';
+
+export type WindKind = 'trees' | 'grass' | 'flags';
+
+/** Seconds, shared by every swaying material. */
+export const windTime = { value: 0 };
+
+// the ground sits at y = -0.31; banner cloth hangs from y = 1.16 and is 0.82 long (see build_environment.py)
+const FLAG = `
+  float hang = clamp((1.16 - position.y) / 0.82, 0.0, 1.0);
+  float phase = uWindTime * 3.0 - hang * 4.2 + position.x * 5.5;`;
+
+const BEND: Record<WindKind, string> = {
+  trees: `
+    float h = max(0.0, position.y + 0.31);
+    float gust = sin(uWindTime * 1.25 + position.x * 0.55 + position.z * 0.4)
+      + 0.35 * sin(uWindTime * 2.9 + position.x * 1.8 + position.z * 1.3);
+    float bend = gust * 0.022 * h * smoothstep(0.2, 0.8, h);
+    transformed.x += bend;
+    transformed.z += bend * 0.45;`,
+  grass: `
+    float h = max(0.0, position.y + 0.31);
+    float gust = sin(uWindTime * 2.1 + position.x * 1.6 + position.z * 1.2)
+      + 0.4 * sin(uWindTime * 3.7 + position.x * 3.1);
+    transformed.x += gust * 0.13 * h;
+    transformed.z += gust * 0.05 * h;`,
+  flags: `${FLAG}
+    transformed.z += sin(phase) * 0.048 * hang;
+    transformed.x += sin(uWindTime * 1.7 + position.z) * 0.02 * hang;`,
+};
+
+// without this the cloth moves but its shading doesn't, and the ripple is invisible
+const FLAG_NORMAL = `{${FLAG}
+  float fx = cos(phase) * 5.5 * 0.048 * hang;
+  float fy = -0.048 / 0.82 * (sin(phase) - 4.2 * hang * cos(phase));
+  objectNormal = normalize(vec3(-fx, -fy, 1.0)) * sign(objectNormal.z);
+}`;
+
+/** Patch a material so that it sways, wears a detail texture, or both. */
+export function dress<T extends THREE.Material>(material: T, wind?: WindKind, surface?: Surface): T {
+  material.onBeforeCompile = (shader) => {
+    let vertex = shader.vertexShader;
+    if (surface) {
+      Object.assign(shader.uniforms, detailUniforms(surface));
+      const detailed = addDetail(vertex, shader.fragmentShader);
+      vertex = detailed.vertex;
+      shader.fragmentShader = detailed.fragment;
+    }
+    if (wind) {
+      shader.uniforms.uWindTime = windTime;
+      vertex = `uniform float uWindTime;\n${vertex}`;
+      vertex = vertex.replace('#include <begin_vertex>', `#include <begin_vertex>\n{${BEND[wind]}\n}`);
+      if (wind === 'flags') vertex = vertex.replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>\n${FLAG_NORMAL}`);
+    }
+    shader.vertexShader = vertex;
+  };
+  // the textures and strengths are uniforms, so one program serves every surface
+  material.customProgramCacheKey = () => `dress-${wind ?? 'still'}-${surface ? 'detail' : 'plain'}-${material.type}`;
+  return material;
+}
+
+/** Texture every mesh under `root` and, if it is windblown, make it sway, shadows included. */
+export function dressScenery(root: THREE.Object3D, wind?: WindKind) {
+  root.traverse((o) => {
+    if (!(o instanceof THREE.Mesh)) return;
+    const material = (o.material as THREE.Material).clone();
+    o.material = dress(material, wind, surfaceOf(material.name));
+    if (wind) o.customDepthMaterial = dress(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), wind);
+  });
+}

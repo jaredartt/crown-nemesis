@@ -41,6 +41,8 @@ export function conditionText(ctx: Ctx, c: Condition): string {
       return `of class ${c.tag}`;
     case 'cardType':
       return `that is a ${c.cardType}`;
+    case 'notCardType':
+      return `except to ${c.cardType}s`;
     case 'lifeAtMost':
       return `with ${c.value} life or less`;
     case 'selfLifeAtMost':
@@ -120,7 +122,9 @@ export function describeAbility(ctx: Ctx, card: Pick<CardDef, 'type' | 'ability'
   const item = card.type === 'item';
   let target = targetText(ab, item);
   const gate = ab.conditions.find((c) => c.type === 'selfLifeAtMost');
-  const conds = ab.conditions.filter((c) => c !== gate).map((c) => conditionText(ctx, c)).join(' and ');
+  // exceptions read best at the very end of the sentence
+  const except = ab.conditions.filter((c) => c.type === 'notCardType');
+  const conds = ab.conditions.filter((c) => c !== gate && c.type !== 'notCardType').map((c) => conditionText(ctx, c)).join(' and ');
   if (conds) target += ` ${conds}`;
   const one = ['self', 'chosen', 'king', 'foe'].includes(ab.who);
   const again = ab.who === 'self' ? 'itself' : one ? 'it' : 'them';
@@ -129,6 +133,7 @@ export function describeAbility(ctx: Ctx, card: Pick<CardDef, 'type' | 'ability'
   if (gate) body = `${conditionText(ctx, gate)}, ${body}`;
   body = body.charAt(0).toUpperCase() + body.slice(1);
   if (!item && ab.kind === 'passive' && ab.when !== 'aura') body = `${TRIGGERS[ab.when]}: ${body.charAt(0).toLowerCase()}${body.slice(1)}`;
+  for (const c of except) body += `, ${conditionText(ctx, c)}`;
   if (ab.cooldown) body += `. Then rests ${ab.cooldown} turn${ab.cooldown === 1 ? '' : 's'}`;
   return `${body}.`;
 }

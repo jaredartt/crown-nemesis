@@ -25,7 +25,7 @@ export function Workshop() {
   const duplicate = (blank: boolean) => {
     const newId = `custom-${Date.now().toString(36)}`;
     const copy: CardDef = blank
-      ? { id: newId, name: 'New card', type: 'unit', tags: ['Knight'], cost: 3, speed: 2, reach: 1, life: 5, strength: 2, keywords: [], ability: null, art: structuredClone(card.art) }
+      ? { id: newId, name: 'New card', type: 'unit', tags: ['Knight'], cost: 3, speed: 2, reach: 1, life: 50, strength: 20, keywords: [], ability: null, art: structuredClone(card.art) }
       : { ...structuredClone(card), id: newId, name: `${card.name} copy` };
     app.saveCard(copy);
     setId(newId);
@@ -142,19 +142,33 @@ export function Workshop() {
 
 function Stepper({ label, value, min, max, step = 1, onChange }: { label: string; value: number; min: number; max: number; step?: number; onChange: (v: number) => void }) {
   const set = (v: number) => onChange(Math.round(Math.min(max, Math.max(min, v)) * 100) / 100);
+  // what is being typed, kept apart so that "1" on the way to "104" isn't clamped mid-word
+  const [draft, setDraft] = useState<string | null>(null);
+  const commit = () => {
+    if (draft !== null && draft.trim() !== '' && !Number.isNaN(Number(draft))) set(Number(draft));
+    setDraft(null);
+  };
   return (
-    <label className="stepper">
+    <div className="stepper">
       <span>{label}</span>
       <div>
         <button type="button" onClick={() => set(value - step)} aria-label={`Less ${label}`}>
           −
         </button>
-        <b>{value}</b>
+        <input
+          inputMode="decimal"
+          aria-label={label}
+          value={draft ?? value}
+          onFocus={(e) => e.target.select()}
+          onChange={(e) => setDraft(e.target.value)}
+          onBlur={commit}
+          onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+        />
         <button type="button" onClick={() => set(value + step)} aria-label={`More ${label}`}>
           +
         </button>
       </div>
-    </label>
+    </div>
   );
 }
 
@@ -182,7 +196,7 @@ const Block = ({ title, children }: { title: string; children: ReactNode }) => (
 
 // ───────────────────────── card editor
 
-const NEW_ABILITY: AbilityDef = { name: 'New ability', kind: 'ability', when: 'action', who: 'chosen', side: 'enemy', radius: 0, conditions: [], effects: [{ type: 'damage', amount: 1 }], cooldown: 0 };
+const NEW_ABILITY: AbilityDef = { name: 'New ability', kind: 'ability', when: 'action', who: 'chosen', side: 'enemy', radius: 0, conditions: [], effects: [{ type: 'damage', amount: 10 }], cooldown: 0 };
 
 function CardEditor({ card, ctx, onChange }: { card: CardDef; ctx: Ctx; onChange: (c: CardDef) => void }) {
   const set = (patch: Partial<CardDef>) => onChange({ ...card, ...patch });
@@ -251,8 +265,8 @@ function CardEditor({ card, ctx, onChange }: { card: CardDef; ctx: Ctx; onChange
           <Stepper label="Coins" value={card.cost} min={0} max={10} onChange={(cost) => set({ cost })} />
           {card.type !== 'item' && (
             <>
-              <Stepper label="Life" value={card.life} min={1} max={10} onChange={(life) => set({ life })} />
-              <Stepper label="Strength" value={card.strength} min={0} max={5} onChange={(strength) => set({ strength })} />
+              <Stepper label="Life" value={card.life} min={1} max={999} onChange={(life) => set({ life })} />
+              <Stepper label="Strength" value={card.strength} min={0} max={999} onChange={(strength) => set({ strength })} />
               <Stepper label="Speed" value={card.speed} min={card.type === 'structure' ? 0 : 1} max={5} onChange={(speed) => set({ speed })} />
               <Stepper label="Reach" value={card.reach} min={1} max={5} onChange={(reach) => set({ reach })} />
             </>
@@ -363,15 +377,16 @@ function blankEffect(ctx: Ctx, type: Effect['type']): Effect {
   switch (type) {
     case 'damage':
     case 'heal':
+      return { type, amount: 10 };
     case 'coins':
     case 'draw':
       return { type, amount: 1 };
     case 'status':
       return { type, status: ctx.rules.statuses[0]?.id ?? '' };
     case 'stat':
-      return { type, stat: 'strength', amount: 1, duration: 'turn' };
+      return { type, stat: 'strength', amount: 10, duration: 'turn' };
     case 'modifier':
-      return { type, stat: 'strength', amount: 1 };
+      return { type, stat: 'strength', amount: 10 };
     case 'summon':
       return { type, cardId: Object.values(ctx.lib).find((c) => c.token)?.id ?? Object.keys(ctx.lib)[0] };
     case 'push':
@@ -391,7 +406,7 @@ function Effects({ ctx, list, item, onChange }: { ctx: Ctx; list: Effect[]; item
       {list.map((e, i) => (
         <div className="effect" key={i}>
           <Select<Effect['type']> value={e.type} options={types.map((t) => [t, EFFECT_NAMES[t]])} onChange={(t) => update(i, blankEffect(ctx, t))} />
-          {'amount' in e && <Stepper label="Amount" value={e.amount} min={-9} max={10} onChange={(amount) => update(i, { ...e, amount })} />}
+          {'amount' in e && <Stepper label="Amount" value={e.amount} min={-999} max={999} onChange={(amount) => update(i, { ...e, amount })} />}
           {e.type === 'status' && <Select label="Status" value={e.status} options={statuses} onChange={(status) => update(i, { ...e, status })} />}
           {e.type === 'stat' && (
             <>
@@ -422,7 +437,7 @@ function Effects({ ctx, list, item, onChange }: { ctx: Ctx; list: Effect[]; item
           </button>
         </div>
       ))}
-      <button className="pill add" onClick={() => onChange([...list, { type: 'damage', amount: 1 }])}>
+      <button className="pill add" onClick={() => onChange([...list, { type: 'damage', amount: 10 }])}>
         <IconPlus /> effect
       </button>
     </div>
@@ -430,7 +445,7 @@ function Effects({ ctx, list, item, onChange }: { ctx: Ctx; list: Effect[]; item
 }
 
 const CONDITION_NAMES: Record<Condition['type'], string> = {
-  status: 'target has status', tag: 'target is of class', cardType: 'target is a', lifeAtMost: 'target life at most',
+  status: 'target has status', tag: 'target is of class', cardType: 'target is a', notCardType: 'target is not a', lifeAtMost: 'target life at most',
   selfLifeAtMost: 'own life at most', damaged: 'target is hurt',
 };
 
@@ -442,9 +457,11 @@ function Conditions({ ctx, list, onChange }: { ctx: Ctx; list: Condition[]; onCh
         ? { type, tag: 'Knight' }
         : type === 'cardType'
           ? { type, cardType: 'unit' }
-          : type === 'damaged'
-            ? { type }
-            : { type, value: 4 };
+          : type === 'notCardType'
+            ? { type, cardType: 'king' }
+            : type === 'damaged'
+              ? { type }
+              : { type, value: 40 };
   const update = (i: number, c: Condition) => onChange(list.map((x, j) => (j === i ? c : x)));
   return (
     <div className="rows">
@@ -458,8 +475,8 @@ function Conditions({ ctx, list, onChange }: { ctx: Ctx; list: Condition[]; onCh
           />
           {c.type === 'status' && <Select value={c.status} options={ctx.rules.statuses.map((s) => [s.id, s.name])} onChange={(status) => update(i, { ...c, status })} />}
           {c.type === 'tag' && <input value={c.tag} onChange={(e) => update(i, { ...c, tag: e.target.value })} aria-label="Class" />}
-          {c.type === 'cardType' && <Select value={c.cardType} options={TYPES.map((t) => [t, t])} onChange={(cardType) => update(i, { ...c, cardType })} />}
-          {'value' in c && <Stepper label="Life" value={c.value} min={1} max={10} onChange={(value) => update(i, { ...c, value })} />}
+          {(c.type === 'cardType' || c.type === 'notCardType') && <Select value={c.cardType} options={TYPES.map((t) => [t, t])} onChange={(cardType) => update(i, { ...c, cardType })} />}
+          {'value' in c && <Stepper label="Life" value={c.value} min={1} max={999} onChange={(value) => update(i, { ...c, value })} />}
           <button className="icon-btn" onClick={() => onChange(list.filter((_, j) => j !== i))} title="Remove condition">
             <IconX />
           </button>
@@ -487,6 +504,7 @@ function RulesEditor({ rules, onChange }: { rules: Rules; onChange: (r: Rules) =
           <Stepper label="Counter strength" value={rules.counterRatio} min={0} max={1} step={0.25} onChange={(counterRatio) => set({ counterRatio })} />
           <Stepper label="Card swaps per turn" value={rules.cyclesPerTurn} min={0} max={3} onChange={(cyclesPerTurn) => set({ cyclesPerTurn })} />
         </div>
+        <Select label="Defend gives" value={rules.guardStatus} options={[['', 'nothing (no Defend)'], ...rules.statuses.map((s) => [s.id, s.name] as [string, string])]} onChange={(guardStatus) => set({ guardStatus })} />
       </Block>
       {rules.statuses.map((s, i) => (
         <Block key={s.id} title={s.name}>
@@ -508,9 +526,9 @@ function RulesEditor({ rules, onChange }: { rules: Rules; onChange: (r: Rules) =
             />
           </div>
           <div className="steppers">
-            <Stepper label="Damage each turn" value={s.turnStartDamage} min={0} max={5} onChange={(turnStartDamage) => status(i, { turnStartDamage })} />
-            <Stepper label="Damage when it strikes" value={s.strikeSelfDamage} min={0} max={5} onChange={(strikeSelfDamage) => status(i, { strikeSelfDamage })} />
-            <Stepper label="Extra damage taken" value={s.bonusDamageTaken} min={0} max={5} onChange={(bonusDamageTaken) => status(i, { bonusDamageTaken })} />
+            <Stepper label="Damage each turn" value={s.turnStartDamage} min={0} max={999} onChange={(turnStartDamage) => status(i, { turnStartDamage })} />
+            <Stepper label="Damage when it strikes" value={s.strikeSelfDamage} min={0} max={999} onChange={(strikeSelfDamage) => status(i, { strikeSelfDamage })} />
+            <Stepper label="Extra damage taken" value={s.bonusDamageTaken} min={0} max={999} onChange={(bonusDamageTaken) => status(i, { bonusDamageTaken })} />
             <Stepper label="Damage multiplier" value={s.damageTakenMultiplier} min={0} max={3} step={0.25} onChange={(damageTakenMultiplier) => status(i, { damageTakenMultiplier })} />
           </div>
           <div className="pills">

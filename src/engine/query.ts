@@ -21,6 +21,8 @@ export function meets(ctx: Ctx, cond: Condition, target: Unit, source: Unit): bo
       return cardOf(ctx, target).tags.includes(cond.tag);
     case 'cardType':
       return cardOf(ctx, target).type === cond.cardType;
+    case 'notCardType':
+      return cardOf(ctx, target).type !== cond.cardType;
     case 'lifeAtMost':
       return target.life <= cond.value;
     case 'selfLifeAtMost':

@@ -1,4 +1,4 @@
-import { IconBook2, IconCards, IconHammer, IconPlayerPlayFilled } from '@tabler/icons-react';
+import { IconBook2, IconCards, IconHammer, IconPlayerPlayFilled, IconSettings } from '@tabler/icons-react';
 import { useEffect, useRef, useState } from 'react';
 import { preloadIcons, loadImage } from '../scene/textures';
 import { Stage } from '../scene/stage';
@@ -7,10 +7,12 @@ import { attachStage, startBattle } from '../store/battle';
 import { Battle } from './Battle';
 import { DeckBuilder } from './DeckBuilder';
 import { STATUS_ICONS } from './icons';
+import { Settings } from './Settings';
 import { Workshop } from './Workshop';
 
 export function App() {
   const screen = useApp((s) => s.screen);
+  const settingsOpen = useApp((s) => s.settingsOpen);
   const host = useRef<HTMLDivElement>(null);
   const [stage, setStage] = useState<Stage | null>(null);
   const [progress, setProgress] = useState(0);
@@ -83,6 +85,7 @@ export function App() {
       {screen === 'decks' && <DeckBuilder />}
       {screen === 'workshop' && <Workshop />}
       {screen === 'howto' && <HowTo />}
+      {settingsOpen && <Settings />}
     </>
   );
 }
@@ -104,7 +107,7 @@ function Loading({ progress, failed }: { progress: number; failed: string | null
 }
 
 function Menu() {
-  const { go, decks, activeDeck } = useApp();
+  const { go, decks, activeDeck, openSettings } = useApp();
   const deck = decks.find((d) => d.id === activeDeck) ?? decks[0];
   const problem = deckProblem(currentCtx(), deck);
   return (
@@ -128,6 +131,9 @@ function Menu() {
         <button className="btn big" onClick={() => go('howto')}>
           <IconBook2 /> How to play
         </button>
+        <button className="btn big" onClick={() => openSettings(true)}>
+          <IconSettings /> Settings
+        </button>
         <small>{problem ? `${deck.name}: ${problem}` : `Playing with ${deck.name}`}</small>
       </nav>
     </div>
@@ -144,7 +150,8 @@ function HowTo() {
         `You gain ${rules.coinsPerTurn} coins, and your hand refills to ${rules.handSize}. Coins you do not spend are kept.`,
         'Summon units and structures onto a tile next to one of yours. Most wait a turn before acting.',
         'Items can be used on any valid target, then go back into your deck.',
-        'Each unit may move, then attack, use its ability, or wait.',
+        'Each unit may move, then attack, use its ability, defend (taking less damage until your next turn) or wait.',
+        `You may swap ${rules.cyclesPerTurn === 1 ? 'one card' : `${rules.cyclesPerTurn} cards`} from your hand for a new draw each turn.`,
       ],
     ],
     [
@@ -160,7 +167,7 @@ function HowTo() {
       'Cards return',
       ['Defeated cards and used items go back into your deck. A card that just returned is very unlikely to come up again soon, and its chance grows with every card you play.'],
     ],
-    ['Controls', ['Right-click or Esc steps back. E ends your turn.', 'Click while a fight plays to speed it up.']],
+    ['Controls', ['Right-click or Esc steps back. E ends your turn.', 'Click while a fight plays to speed it up.', 'You have one minute for each turn. A bar appears for the last 15 seconds.']],
   ];
   return (
     <div className="page howto">

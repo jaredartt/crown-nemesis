@@ -1,5 +1,7 @@
 # Crown Nemesis
 
+**Play it at [crownnemesis.com](https://crownnemesis.com).**
+
 A single-player card tactics game on a 4×5 battlefield, played in the browser. Cards are summoned onto a 3D board, then move and fight turn by turn. Bring down the enemy king or queen to win.
 
 ## Run it
@@ -18,7 +20,8 @@ npm run build    # static site in dist/
 - A deck is 1 king or queen plus 15 units, structures and items, with no repeats. You hold 4 cards.
 - Each turn you gain 2 coins (unspent coins carry over) and your hand refills.
 - Summon next to one of your own cards. A summoned card usually waits a turn.
-- Every card can move, then attack or use its ability, once per turn.
+- Every card can move, then attack, use its ability or defend, once per turn.
+- You have one minute per turn, and may swap one card from your hand each turn.
 - An attack deals full strength. The target strikes back with half, rounded up, if its reach allows.
 - Defeated cards and used items return to the deck.
 - Statuses: Poisoned, Burned, Broken, Protected, Stunned.
@@ -35,7 +38,8 @@ Edits are saved in your browser only. Use **Export** and **Import** to move them
 | --- | --- |
 | `src/engine/` | Rules, draw odds and the computer opponent. No UI code. |
 | `src/data/` | The card roster |
-| `src/scene/` | three.js board, cards, camera and animations |
+| `src/scene/` | three.js board, cards, camera, sky and animations |
+| `src/audio/` | Music and sound effects |
 | `src/ui/` | React screens and HUD |
 | `blender/` | Python scripts that build the scenery and render item art |
 | `scripts/` | Image processing for card art |
@@ -60,6 +64,10 @@ node scripts/compose-renders.mjs
 
 - Character art: the Crown Nemesis project. All rights reserved; not for reuse.
 - Scenery models: [Nature Kit by Kenney](https://kenney.nl/assets/nature-kit), CC0 (`blender/kit/LICENSE-kenney-nature-kit.txt`)
+- Sky photographs: [Poly Haven](https://polyhaven.com), CC0 (Kloofendal 48d, Belfast Sunset, Qwantani Night, Kloppenheim 06)
+- Menu music: [Medieval: The Old Tower Inn](https://opengameart.org/content/medieval-the-old-tower-inn) by RandomMind, CC0
+- Battle music: [Heartfelt Battle](https://opengameart.org/content/heartfelt-battle-loopable-fantasy-stringspianohorn) by request, CC0
+- Sound effects: [50 RPG sound effects](https://opengameart.org/content/50-rpg-sound-effects) and [Interface Sounds](https://opengameart.org/content/interface-sounds) by Kenney, CC0
 - Icons: [Tabler Icons](https://tabler.io/icons), MIT
 - Fonts: Cinzel and Lexend, SIL Open Font License
 - Card draw weighting follows the behaviour documented for Stormbound by [Stormbound Kitty](https://stormbound-kitty.com/drawing-mechanics)
