@@ -25,9 +25,12 @@ const buffers = new Map<string, Promise<AudioBuffer | null>>();
 function buffer(path: string) {
   let found = buffers.get(path);
   if (!found) {
-    found = fetch(path)
-      .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(r.statusText))))
-      .then((data) => ac!.decodeAudioData(data))
+    const load = () =>
+      fetch(path)
+        .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(r.statusText))))
+        .then((data) => ac!.decodeAudioData(data));
+    found = load()
+      .catch(() => new Promise((done) => setTimeout(done, 1500)).then(load)) // hosts hiccup: try once more
       .catch(() => null); // a missing sound should never stop the game
     buffers.set(path, found);
   }
