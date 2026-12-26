@@ -1,0 +1,548 @@
+/** The card builder: every property of every card (and the rules) is edited here as pills. */
+import { IconArrowBackUp, IconCopy, IconDownload, IconPhotoUp, IconPlus, IconRestore, IconTrash, IconUpload, IconX } from '@tabler/icons-react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { DEFAULT_LIBRARY } from '../data/cards';
+import { describeAbility, KEYWORDS, TRIGGERS, WHO } from '../engine/describe';
+import { DEFAULT_RULES } from '../engine/rules';
+import type { AbilityDef, CardDef, CardType, Condition, Crop, Ctx, Effect, Keyword, Rules, StatusDef, Trigger, Who } from '../engine/types';
+import { libraryWith, useApp } from '../store/app';
+import { Art, CardFace } from './CardFace';
+import { STATUS_ICONS } from './icons';
+
+const TYPES: CardType[] = ['king', 'unit', 'structure', 'item'];
+
+export function Workshop() {
+  const app = useApp();
+  const ctx: Ctx = useMemo(() => ({ lib: libraryWith(app.edits), rules: app.rules }), [app.edits, app.rules]);
+  const [tab, setTab] = useState<'cards' | 'rules'>('cards');
+  const [id, setId] = useState('keidos');
+  const [query, setQuery] = useState('');
+  const card = ctx.lib[id] ?? ctx.lib.keidos;
+  const file = useRef<HTMLInputElement>(null);
+  const builtIn = !!DEFAULT_LIBRARY[card.id];
+  const edited = !!app.edits[card.id];
+
+  const duplicate = (blank: boolean) => {
+    const newId = `custom-${Date.now().toString(36)}`;
+    const copy: CardDef = blank
+      ? { id: newId, name: 'New card', type: 'unit', tags: ['Knight'], cost: 3, speed: 2, reach: 1, life: 5, strength: 2, keywords: [], ability: null, art: structuredClone(card.art) }
+      : { ...structuredClone(card), id: newId, name: `${card.name} copy` };
+    app.saveCard(copy);
+    setId(newId);
+  };
+
+  const download = () => {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([app.exportData()], { type: 'application/json' }));
+    a.download = 'crown-nemesis-cards.json';
+    a.click();
+    URL.revokeObjectURL(a.href);
+  };
+
+  return (
+    <div className="page workshop">
+      <header>
+        <button className="btn ghost small" onClick={() => app.go('menu')}>
+          <IconArrowBackUp /> Menu
+        </button>
+        <h2>Workshop</h2>
+        <nav className="pills">
+          <button className={`pill ${tab === 'cards' ? 'on' : ''}`} onClick={() => setTab('cards')}>
+            Cards
+          </button>
+          <button className={`pill ${tab === 'rules' ? 'on' : ''}`} onClick={() => setTab('rules')}>
+            Rules
+          </button>
+        </nav>
+        <div className="row end">
+          <button className="btn small" onClick={download} title="Save your cards, rules and decks to a file">
+            <IconDownload /> Export
+          </button>
+          <button className="btn small" onClick={() => file.current?.click()}>
+            <IconUpload /> Import
+          </button>
+          <input
+            ref={file}
+            type="file"
+            accept="application/json"
+            hidden
+            onChange={async (e) => {
+              const f = e.target.files?.[0];
+              if (f && !app.importData(await f.text())) alert('That file is not a Crown Nemesis export.');
+              e.target.value = '';
+            }}
+          />
+        </div>
+      </header>
+      {app.storageFull && <p className="warn">Browser storage is full, so the latest change is not saved. Export your cards, then use smaller art.</p>}
+
+      {tab === 'rules' ? (
+        <RulesEditor rules={app.rules} onChange={app.setRules} />
+      ) : (
+        <div className="workshop-body">
+          <nav className="card-index">
+            <input placeholder="Search" value={query} onChange={(e) => setQuery(e.target.value)} />
+            <button className="btn small" onClick={() => duplicate(true)}>
+              <IconPlus /> New card
+            </button>
+            <ul>
+              {Object.values(ctx.lib)
+                .filter((c) => c.name.toLowerCase().includes(query.toLowerCase()))
+                .sort((a, b) => TYPES.indexOf(a.type) - TYPES.indexOf(b.type) || a.name.localeCompare(b.name))
+                .map((c) => (
+                  <li key={c.id}>
+                    <button className={c.id === card.id ? 'on' : ''} onClick={() => setId(c.id)}>
+                      <Art card={c} crop={c.art.token} ratio={1} className="portrait" />
+                      <span>{c.name}</span>
+                      <small>{app.edits[c.id] ? 'edited' : c.type}</small>
+                    </button>
+                  </li>
+                ))}
+            </ul>
+          </nav>
+
+          <CardEditor key={card.id} card={card} ctx={ctx} onChange={app.saveCard} />
+
+          <aside className="workshop-preview">
+            <CardFace card={card} ctx={ctx} detail />
+            <div className="row">
+              <Art card={card} crop={card.art.token} ratio={1} className="token-preview" />
+              <small>On the board</small>
+            </div>
+            <div className="row">
+              <button className="btn small" onClick={() => duplicate(false)}>
+                <IconCopy /> Duplicate
+              </button>
+              {builtIn && edited && (
+                <button className="btn small" onClick={() => app.resetCard(card.id)}>
+                  <IconRestore /> Reset
+                </button>
+              )}
+              {!builtIn && (
+                <button
+                  className="btn small"
+                  onClick={() => {
+                    app.resetCard(card.id);
+                    setId('keidos');
+                  }}
+                >
+                  <IconTrash /> Delete
+                </button>
+              )}
+            </div>
+            <small className="note">Changes save by themselves and apply from your next match.</small>
+          </aside>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ───────────────────────── small controls
+
+function Stepper({ label, value, min, max, step = 1, onChange }: { label: string; value: number; min: number; max: number; step?: number; onChange: (v: number) => void }) {
+  const set = (v: number) => onChange(Math.round(Math.min(max, Math.max(min, v)) * 100) / 100);
+  return (
+    <label className="stepper">
+      <span>{label}</span>
+      <div>
+        <button type="button" onClick={() => set(value - step)} aria-label={`Less ${label}`}>
+          −
+        </button>
+        <b>{value}</b>
+        <button type="button" onClick={() => set(value + step)} aria-label={`More ${label}`}>
+          +
+        </button>
+      </div>
+    </label>
+  );
+}
+
+function Select<T extends string>({ label, value, options, onChange }: { label?: string; value: T; options: [T, string][]; onChange: (v: T) => void }) {
+  return (
+    <label className="select">
+      {label && <span>{label}</span>}
+      <select value={value} onChange={(e) => onChange(e.target.value as T)}>
+        {options.map(([v, text]) => (
+          <option key={v} value={v}>
+            {text}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+const Block = ({ title, children }: { title: string; children: ReactNode }) => (
+  <section className="block">
+    <h3>{title}</h3>
+    <div>{children}</div>
+  </section>
+);
+
+// ───────────────────────── card editor
+
+const NEW_ABILITY: AbilityDef = { name: 'New ability', kind: 'ability', when: 'action', who: 'chosen', side: 'enemy', radius: 0, conditions: [], effects: [{ type: 'damage', amount: 1 }], cooldown: 0 };
+
+function CardEditor({ card, ctx, onChange }: { card: CardDef; ctx: Ctx; onChange: (c: CardDef) => void }) {
+  const set = (patch: Partial<CardDef>) => onChange({ ...card, ...patch });
+  const ab = card.ability;
+  const setAb = (patch: Partial<AbilityDef>) => set({ ability: { ...ab!, ...patch } });
+  const [tag, setTag] = useState('');
+
+  const upload = async (f: File) => {
+    const bitmap = await createImageBitmap(f);
+    const scale = Math.min(1, 900 / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(bitmap.width * scale);
+    canvas.height = Math.round(bitmap.height * scale);
+    canvas.getContext('2d')!.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    const centre = { x: 0.5, y: 0.5, zoom: 1 };
+    set({ art: { src: canvas.toDataURL('image/webp', 0.85), w: canvas.width, h: canvas.height, card: centre, token: centre } });
+  };
+
+  return (
+    <div className="editor">
+      <Block title="Identity">
+        <input className="name-input" value={card.name} maxLength={28} onChange={(e) => set({ name: e.target.value })} aria-label="Name" />
+        <div className="pills">
+          {TYPES.map((t) => (
+            <button
+              key={t}
+              className={`pill ${card.type === t ? 'on' : ''}`}
+              onClick={() => {
+                if (t === 'item') set({ type: t, ability: { ...(ab ?? NEW_ABILITY), kind: 'ability', when: 'action', who: 'chosen' } });
+                else
+                  set({
+                    type: t,
+                    life: Math.max(1, card.life),
+                    reach: Math.max(1, card.reach),
+                    speed: t === 'structure' ? 0 : Math.max(1, card.speed),
+                  });
+              }}
+            >
+              {t}
+            </button>
+          ))}
+          <button className={`pill ${card.token ? 'on' : ''}`} onClick={() => set({ token: !card.token })} title="Only appears through abilities, never in a deck">
+            summon-only
+          </button>
+        </div>
+        <div className="pills">
+          {card.tags.map((t) => (
+            <button key={t} className="pill tag" onClick={() => set({ tags: card.tags.filter((x) => x !== t) })}>
+              {t} <IconX />
+            </button>
+          ))}
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (tag.trim() && !card.tags.includes(tag.trim())) set({ tags: [...card.tags, tag.trim()] });
+              setTag('');
+            }}
+          >
+            <input className="tag-input" placeholder="+ class" value={tag} onChange={(e) => setTag(e.target.value)} />
+          </form>
+        </div>
+      </Block>
+
+      <Block title="Stats">
+        <div className="steppers">
+          <Stepper label="Coins" value={card.cost} min={0} max={10} onChange={(cost) => set({ cost })} />
+          {card.type !== 'item' && (
+            <>
+              <Stepper label="Life" value={card.life} min={1} max={10} onChange={(life) => set({ life })} />
+              <Stepper label="Strength" value={card.strength} min={0} max={5} onChange={(strength) => set({ strength })} />
+              <Stepper label="Speed" value={card.speed} min={card.type === 'structure' ? 0 : 1} max={5} onChange={(speed) => set({ speed })} />
+              <Stepper label="Reach" value={card.reach} min={1} max={5} onChange={(reach) => set({ reach })} />
+            </>
+          )}
+        </div>
+      </Block>
+
+      {card.type !== 'item' && (
+        <Block title="Traits">
+          <div className="pills">
+            {(Object.keys(KEYWORDS) as Keyword[]).map((k) => (
+              <button
+                key={k}
+                className={`pill ${card.keywords.includes(k) ? 'on' : ''}`}
+                title={KEYWORDS[k].text}
+                onClick={() => set({ keywords: card.keywords.includes(k) ? card.keywords.filter((x) => x !== k) : [...card.keywords, k] })}
+              >
+                {KEYWORDS[k].name}
+              </button>
+            ))}
+          </div>
+        </Block>
+      )}
+
+      <Block title={card.type === 'item' ? 'What the item does' : 'Ability or passive'}>
+        {card.type !== 'item' && (
+          <div className="pills">
+            <button className={`pill ${!ab ? 'on' : ''}`} onClick={() => set({ ability: null })}>
+              none
+            </button>
+            <button className={`pill ${ab?.kind === 'ability' ? 'on' : ''}`} onClick={() => set({ ability: { ...(ab ?? NEW_ABILITY), kind: 'ability', when: 'action' } })}>
+              ability (used on its turn)
+            </button>
+            <button
+              className={`pill ${ab?.kind === 'passive' ? 'on' : ''}`}
+              onClick={() => set({ ability: { ...(ab ?? NEW_ABILITY), kind: 'passive', when: ab && ab.when !== 'action' ? ab.when : 'turnStart' } })}
+            >
+              passive (works by itself)
+            </button>
+          </div>
+        )}
+        {ab && (
+          <>
+            {card.type !== 'item' && <input value={ab.name} maxLength={28} onChange={(e) => setAb({ name: e.target.value })} aria-label="Ability name" />}
+            <div className="sentence">
+              {ab.kind === 'passive' && card.type !== 'item' && (
+                <Select<Trigger>
+                  label="When"
+                  value={ab.when}
+                  options={(Object.keys(TRIGGERS) as Trigger[]).filter((t) => t !== 'action').map((t) => [t, TRIGGERS[t]])}
+                  onChange={(when) => setAb({ when })}
+                />
+              )}
+              <Select<Who>
+                label="Who"
+                value={ab.who}
+                options={(card.type === 'item' ? (['chosen'] as Who[]) : (Object.keys(WHO) as Who[])).map((w) => [w, WHO[w]])}
+                onChange={(who) => setAb({ who })}
+              />
+              <Select label="Side" value={ab.side} options={[['ally', 'allies'], ['enemy', 'enemies'], ['any', 'anyone']]} onChange={(side) => setAb({ side })} />
+              {card.type !== 'item' && ['chosen', 'tile', 'within'].includes(ab.who) && (
+                <Stepper label="Range (0 = reach)" value={ab.radius} min={0} max={9} onChange={(radius) => setAb({ radius })} />
+              )}
+              {card.type !== 'item' && <Stepper label="Rest turns" value={ab.cooldown} min={0} max={9} onChange={(cooldown) => setAb({ cooldown })} />}
+            </div>
+            <Conditions ctx={ctx} list={ab.conditions} onChange={(conditions) => setAb({ conditions })} />
+            <Effects ctx={ctx} list={ab.effects} item={card.type === 'item'} onChange={(effects) => setAb({ effects })} />
+            <label className="select wide">
+              <span>Card text (leave empty to write it automatically)</span>
+              <textarea rows={2} value={ab.text ?? ''} placeholder={describeAbility(ctx, { ...card, ability: { ...ab, text: undefined } })} onChange={(e) => setAb({ text: e.target.value || undefined })} />
+            </label>
+          </>
+        )}
+      </Block>
+
+      <Block title="Art">
+        <label className="btn small file">
+          <IconPhotoUp /> Upload picture
+          <input type="file" accept="image/*" hidden onChange={(e) => e.target.files?.[0] && void upload(e.target.files[0])} />
+        </label>
+        <CropControls title="Card crop" crop={card.art.card} onChange={(c) => set({ art: { ...card.art, card: c } })} />
+        <CropControls title="Board crop" crop={card.art.token} onChange={(c) => set({ art: { ...card.art, token: c } })} />
+      </Block>
+    </div>
+  );
+}
+
+function CropControls({ title, crop, onChange }: { title: string; crop: Crop; onChange: (c: Crop) => void }) {
+  return (
+    <div className="crop">
+      <strong>{title}</strong>
+      {(['x', 'y', 'zoom'] as const).map((k) => (
+        <label key={k}>
+          <span>{k === 'x' ? 'Left ↔ right' : k === 'y' ? 'Up ↕ down' : 'Zoom'}</span>
+          <input type="range" min={k === 'zoom' ? 1 : 0} max={k === 'zoom' ? 3.5 : 1} step={0.01} value={crop[k]} onChange={(e) => onChange({ ...crop, [k]: +e.target.value })} />
+        </label>
+      ))}
+    </div>
+  );
+}
+
+const EFFECT_NAMES: Record<Effect['type'], string> = {
+  damage: 'Deal damage', heal: 'Heal', status: 'Give status', cleanse: 'Cure', stat: 'Change a stat', modifier: 'Aura bonus',
+  silence: 'Silence', coins: 'Gain coins', summon: 'Summon', push: 'Push away', refresh: 'Act again', draw: 'Draw cards',
+};
+
+function blankEffect(ctx: Ctx, type: Effect['type']): Effect {
+  switch (type) {
+    case 'damage':
+    case 'heal':
+    case 'coins':
+    case 'draw':
+      return { type, amount: 1 };
+    case 'status':
+      return { type, status: ctx.rules.statuses[0]?.id ?? '' };
+    case 'stat':
+      return { type, stat: 'strength', amount: 1, duration: 'turn' };
+    case 'modifier':
+      return { type, stat: 'strength', amount: 1 };
+    case 'summon':
+      return { type, cardId: Object.values(ctx.lib).find((c) => c.token)?.id ?? Object.keys(ctx.lib)[0] };
+    case 'push':
+      return { type, distance: 1 };
+    default:
+      return { type };
+  }
+}
+
+function Effects({ ctx, list, item, onChange }: { ctx: Ctx; list: Effect[]; item: boolean; onChange: (l: Effect[]) => void }) {
+  const statuses = ctx.rules.statuses.map((s) => [s.id, s.name] as [string, string]);
+  const update = (i: number, e: Effect) => onChange(list.map((x, j) => (j === i ? e : x)));
+  const types = (Object.keys(EFFECT_NAMES) as Effect['type'][]).filter((t) => !item || !['modifier', 'silence', 'summon', 'push'].includes(t));
+  return (
+    <div className="rows">
+      <strong>Does</strong>
+      {list.map((e, i) => (
+        <div className="effect" key={i}>
+          <Select<Effect['type']> value={e.type} options={types.map((t) => [t, EFFECT_NAMES[t]])} onChange={(t) => update(i, blankEffect(ctx, t))} />
+          {'amount' in e && <Stepper label="Amount" value={e.amount} min={-9} max={10} onChange={(amount) => update(i, { ...e, amount })} />}
+          {e.type === 'status' && <Select label="Status" value={e.status} options={statuses} onChange={(status) => update(i, { ...e, status })} />}
+          {e.type === 'stat' && (
+            <>
+              <Select label="Stat" value={e.stat} options={[['strength', 'strength'], ['life', 'life'], ['speed', 'speed'], ['reach', 'reach']]} onChange={(stat) => update(i, { ...e, stat })} />
+              <Select label="For" value={e.duration} options={[['turn', 'this turn'], ['game', 'the match']]} onChange={(duration) => update(i, { ...e, duration })} />
+            </>
+          )}
+          {e.type === 'modifier' && (
+            <>
+              <Select
+                label="To"
+                value={e.stat}
+                options={[['strength', 'strength'], ['speed', 'speed'], ['reach', 'reach'], ['damageTaken', 'damage taken'], ['damageDealt', 'damage dealt']]}
+                onChange={(stat) => update(i, { ...e, stat })}
+              />
+              <label className="select">
+                <span>Only against class</span>
+                <input value={e.vsTag ?? ''} placeholder="any" onChange={(x) => update(i, { ...e, vsTag: x.target.value || undefined })} />
+              </label>
+            </>
+          )}
+          {e.type === 'summon' && (
+            <Select label="Card" value={e.cardId} options={Object.values(ctx.lib).filter((c) => c.type === 'unit' || c.type === 'structure').map((c) => [c.id, c.name])} onChange={(cardId) => update(i, { ...e, cardId })} />
+          )}
+          {e.type === 'push' && <Stepper label="Tiles" value={e.distance} min={1} max={4} onChange={(distance) => update(i, { ...e, distance })} />}
+          <button className="icon-btn" onClick={() => onChange(list.filter((_, j) => j !== i))} title="Remove effect">
+            <IconX />
+          </button>
+        </div>
+      ))}
+      <button className="pill add" onClick={() => onChange([...list, { type: 'damage', amount: 1 }])}>
+        <IconPlus /> effect
+      </button>
+    </div>
+  );
+}
+
+const CONDITION_NAMES: Record<Condition['type'], string> = {
+  status: 'target has status', tag: 'target is of class', cardType: 'target is a', lifeAtMost: 'target life at most',
+  selfLifeAtMost: 'own life at most', damaged: 'target is hurt',
+};
+
+function Conditions({ ctx, list, onChange }: { ctx: Ctx; list: Condition[]; onChange: (l: Condition[]) => void }) {
+  const blank = (type: Condition['type']): Condition =>
+    type === 'status'
+      ? { type, status: ctx.rules.statuses[0]?.id ?? '' }
+      : type === 'tag'
+        ? { type, tag: 'Knight' }
+        : type === 'cardType'
+          ? { type, cardType: 'unit' }
+          : type === 'damaged'
+            ? { type }
+            : { type, value: 4 };
+  const update = (i: number, c: Condition) => onChange(list.map((x, j) => (j === i ? c : x)));
+  return (
+    <div className="rows">
+      <strong>Only if</strong>
+      {list.map((c, i) => (
+        <div className="effect" key={i}>
+          <Select<Condition['type']>
+            value={c.type}
+            options={(Object.keys(CONDITION_NAMES) as Condition['type'][]).map((t) => [t, CONDITION_NAMES[t]])}
+            onChange={(t) => update(i, blank(t))}
+          />
+          {c.type === 'status' && <Select value={c.status} options={ctx.rules.statuses.map((s) => [s.id, s.name])} onChange={(status) => update(i, { ...c, status })} />}
+          {c.type === 'tag' && <input value={c.tag} onChange={(e) => update(i, { ...c, tag: e.target.value })} aria-label="Class" />}
+          {c.type === 'cardType' && <Select value={c.cardType} options={TYPES.map((t) => [t, t])} onChange={(cardType) => update(i, { ...c, cardType })} />}
+          {'value' in c && <Stepper label="Life" value={c.value} min={1} max={10} onChange={(value) => update(i, { ...c, value })} />}
+          <button className="icon-btn" onClick={() => onChange(list.filter((_, j) => j !== i))} title="Remove condition">
+            <IconX />
+          </button>
+        </div>
+      ))}
+      <button className="pill add" onClick={() => onChange([...list, { type: 'damaged' }])}>
+        <IconPlus /> condition
+      </button>
+    </div>
+  );
+}
+
+// ───────────────────────── rules
+
+function RulesEditor({ rules, onChange }: { rules: Rules; onChange: (r: Rules) => void }) {
+  const set = (patch: Partial<Rules>) => onChange({ ...rules, ...patch });
+  const status = (i: number, patch: Partial<StatusDef>) => set({ statuses: rules.statuses.map((s, j) => (j === i ? { ...s, ...patch } : s)) });
+  return (
+    <div className="editor rules">
+      <Block title="Match">
+        <div className="steppers">
+          <Stepper label="Coins per turn" value={rules.coinsPerTurn} min={0} max={10} onChange={(coinsPerTurn) => set({ coinsPerTurn })} />
+          <Stepper label="Hand size" value={rules.handSize} min={1} max={6} onChange={(handSize) => set({ handSize })} />
+          <Stepper label="Deck size (+ king)" value={rules.deckSize} min={4} max={25} onChange={(deckSize) => set({ deckSize })} />
+          <Stepper label="Counter strength" value={rules.counterRatio} min={0} max={1} step={0.25} onChange={(counterRatio) => set({ counterRatio })} />
+          <Stepper label="Card swaps per turn" value={rules.cyclesPerTurn} min={0} max={3} onChange={(cyclesPerTurn) => set({ cyclesPerTurn })} />
+        </div>
+      </Block>
+      {rules.statuses.map((s, i) => (
+        <Block key={s.id} title={s.name}>
+          <div className="sentence">
+            <label className="select">
+              <span>Name</span>
+              <input value={s.name} maxLength={18} onChange={(e) => status(i, { name: e.target.value })} />
+            </label>
+            <Select label="Icon" value={s.icon} options={Object.keys(STATUS_ICONS).map((k) => [k, k])} onChange={(icon) => status(i, { icon })} />
+            <label className="select">
+              <span>Colour</span>
+              <input type="color" value={s.color} onChange={(e) => status(i, { color: e.target.value })} />
+            </label>
+            <Select
+              label="Wears off"
+              value={s.expires}
+              options={[['never', 'when cured'], ['ownerTurnStart', "at its owner's next turn"], ['ownerTurnEnd', "after its owner's turn"]]}
+              onChange={(expires) => status(i, { expires })}
+            />
+          </div>
+          <div className="steppers">
+            <Stepper label="Damage each turn" value={s.turnStartDamage} min={0} max={5} onChange={(turnStartDamage) => status(i, { turnStartDamage })} />
+            <Stepper label="Damage when it strikes" value={s.strikeSelfDamage} min={0} max={5} onChange={(strikeSelfDamage) => status(i, { strikeSelfDamage })} />
+            <Stepper label="Extra damage taken" value={s.bonusDamageTaken} min={0} max={5} onChange={(bonusDamageTaken) => status(i, { bonusDamageTaken })} />
+            <Stepper label="Damage multiplier" value={s.damageTakenMultiplier} min={0} max={3} step={0.25} onChange={(damageTakenMultiplier) => status(i, { damageTakenMultiplier })} />
+          </div>
+          <div className="pills">
+            <button className={`pill ${s.negative ? 'on' : ''}`} onClick={() => status(i, { negative: !s.negative })}>
+              harmful (can be cured)
+            </button>
+            <button className={`pill ${s.blocksAction ? 'on' : ''}`} onClick={() => status(i, { blocksAction: !s.blocksAction })}>
+              cannot act or counter
+            </button>
+            {!DEFAULT_RULES.statuses.some((d) => d.id === s.id) && (
+              <button className="pill" onClick={() => set({ statuses: rules.statuses.filter((_, j) => j !== i) })}>
+                <IconTrash /> remove
+              </button>
+            )}
+          </div>
+        </Block>
+      ))}
+      <div className="row">
+        <button
+          className="btn small"
+          onClick={() =>
+            set({
+              statuses: [...rules.statuses, { ...DEFAULT_RULES.statuses[0], id: `status-${Date.now().toString(36)}`, name: 'New status', icon: 'star', color: '#888888' }],
+            })
+          }
+        >
+          <IconPlus /> New status
+        </button>
+        <button className="btn small ghost" onClick={() => onChange(DEFAULT_RULES)}>
+          <IconRestore /> Default rules
+        </button>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,134 @@
+/** Turns ability pills into a plain sentence, so edited cards always describe themselves correctly. */
+import type { AbilityDef, CardDef, Condition, Ctx, Effect, Keyword, Trigger, Who } from './types';
+
+export const KEYWORDS: Record<Keyword, { name: string; icon: string; text: string }> = {
+  strikeFirst: { name: 'Quick', icon: 'bolt', text: 'Counters before the attack lands.' },
+  doubleStrike: { name: 'Twin Strike', icon: 'swords', text: 'Strikes twice when attacking.' },
+  rush: { name: 'Rush', icon: 'run', text: 'Can act the turn it is summoned.' },
+  flying: { name: 'Flying', icon: 'feather', text: 'Moves over enemies.' },
+  noCounter: { name: 'Slippery', icon: 'arrow-back-up-double', text: "Can't be counterattacked." },
+};
+
+export const TRIGGERS: Record<Trigger, string> = {
+  action: 'Use',
+  summon: 'When summoned',
+  turnStart: 'Start of your turn',
+  turnEnd: 'End of your turn',
+  aura: 'Always',
+  onHit: 'When its strike lands',
+  onHurt: 'When struck',
+  onKill: 'When it defeats a unit',
+  onDeath: 'When defeated',
+  onAllyDeath: 'When an ally is defeated',
+};
+
+export const WHO: Record<Who, string> = {
+  self: 'itself',
+  chosen: 'a chosen target',
+  tile: 'an empty tile',
+  adjacent: 'adjacent',
+  within: 'in range',
+  all: 'everyone',
+  king: 'the king',
+  foe: 'the other fighter',
+};
+
+export function conditionText(ctx: Ctx, c: Condition): string {
+  switch (c.type) {
+    case 'status':
+      return `that is ${statusName(ctx, c.status)}`;
+    case 'tag':
+      return `of class ${c.tag}`;
+    case 'cardType':
+      return `that is a ${c.cardType}`;
+    case 'lifeAtMost':
+      return `with ${c.value} life or less`;
+    case 'selfLifeAtMost':
+      return `while this has ${c.value} life or less`;
+    case 'damaged':
+      return 'that is hurt';
+  }
+}
+
+const statusName = (ctx: Ctx, id: string) => ctx.rules.statuses.find((s) => s.id === id)?.name ?? id;
+const signed = (n: number) => (n >= 0 ? `+${n}` : `${n}`);
+
+function targetText(ab: AbilityDef, item: boolean): string {
+  const noun = { ally: 'ally', enemy: 'enemy', any: 'unit' }[ab.side];
+  const many = { ally: 'allies', enemy: 'enemies', any: 'units' }[ab.side];
+  switch (ab.who) {
+    case 'self':
+      return 'itself';
+    case 'chosen':
+      return `${noun === 'ally' || noun === 'enemy' ? 'an' : 'a'} ${noun}${item ? '' : ab.radius ? ` within ${ab.radius}` : ' in reach'}`;
+    case 'tile':
+      return `an empty tile${ab.radius ? ` within ${ab.radius}` : ' in reach'}`;
+    case 'adjacent':
+      return `adjacent ${many}`;
+    case 'within':
+      return `${many} within ${ab.radius || 'reach'}`;
+    case 'all':
+      return `all ${many}`;
+    case 'king':
+      return ab.side === 'enemy' ? 'the enemy king' : 'your king';
+    case 'foe':
+      return 'the other fighter';
+  }
+}
+
+function effectText(ctx: Ctx, e: Effect, to: string, one: boolean): string {
+  const self = to === 'itself' || to.startsWith('itself ');
+  const s = one ? 's' : '';
+  switch (e.type) {
+    case 'damage':
+      return `deal ${e.amount} damage to ${to}`;
+    case 'heal':
+      return `heal ${to} by ${e.amount}`;
+    case 'status':
+      return `make ${to} ${statusName(ctx, e.status)}`;
+    case 'cleanse':
+      return `cure ${to}`;
+    case 'stat':
+      return `give ${to} ${signed(e.amount)} ${e.stat}${e.duration === 'turn' ? ' this turn' : ''}`;
+    case 'modifier': {
+      const vs = e.vsTag ? ` against ${e.vsTag}` : '';
+      const subject = self ? to.slice(7) : to;
+      const lead = subject ? `${subject} ` : '';
+      if (e.stat === 'damageTaken') return `${lead}take${s} ${Math.abs(e.amount)} ${e.amount < 0 ? 'less' : 'more'} damage${vs}`;
+      const what = e.stat === 'damageDealt' ? 'damage dealt' : e.stat;
+      return `${lead}get${s} ${signed(e.amount)} ${what}${vs}`;
+    }
+    case 'silence':
+      return `${to} lose${s} abilities and passives`;
+    case 'coins':
+      return `gain ${e.amount} coin${e.amount === 1 ? '' : 's'}`;
+    case 'summon':
+      return `summon ${ctx.lib[e.cardId]?.name ?? e.cardId} on ${to}`;
+    case 'push':
+      return `push ${to} ${e.distance} tile${e.distance === 1 ? '' : 's'} away`;
+    case 'refresh':
+      return self ? 'this can act again' : `let ${to} act again`;
+    case 'draw':
+      return `draw ${e.amount}`;
+  }
+}
+
+export function describeAbility(ctx: Ctx, card: Pick<CardDef, 'type' | 'ability'>): string {
+  const ab = card.ability;
+  if (!ab) return '';
+  if (ab.text) return ab.text;
+  const item = card.type === 'item';
+  let target = targetText(ab, item);
+  const gate = ab.conditions.find((c) => c.type === 'selfLifeAtMost');
+  const conds = ab.conditions.filter((c) => c !== gate).map((c) => conditionText(ctx, c)).join(' and ');
+  if (conds) target += ` ${conds}`;
+  const one = ['self', 'chosen', 'king', 'foe'].includes(ab.who);
+  const again = ab.who === 'self' ? 'itself' : one ? 'it' : 'them';
+  const parts = ab.effects.map((e, i) => effectText(ctx, e, i === 0 || ab.who === 'tile' ? target : again, one));
+  let body = parts.join(', then ');
+  if (gate) body = `${conditionText(ctx, gate)}, ${body}`;
+  body = body.charAt(0).toUpperCase() + body.slice(1);
+  if (!item && ab.kind === 'passive' && ab.when !== 'aura') body = `${TRIGGERS[ab.when]}: ${body.charAt(0).toLowerCase()}${body.slice(1)}`;
+  if (ab.cooldown) body += `. Then rests ${ab.cooldown} turn${ab.cooldown === 1 ? '' : 's'}`;
+  return `${body}.`;
+}

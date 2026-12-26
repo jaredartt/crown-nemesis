@@ -1,0 +1,245 @@
+/** Loads artwork and paints card faces onto canvases for the 3D board. */
+import * as THREE from 'three';
+import type { CardArt, CardDef, Ctx, Crop, Unit } from '../engine/types';
+import { maxLife, stat, statusesOf } from '../engine/query';
+import type { GameState } from '../engine/types';
+import { iconUrl } from '../ui/icons';
+
+export const TEAM = ['#2f6bff', '#d0445c'] as const;
+
+/** Where to draw the whole image so that it covers a cw×ch frame focused on the crop point. */
+export function cropRect(art: Pick<CardArt, 'w' | 'h'>, crop: Crop, cw: number, ch: number) {
+  const scale = Math.max(cw / art.w, ch / art.h) * Math.max(1, crop.zoom);
+  const w = art.w * scale;
+  const h = art.h * scale;
+  const clamp = (v: number, min: number) => Math.min(0, Math.max(min, v));
+  return { x: clamp(cw / 2 - crop.x * w, cw - w), y: clamp(ch / 2 - crop.y * h, ch - h), w, h };
+}
+
+const images = new Map<string, HTMLImageElement>();
+const pending = new Map<string, Promise<HTMLImageElement>>();
+
+export function loadImage(src: string): Promise<HTMLImageElement> {
+  let p = pending.get(src);
+  if (!p) {
+    p = new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => {
+        images.set(src, img);
+        resolve(img);
+      };
+      img.onerror = () => resolve(img);
+      img.src = src;
+    });
+    pending.set(src, p);
+  }
+  return p;
+}
+
+const icon = (name: string, color = '#ffffff') => {
+  const url = iconUrl(name, color);
+  if (!images.has(url)) void loadImage(url);
+  return images.get(url);
+};
+
+export const preloadIcons = (names: string[]) => Promise.all([...names, 'sword', 'heart'].map((n) => loadImage(iconUrl(n))));
+
+function roundRect(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
+  g.beginPath();
+  g.moveTo(x + r, y);
+  g.arcTo(x + w, y, x + w, y + h, r);
+  g.arcTo(x + w, y + h, x, y + h, r);
+  g.arcTo(x, y + h, x, y, r);
+  g.arcTo(x, y, x + w, y, r);
+  g.closePath();
+}
+
+export function rhombusPath(g: CanvasRenderingContext2D, x: number, y: number, rx: number, ry: number) {
+  g.beginPath();
+  g.moveTo(x, y - ry);
+  g.lineTo(x + rx, y);
+  g.lineTo(x, y + ry);
+  g.lineTo(x - rx, y);
+  g.closePath();
+}
+
+function drawArt(g: CanvasRenderingContext2D, art: CardArt, crop: Crop, x: number, y: number, w: number, h: number) {
+  const img = images.get(art.src);
+  g.fillStyle = '#d9d2d6';
+  g.fillRect(x, y, w, h);
+  if (!img || !img.width) return void loadImage(art.src);
+  const r = cropRect(art, crop, w, h);
+  g.save();
+  g.beginPath();
+  g.rect(x, y, w, h);
+  g.clip();
+  g.drawImage(img, x + r.x, y + r.y, r.w, r.h);
+  g.restore();
+}
+
+export interface TokenInfo {
+  owner: 0 | 1;
+  life: number;
+  maxLife: number;
+  strength: number;
+  king: boolean;
+  statuses: { icon: string; color: string }[];
+  spent: boolean;
+}
+
+export function tokenInfo(ctx: Ctx, s: GameState, u: Unit): TokenInfo {
+  return {
+    owner: u.owner,
+    life: u.life,
+    maxLife: maxLife(ctx, u),
+    strength: stat(ctx, s, u, 'strength'),
+    king: ctx.lib[u.cardId].type === 'king',
+    statuses: statusesOf(ctx, u).map((d) => ({ icon: d.icon, color: d.color })),
+    spent: u.owner === s.active && u.acted && s.phase === 'play',
+  };
+}
+
+/** The square face of a unit on the board: art, frame, a number-free life bar and status marks. */
+export function paintToken(canvas: HTMLCanvasElement, card: CardDef, info: TokenInfo) {
+  const S = canvas.width;
+  const g = canvas.getContext('2d')!;
+  const u = S / 512;
+  g.clearRect(0, 0, S, S);
+  g.save();
+  roundRect(g, 0, 0, S, S, 46 * u);
+  g.clip();
+  drawArt(g, card.art, card.art.token, 0, 0, S, S);
+  if (info.spent) {
+    g.globalCompositeOperation = 'saturation';
+    g.fillStyle = '#808080';
+    g.fillRect(0, 0, S, S);
+    g.globalCompositeOperation = 'source-over';
+    g.fillStyle = 'rgba(30,22,40,.34)';
+    g.fillRect(0, 0, S, S);
+  }
+  // shade under the life bar
+  const shade = g.createLinearGradient(0, S * 0.68, 0, S);
+  shade.addColorStop(0, 'rgba(18,14,24,0)');
+  shade.addColorStop(1, 'rgba(18,14,24,.82)');
+  g.fillStyle = shade;
+  g.fillRect(0, S * 0.68, S, S * 0.32);
+  g.restore();
+
+  g.lineWidth = 20 * u;
+  g.strokeStyle = TEAM[info.owner];
+  roundRect(g, 10 * u, 10 * u, S - 20 * u, S - 20 * u, 38 * u);
+  g.stroke();
+  g.lineWidth = 5 * u;
+  g.strokeStyle = 'rgba(255,255,255,.92)';
+  roundRect(g, 23 * u, 23 * u, S - 46 * u, S - 46 * u, 26 * u);
+  g.stroke();
+
+  // life: one skewed segment per point, never a number
+  const segments = Math.max(1, info.maxLife);
+  const x0 = 44 * u;
+  const width = S - 88 * u;
+  const gap = 6 * u;
+  const sw = (width - gap * (segments - 1)) / segments;
+  const y = S - 76 * u;
+  const h = 34 * u;
+  const skew = 9 * u;
+  for (let i = 0; i < segments; i++) {
+    const x = x0 + i * (sw + gap);
+    g.beginPath();
+    g.moveTo(x + skew, y);
+    g.lineTo(x + sw + skew, y);
+    g.lineTo(x + sw - skew, y + h);
+    g.lineTo(x - skew, y + h);
+    g.closePath();
+    g.fillStyle = i < info.life ? (info.owner === 0 ? '#5b93ff' : '#ff6079') : 'rgba(255,255,255,.22)';
+    g.fill();
+  }
+
+  if (info.king) {
+    g.fillStyle = '#ffffff';
+    rhombusPath(g, S / 2, 40 * u, 30 * u, 38 * u);
+    g.fill();
+    g.fillStyle = TEAM[info.owner];
+    rhombusPath(g, S / 2, 40 * u, 17 * u, 23 * u);
+    g.fill();
+  }
+
+  info.statuses.slice(0, 4).forEach((s, i) => {
+    const cx = S - 66 * u;
+    const cy = 68 * u + i * 90 * u;
+    g.fillStyle = '#ffffff';
+    rhombusPath(g, cx, cy, 52 * u, 52 * u);
+    g.fill();
+    g.fillStyle = s.color;
+    rhombusPath(g, cx, cy, 43 * u, 43 * u);
+    g.fill();
+    const img = icon(s.icon);
+    if (img) g.drawImage(img, cx - 25 * u, cy - 25 * u, 50 * u, 50 * u);
+  });
+}
+
+/** Poker-size face used while a card flies from the hand to the board. */
+export function paintCard(canvas: HTMLCanvasElement, card: CardDef, owner: 0 | 1) {
+  const g = canvas.getContext('2d')!;
+  const W = canvas.width;
+  const H = canvas.height;
+  g.clearRect(0, 0, W, H);
+  g.fillStyle = '#ffffff';
+  roundRect(g, 0, 0, W, H, W * 0.07);
+  g.fill();
+  drawArt(g, card.art, card.art.card, W * 0.045, W * 0.045, W * 0.91, H - W * 0.09);
+  g.fillStyle = 'rgba(255,255,255,.95)';
+  g.beginPath();
+  g.moveTo(W * 0.045, H * 0.8);
+  g.lineTo(W * 0.955, H * 0.77);
+  g.lineTo(W * 0.955, H - W * 0.045);
+  g.lineTo(W * 0.045, H - W * 0.045);
+  g.fill();
+  g.fillStyle = '#17131f';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  let size = W * 0.1;
+  do {
+    g.font = `500 ${size}px Cinzel, serif`;
+    size -= 1;
+  } while (g.measureText(card.name).width > W * 0.82 && size > 8);
+  g.fillText(card.name, W / 2, H * 0.875);
+  g.fillStyle = TEAM[owner];
+  rhombusPath(g, W * 0.15, W * 0.16, W * 0.1, W * 0.12);
+  g.fill();
+  g.fillStyle = '#ffffff';
+  g.font = `600 ${W * 0.11}px Lexend, sans-serif`;
+  g.fillText(String(card.cost), W * 0.15, W * 0.165);
+}
+
+export function paintBack(canvas: HTMLCanvasElement, owner: 0 | 1) {
+  const g = canvas.getContext('2d')!;
+  const W = canvas.width;
+  const H = canvas.height;
+  g.fillStyle = '#ffffff';
+  roundRect(g, 0, 0, W, H, W * 0.07);
+  g.fill();
+  g.fillStyle = owner === 0 ? '#1d2c5e' : '#4a1d30';
+  roundRect(g, W * 0.05, W * 0.05, W * 0.9, H - W * 0.1, W * 0.04);
+  g.fill();
+  g.strokeStyle = 'rgba(255,255,255,.7)';
+  g.lineWidth = W * 0.012;
+  for (const k of [0.36, 0.28]) {
+    rhombusPath(g, W / 2, H / 2, W * k, H * k);
+    g.stroke();
+  }
+  g.fillStyle = TEAM[owner];
+  rhombusPath(g, W / 2, H / 2, W * 0.14, H * 0.14);
+  g.fill();
+}
+
+export function canvasTexture(width: number, height: number, paint: (c: HTMLCanvasElement) => void) {
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  paint(canvas);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 8;
+  return texture;
+}

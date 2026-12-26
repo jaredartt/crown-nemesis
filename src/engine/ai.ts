@@ -1,0 +1,148 @@
+/**
+ * The computer opponent. It tries every legal move on a copy of the game and keeps the one that
+ * leaves the best position, so any ability built in the Workshop works without special code.
+ */
+import { apply, type DeckList } from './game';
+import {
+  abilityOptions, attackTargets, canAct, cardOf, dist, itemTargets, reachable, stat, statusesOf, summonTiles,
+} from './query';
+import type { Action, Ctx, GameState, Side, Unit } from './types';
+
+function unitValue(ctx: Ctx, s: GameState, u: Unit) {
+  const card = cardOf(ctx, u);
+  let v = 2 + card.cost * 1.6 + u.life * 1.1 + stat(ctx, s, u, 'strength') * 1.4;
+  for (const d of statusesOf(ctx, u)) v += d.negative ? -(1.2 + d.turnStartDamage * 1.5 + (d.blocksAction ? 3 : 0)) : 1.5;
+  return v;
+}
+
+export function evaluate(ctx: Ctx, s: GameState, side: Side): number {
+  if (s.winner !== null) return s.winner === side ? 1e6 : -1e6;
+  const foe: Side = side === 0 ? 1 : 0;
+  const kings = [0, 1].map((o) => s.units.find((u) => u.owner === o && cardOf(ctx, u).type === 'king'));
+  const myKing = kings[side];
+  const theirKing = kings[foe];
+  let score = s.players[side].coins * 0.45;
+
+  if (myKing) score += myKing.life * 7;
+  if (theirKing) score -= theirKing.life * 7;
+
+  for (const u of s.units) {
+    const mine = u.owner === side;
+    score += (mine ? 1 : -1) * unitValue(ctx, s, u);
+    const target = mine ? theirKing : myKing;
+    const card = cardOf(ctx, u);
+    // fighters press toward the other king; kings hang back
+    if (target && card.type === 'unit') {
+      const gap = Math.max(0, dist(u, target) - stat(ctx, s, u, 'reach'));
+      score += (mine ? -1 : 1) * gap * 0.55;
+    }
+  }
+
+  // what the opponent could do to us next turn
+  const danger = (victimSide: Side) => {
+    let total = 0;
+    const attackers = s.units.filter((u) => u.owner !== victimSide && stat(ctx, s, u, 'strength') > 0);
+    for (const v of s.units.filter((u) => u.owner === victimSide)) {
+      let incoming = 0;
+      for (const a of attackers) {
+        if (dist(a, v) <= stat(ctx, s, a, 'speed') + stat(ctx, s, a, 'reach')) incoming += stat(ctx, s, a, 'strength');
+      }
+      if (!incoming) continue;
+      const isKing = cardOf(ctx, v).type === 'king';
+      const lethal = incoming >= v.life;
+      total += Math.min(incoming, v.life) * (isKing ? 2.4 : 0.35) + (lethal ? (isKing ? 45 : unitValue(ctx, s, v) * 0.3) : 0);
+    }
+    return total;
+  };
+  score -= danger(side);
+  score += danger(foe) * 0.15;
+  return score;
+}
+
+interface Plan {
+  actions: Action[];
+  score: number;
+}
+
+/** The next action(s) for the side to play. A move and its action come back together. */
+export function chooseActions(ctx: Ctx, s: GameState): Action[] {
+  const side = s.active;
+  const player = s.players[side];
+  const base = evaluate(ctx, s, side);
+  let best: Plan = { actions: [{ type: 'endTurn' }], score: base + 0.05 };
+
+  const consider = (actions: Action[], bias = 0) => {
+    let state = s;
+    for (const a of actions) {
+      const step = apply(ctx, state, a);
+      if (step.state === state) return; // illegal
+      state = step.state;
+    }
+    const score = evaluate(ctx, state, side) + bias;
+    if (score > best.score) best = { actions, score };
+  };
+
+  for (const cardId of player.hand) {
+    const card = ctx.lib[cardId];
+    if (!card || card.cost > player.coins) continue;
+    if (card.type === 'item') {
+      for (const t of itemTargets(ctx, s, side, cardId)) consider([{ type: 'item', cardId, target: t.uid }], -card.cost * 0.4);
+    } else {
+      // a body on the board is worth more than the coins it costs
+      for (const [x, y] of summonTiles(ctx, s, side)) consider([{ type: 'summon', cardId, x, y }], 1.5);
+    }
+  }
+
+  for (const u of s.units) {
+    if (u.owner !== side || !canAct(ctx, u)) continue;
+    const spots: [number, number][] = u.moved
+      ? [[u.x, u.y]]
+      : [...reachable(ctx, s, u).keys()].map((k) => k.split(',').map(Number) as [number, number]);
+    for (const [x, y] of spots) {
+      const moving = x !== u.x || y !== u.y;
+      const prefix: Action[] = moving ? [{ type: 'move', uid: u.uid, x, y }] : [];
+      const after = moving ? apply(ctx, s, prefix[0]).state : s;
+      const moved = after.units.find((m) => m.uid === u.uid)!;
+      consider([...prefix, { type: 'wait', uid: u.uid }]);
+      for (const t of attackTargets(ctx, after, moved)) consider([...prefix, { type: 'attack', uid: u.uid, target: t.uid }], 0.4);
+      const opts = abilityOptions(ctx, after, moved);
+      if (!opts) continue;
+      if (opts.units.length) for (const t of opts.units) consider([...prefix, { type: 'ability', uid: u.uid, target: t.uid }], 0.2);
+      else if (opts.tiles.length)
+        for (const [tx, ty] of opts.tiles) consider([...prefix, { type: 'ability', uid: u.uid, x: tx, y: ty }], 1);
+      else consider([...prefix, { type: 'ability', uid: u.uid }], 0.2);
+    }
+  }
+
+  // nothing better to do: swap out a card it can't afford yet
+  if (best.actions[0].type === 'endTurn' && player.cycles < ctx.rules.cyclesPerTurn && player.deck.length) {
+    const stuck = player.hand.filter((id) => (ctx.lib[id]?.cost ?? 0) > player.coins + ctx.rules.coinsPerTurn * 2);
+    if (stuck.length) return [{ type: 'cycle', cardId: stuck[0] }];
+  }
+  return best.actions;
+}
+
+/** A random but playable deck: one king and a spread of costs. */
+export function randomDeck(ctx: Ctx, rand: () => number = Math.random): DeckList {
+  const all = Object.values(ctx.lib).filter((c) => !c.token);
+  const kings = all.filter((c) => c.type === 'king');
+  const shuffled = <T,>(list: T[]) => list.map((v) => [rand(), v] as const).sort((a, b) => a[0] - b[0]).map((p) => p[1]);
+  const rest = shuffled(all.filter((c) => c.type !== 'king'));
+  const size = ctx.rules.deckSize;
+  const picked: string[] = [];
+  const take = (filter: (c: (typeof rest)[number]) => boolean, count: number) => {
+    for (const c of rest) {
+      if (picked.length >= size || count <= 0) return;
+      if (!picked.includes(c.id) && filter(c)) {
+        picked.push(c.id);
+        count--;
+      }
+    }
+  };
+  take((c) => c.type === 'unit' && c.cost <= 3, 4);
+  take((c) => c.type === 'unit', 6);
+  take((c) => c.type === 'item', 3);
+  take((c) => c.type === 'structure', 2);
+  take(() => true, size);
+  return { kingId: kings[Math.floor(rand() * kings.length)].id, cards: picked };
+}

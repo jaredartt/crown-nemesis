@@ -1,0 +1,38 @@
+import type { Rules, StatusDef } from './types';
+
+const status = (s: Partial<StatusDef> & Pick<StatusDef, 'id' | 'name' | 'icon' | 'color'>): StatusDef => ({
+  negative: true,
+  turnStartDamage: 0,
+  strikeSelfDamage: 0,
+  bonusDamageTaken: 0,
+  damageTakenMultiplier: 1,
+  blocksAction: false,
+  expires: 'never',
+  ...s,
+});
+
+/** Default rules. Every number here can be changed in the Workshop. */
+export const DEFAULT_RULES: Rules = {
+  width: 4,
+  height: 5,
+  handSize: 4,
+  deckSize: 15,
+  coinsPerTurn: 2,
+  counterRatio: 0.5,
+  cyclesPerTurn: 1,
+  statuses: [
+    status({ id: 'poisoned', name: 'Poisoned', icon: 'droplet', color: '#7bbf5a', turnStartDamage: 1 }),
+    status({ id: 'burned', name: 'Burned', icon: 'flame', color: '#ef7d3c', strikeSelfDamage: 1 }),
+    status({ id: 'broken', name: 'Broken', icon: 'shield-off', color: '#c96a8b', bonusDamageTaken: 1 }),
+    status({
+      id: 'protected',
+      name: 'Protected',
+      icon: 'shield-check',
+      color: '#3d7bff',
+      negative: false,
+      damageTakenMultiplier: 0.5,
+      expires: 'ownerTurnStart',
+    }),
+    status({ id: 'stunned', name: 'Stunned', icon: 'bolt', color: '#e8c547', blocksAction: true, expires: 'ownerTurnEnd' }),
+  ],
+};

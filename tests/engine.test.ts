@@ -1,0 +1,209 @@
+import { describe, expect, it } from 'vitest';
+import { DEFAULT_LIBRARY } from '../src/data/cards';
+import { chooseActions, randomDeck } from '../src/engine/ai';
+import { drawOdds } from '../src/engine/draw';
+import { apply, newGame } from '../src/engine/game';
+import { summonTiles } from '../src/engine/query';
+import { DEFAULT_RULES } from '../src/engine/rules';
+import type { Action, Ctx, GameState, Side, Unit } from '../src/engine/types';
+
+const ctx: Ctx = { lib: DEFAULT_LIBRARY, rules: DEFAULT_RULES };
+const deck = { kingId: 'dereo', cards: ['shu', 'mako', 'keidos', 'healing-potion', 'staccata', 'dorme', 'eva', 'fey', 'lium', 'wuzu', 'nara', 'marin', 'umiro', 'lumea', 'veyl'] };
+
+function fresh(): GameState {
+  const g = newGame(ctx, [deck, deck], 7, 0).state;
+  return apply(ctx, g, { type: 'placeKing', x: 1 }).state;
+}
+
+/** Put a unit straight onto the board for a test. */
+function put(s: GameState, cardId: string, owner: Side, x: number, y: number): Unit {
+  const card = ctx.lib[cardId];
+  const u: Unit = { uid: s.nextUid++, cardId, owner, x, y, life: card.life, statuses: [], buffs: [], moved: false, acted: false, readyTurn: 0 };
+  s.units.push(u);
+  return u;
+}
+
+function arena(): GameState {
+  const s = fresh();
+  s.units = [];
+  put(s, 'stelaris', 0, 0, 4);
+  put(s, 'stelaris', 1, 3, 0);
+  return s;
+}
+
+const run = (s: GameState, a: Action) => apply(ctx, s, a).state;
+const get = (s: GameState, uid: number) => s.units.find((u) => u.uid === uid)!;
+
+describe('setup and turns', () => {
+  it('deals four cards, two coins, and one king each on the home rows', () => {
+    const s = fresh();
+    expect(s.players[0].hand).toHaveLength(4);
+    expect(s.players[1].hand).toHaveLength(4);
+    expect(s.players[0].coins).toBe(2);
+    expect(s.players[1].coins).toBe(0);
+    expect(s.units.map((u) => u.y).sort()).toEqual([0, 4]);
+  });
+
+  it('accumulates coins and passes the turn', () => {
+    let s = fresh();
+    s = run(s, { type: 'endTurn' });
+    s = run(s, { type: 'endTurn' });
+    expect(s.active).toBe(0);
+    expect(s.players[0].coins).toBe(4);
+  });
+
+  it('only summons next to an ally, and the newcomer waits a turn', () => {
+    const s = fresh();
+    s.players[0].coins = 10;
+    s.players[0].hand = ['shu'];
+    expect(apply(ctx, s, { type: 'summon', cardId: 'shu', x: 3, y: 1 }).events).toHaveLength(0);
+    const [x, y] = summonTiles(ctx, s, 0)[0];
+    const next = run(s, { type: 'summon', cardId: 'shu', x, y });
+    expect(next.units.find((u) => u.cardId === 'shu')!.acted).toBe(true);
+    expect(next.players[0].hand).not.toContain('shu');
+  });
+
+  it('lets a rush card act at once', () => {
+    const s = fresh();
+    s.players[0].coins = 10;
+    s.players[0].hand = ['mako'];
+    const [x, y] = summonTiles(ctx, s, 0)[0];
+    expect(run(s, { type: 'summon', cardId: 'mako', x, y }).units.find((u) => u.cardId === 'mako')!.acted).toBe(false);
+  });
+});
+
+describe('combat', () => {
+  it('deals full strength and counters with half, rounded up', () => {
+    const s = arena();
+    const a = put(s, 'shu', 0, 1, 2); // strength 1, life 5
+    const d = put(s, 'keidos', 1, 1, 1); // strength 3, life 8
+    const n = run(s, { type: 'attack', uid: a.uid, target: d.uid });
+    expect(get(n, d.uid).life).toBe(7);
+    expect(get(n, a.uid).life).toBe(3); // ceil(3 / 2) = 2
+  });
+
+  it('does not counter beyond the defender reach', () => {
+    const s = arena();
+    const a = put(s, 'fey', 0, 1, 4); // reach 3
+    const d = put(s, 'keidos', 1, 1, 1); // reach 1
+    const n = run(s, { type: 'attack', uid: a.uid, target: d.uid });
+    expect(get(n, a.uid).life).toBe(6);
+  });
+
+  it('halves damage against a protected target, rounding up', () => {
+    const s = arena();
+    const a = put(s, 'mako', 0, 1, 2); // strength 3
+    const d = put(s, 'wuzu', 1, 1, 1);
+    d.statuses.push({ id: 'protected', at: 1 });
+    const n = run(s, { type: 'attack', uid: a.uid, target: d.uid });
+    expect(get(n, d.uid).life).toBe(6);
+  });
+
+  it('adds one against broken, burns the attacker, and poisons at turn start', () => {
+    let s = arena();
+    const a = put(s, 'mako', 0, 1, 2);
+    a.statuses.push({ id: 'burned', at: 1 });
+    const d = put(s, 'wuzu', 1, 1, 1);
+    d.statuses.push({ id: 'broken', at: 1 }, { id: 'poisoned', at: 1 });
+    s = run(s, { type: 'attack', uid: a.uid, target: d.uid });
+    expect(get(s, d.uid).life).toBe(4); // 8 - (3 + 1)
+    expect(get(s, a.uid).life).toBe(1); // 4 - 1 burn - 2 counter
+    s = run(s, { type: 'endTurn' });
+    expect(get(s, d.uid).life).toBe(4); // poison 1, then Wuzu's own passive heals 1
+  });
+
+  it('wins when the enemy king falls', () => {
+    const s = arena();
+    const king = s.units.find((u) => u.owner === 1)!;
+    king.life = 1;
+    const a = put(s, 'mako', 0, 3, 1);
+    const n = run(s, { type: 'attack', uid: a.uid, target: king.uid });
+    expect(n.winner).toBe(0);
+    expect(n.phase).toBe('over');
+  });
+
+  it('counters first with a quick defender', () => {
+    const s = arena();
+    const a = put(s, 'mako', 0, 1, 2);
+    a.life = 2;
+    const d = put(s, 'dorme', 1, 1, 1);
+    const n = run(s, { type: 'attack', uid: a.uid, target: d.uid });
+    expect(n.units.some((u) => u.uid === a.uid)).toBe(false);
+    expect(get(n, d.uid).life).toBe(5);
+  });
+});
+
+describe('abilities are data', () => {
+  it('runs a chosen heal, a summoned bomb and its explosion', () => {
+    let s = arena();
+    const marin = put(s, 'marin', 0, 0, 3);
+    const hurt = put(s, 'keidos', 0, 1, 3);
+    hurt.life = 2;
+    s = run(s, { type: 'ability', uid: marin.uid, target: hurt.uid });
+    expect(get(s, hurt.uid).life).toBe(5);
+
+    const nara = put(s, 'nara', 0, 2, 3);
+    s = run(s, { type: 'ability', uid: nara.uid, x: 2, y: 2 });
+    const keg = s.units.find((u) => u.cardId === 'powder-keg')!;
+    const enemy = put(s, 'keidos', 1, 2, 1);
+    const attacker = put(s, 'mako', 1, 1, 2);
+    s = run(s, { type: 'endTurn' });
+    s = run(s, { type: 'attack', uid: attacker.uid, target: keg.uid });
+    expect(get(s, enemy.uid).life).toBe(5);
+  });
+
+  it('silences adjacent enemies', () => {
+    const s = arena();
+    const eva = put(s, 'eva', 0, 1, 2);
+    put(s, 'umiro', 1, 1, 1);
+    expect(apply(ctx, s, { type: 'ability', uid: eva.uid }).events).toHaveLength(0);
+  });
+
+  it('stuns on hit so the target skips its turn', () => {
+    let s = arena();
+    const a = put(s, 'anna-unno', 0, 1, 2);
+    const d = put(s, 'keidos', 1, 1, 1);
+    s = run(s, { type: 'attack', uid: a.uid, target: d.uid });
+    s = run(s, { type: 'endTurn' });
+    expect(apply(ctx, s, { type: 'attack', uid: d.uid, target: a.uid }).events).toHaveLength(0);
+    s = run(s, { type: 'endTurn' });
+    expect(get(s, d.uid).statuses.some((x) => x.id === 'stunned')).toBe(false);
+  });
+
+  it('uses an item, pays for it and returns it to the deck', () => {
+    const s = arena();
+    const hurt = put(s, 'keidos', 0, 1, 3);
+    hurt.life = 1;
+    s.players[0].coins = 5;
+    s.players[0].hand = ['healing-potion'];
+    s.players[0].deck = s.players[0].deck.filter((c) => c.id !== 'healing-potion');
+    const n = run(s, { type: 'item', cardId: 'healing-potion', target: hurt.uid });
+    expect(get(n, hurt.uid).life).toBe(5);
+    expect(n.players[0].coins).toBe(3);
+    expect(n.players[0].deck.find((c) => c.id === 'healing-potion')?.w).toBe(1);
+    expect(drawOdds(n.players[0])['healing-potion']).toBeLessThan(0.001);
+  });
+});
+
+describe('opponent', () => {
+  it('finishes full games without getting stuck', () => {
+    let finished = 0;
+    for (let seed = 1; seed <= 6; seed++) {
+      let n = seed;
+      const rand = () => ((n = (n * 16807) % 2147483647) / 2147483647);
+      let s = newGame(ctx, [randomDeck(ctx, rand), randomDeck(ctx, rand)], seed).state;
+      s = run(s, { type: 'placeKing', x: seed % 4 });
+      let steps = 0;
+      while (s.phase === 'play' && s.turn < 80 && steps++ < 2000) {
+        for (const a of chooseActions(ctx, s)) {
+          const step = apply(ctx, s, a);
+          expect(step.state).not.toBe(s);
+          s = step.state;
+        }
+      }
+      if (s.winner !== null) finished++;
+      console.log(`seed ${seed}: winner ${s.winner} after ${s.turn} turns`);
+    }
+    expect(finished).toBeGreaterThanOrEqual(5);
+  }, 60000);
+});

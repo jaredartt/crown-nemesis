@@ -1,0 +1,422 @@
+/** The rules engine: takes a state and an action, returns the next state plus the events to animate. */
+import { buildDeck, drawOne, random, returnToDeck, reweigh } from './draw';
+import {
+  abilityOptions, attackTargets, canAct, cardOf, dist, hasKeyword, homeRow, inside, itemTargets, maxLife, modifier,
+  reachable, selectTargets, silenced, stat, statusDef, statusesOf, summonTiles, unitAt, unitById,
+} from './query';
+import type { AbilityDef, Action, Ctx, Effect, GameEvent, GameState, HitKind, PlayerState, Side, Trigger, Unit } from './types';
+
+export interface DeckList {
+  kingId: string;
+  cards: string[];
+}
+
+export interface Step {
+  state: GameState;
+  events: GameEvent[];
+}
+
+interface Run {
+  ctx: Ctx;
+  s: GameState;
+  events: GameEvent[];
+  depth: number;
+}
+
+export const cloneState = (s: GameState): GameState => ({
+  ...s,
+  players: s.players.map((p) => ({ ...p, hand: [...p.hand], deck: p.deck.map((c) => ({ ...c })) })) as [PlayerState, PlayerState],
+  units: s.units.map((u) => ({ ...u, statuses: u.statuses.map((x) => ({ ...x })), buffs: u.buffs.map((b) => ({ ...b })) })),
+});
+
+export function newGame(ctx: Ctx, decks: [DeckList, DeckList], seed = Date.now() | 0, first?: Side): Step {
+  const s: GameState = {
+    turn: 0,
+    active: 0,
+    first: 0,
+    phase: 'placeKing',
+    winner: null,
+    players: [] as unknown as [PlayerState, PlayerState],
+    units: [],
+    nextUid: 1,
+    seed,
+  };
+  s.first = first ?? (random(s) < 0.5 ? 0 : 1);
+  s.players = decks.map((d) => {
+    const p: PlayerState = { coins: 0, hand: [], cycles: 0, kingId: d.kingId, deck: [] };
+    p.deck = buildDeck(s, d.cards.filter((id) => ctx.lib[id] && ctx.lib[id].type !== 'king'));
+    for (let i = 0; i < ctx.rules.handSize; i++) drawOne(s, p);
+    return p;
+  }) as [PlayerState, PlayerState];
+  return { state: s, events: [] };
+}
+
+export function apply(ctx: Ctx, state: GameState, action: Action): Step {
+  const r: Run = { ctx, s: cloneState(state), events: [], depth: 0 };
+  const s = r.s;
+  if (s.phase === 'over') return { state, events: [] };
+
+  if (action.type === 'placeKing') {
+    if (s.phase !== 'placeKing' || !inside(ctx, action.x, 0)) return { state, events: [] };
+    spawn(r, s.players[0].kingId, 0, action.x, homeRow(ctx, 0), true, true);
+    spawn(r, s.players[1].kingId, 1, Math.floor(random(s) * ctx.rules.width), homeRow(ctx, 1), true, true);
+    s.phase = 'play';
+    startTurn(r, s.first);
+    return { state: s, events: r.events };
+  }
+  if (s.phase !== 'play') return { state, events: [] };
+
+  const side = s.active;
+  const player = s.players[side];
+  const illegal = () => ({ state, events: [] as GameEvent[] });
+
+  switch (action.type) {
+    case 'summon': {
+      const card = ctx.lib[action.cardId];
+      const index = player.hand.indexOf(action.cardId);
+      if (index < 0 || !card || card.type === 'item' || card.cost > player.coins) return illegal();
+      if (!summonTiles(ctx, s, side).some(([x, y]) => x === action.x && y === action.y)) return illegal();
+      player.hand.splice(index, 1);
+      player.coins -= card.cost;
+      reweigh(player);
+      const unit = spawn(r, card.id, side, action.x, action.y, true, card.keywords.includes('rush'));
+      trigger(r, unit, 'summon');
+      break;
+    }
+    case 'item': {
+      const card = ctx.lib[action.cardId];
+      const index = player.hand.indexOf(action.cardId);
+      const target = unitById(s, action.target);
+      if (index < 0 || !card?.ability || card.type !== 'item' || card.cost > player.coins || !target) return illegal();
+      if (!itemTargets(ctx, s, side, card.id).some((t) => t.uid === target.uid)) return illegal();
+      player.hand.splice(index, 1);
+      player.coins -= card.cost;
+      reweigh(player);
+      returnToDeck(player, card.id);
+      r.events.push({ type: 'item', side, cardId: card.id, target: target.uid });
+      for (const e of card.ability.effects) applyEffect(r, e, null, side, target, 'item');
+      break;
+    }
+    case 'move': {
+      const u = unitById(s, action.uid);
+      if (!u || u.owner !== side || u.moved || !canAct(ctx, u)) return illegal();
+      const path = reachable(ctx, s, u).get(`${action.x},${action.y}`);
+      if (!path) return illegal();
+      u.x = action.x;
+      u.y = action.y;
+      u.moved = true;
+      r.events.push({ type: 'move', uid: u.uid, path });
+      break;
+    }
+    case 'attack': {
+      const u = unitById(s, action.uid);
+      const t = unitById(s, action.target);
+      if (!u || !t || u.owner !== side || !canAct(ctx, u)) return illegal();
+      if (!attackTargets(ctx, s, u).some((x) => x.uid === t.uid)) return illegal();
+      u.acted = u.moved = true;
+      fight(r, u, t);
+      break;
+    }
+    case 'ability': {
+      const u = unitById(s, action.uid);
+      if (!u || u.owner !== side || !canAct(ctx, u)) return illegal();
+      const opts = abilityOptions(ctx, s, u);
+      if (!opts) return illegal();
+      const ab = cardOf(ctx, u).ability!;
+      let picked: Unit | undefined;
+      let tile: [number, number] | undefined;
+      if (ab.who === 'chosen') {
+        picked = opts.units.find((t) => t.uid === action.target);
+        if (!picked) return illegal();
+      }
+      if (ab.who === 'tile') {
+        tile = opts.tiles.find(([x, y]) => x === action.x && y === action.y);
+        if (!tile) return illegal();
+      }
+      u.acted = u.moved = true;
+      u.readyTurn = s.turn + ab.cooldown * 2 + (ab.cooldown ? 1 : 0);
+      runAbility(r, u, ab, picked, undefined, tile, false);
+      break;
+    }
+    case 'wait': {
+      const u = unitById(s, action.uid);
+      if (!u || u.owner !== side || u.acted) return illegal();
+      u.acted = u.moved = true;
+      break;
+    }
+    case 'cycle': {
+      const index = player.hand.indexOf(action.cardId);
+      if (index < 0 || player.cycles >= ctx.rules.cyclesPerTurn || !player.deck.length) return illegal();
+      player.cycles++;
+      player.hand.splice(index, 1);
+      reweigh(player);
+      player.deck.push({ id: action.cardId, w: 1 });
+      const drawn = drawOne(s, player);
+      if (drawn) r.events.push({ type: 'draw', side, cardId: drawn });
+      break;
+    }
+    case 'endTurn':
+      endTurn(r);
+      break;
+  }
+  settle(r);
+  return { state: s, events: r.events };
+}
+
+function spawn(r: Run, cardId: string, owner: Side, x: number, y: number, fromHand: boolean, ready: boolean): Unit {
+  const card = r.ctx.lib[cardId];
+  const unit: Unit = {
+    uid: r.s.nextUid++,
+    cardId,
+    owner,
+    x,
+    y,
+    life: card.life,
+    statuses: [],
+    buffs: [],
+    moved: !ready,
+    acted: !ready,
+    readyTurn: 0,
+  };
+  r.s.units.push(unit);
+  r.events.push({ type: 'summon', uid: unit.uid, side: owner, cardId, x, y, fromHand });
+  return unit;
+}
+
+function startTurn(r: Run, side: Side) {
+  const { s, ctx } = r;
+  s.active = side;
+  s.turn++;
+  const player = s.players[side];
+  r.events.push({ type: 'turnStart', side, turn: s.turn });
+  player.coins += ctx.rules.coinsPerTurn;
+  player.cycles = 0;
+  r.events.push({ type: 'coins', side, amount: ctx.rules.coinsPerTurn });
+  while (player.hand.length < ctx.rules.handSize) {
+    const id = drawOne(s, player);
+    if (!id) break;
+    r.events.push({ type: 'draw', side, cardId: id });
+  }
+  const mine = s.units.filter((u) => u.owner === side);
+  for (const u of mine) {
+    u.moved = u.acted = false;
+    expire(r, u, 'ownerTurnStart');
+  }
+  for (const u of mine) {
+    if (u.life <= 0) continue;
+    for (const def of statusesOf(ctx, u)) {
+      if (def.turnStartDamage > 0) hurt(r, u, def.turnStartDamage, null, 'status', def.id);
+    }
+  }
+  settle(r);
+  for (const u of s.units.filter((x) => x.owner === side)) trigger(r, u, 'turnStart');
+  settle(r);
+}
+
+function endTurn(r: Run) {
+  const { s } = r;
+  const side = s.active;
+  for (const u of s.units.filter((x) => x.owner === side)) trigger(r, u, 'turnEnd');
+  settle(r);
+  if (r.s.winner !== null) return;
+  for (const u of s.units.filter((x) => x.owner === side)) {
+    expire(r, u, 'ownerTurnEnd');
+    u.buffs = u.buffs.filter((b) => b.until === null || b.until > s.turn);
+  }
+  startTurn(r, side === 0 ? 1 : 0);
+}
+
+function expire(r: Run, u: Unit, when: 'ownerTurnStart' | 'ownerTurnEnd') {
+  u.statuses = u.statuses.filter((inst) => {
+    const def = statusDef(r.ctx, inst.id);
+    const gone = def?.expires === when && inst.at < r.s.turn;
+    if (gone) r.events.push({ type: 'status', to: u.uid, status: inst.id, on: false });
+    return !gone;
+  });
+}
+
+/** Lower life directly (status ticks and final damage both end here). */
+function hurt(r: Run, u: Unit, amount: number, from: number | null, kind: HitKind, status?: string) {
+  u.life = Math.max(0, u.life - amount);
+  r.events.push({ type: 'hit', from, to: u.uid, amount, life: u.life, kind, status });
+}
+
+/** Attack or ability damage, with auras, Broken and Protected applied. Halves round up. */
+export function damageAmount(ctx: Ctx, s: GameState, source: Unit | null, target: Unit, base: number): number {
+  if (base <= 0) return 0;
+  let amount = base + modifier(ctx, s, target, 'damageTaken', source ?? undefined);
+  if (source) amount += modifier(ctx, s, source, 'damageDealt', target);
+  const defs = statusesOf(ctx, target);
+  for (const d of defs) amount += d.bonusDamageTaken;
+  for (const d of defs) amount = Math.ceil(amount * d.damageTakenMultiplier);
+  return Math.max(0, amount);
+}
+
+function strike(r: Run, a: Unit, d: Unit, base: number, kind: 'attack' | 'counter') {
+  hurt(r, d, damageAmount(r.ctx, r.s, a, d, base), a.uid, kind);
+  for (const def of statusesOf(r.ctx, a)) {
+    if (def.strikeSelfDamage > 0) hurt(r, a, def.strikeSelfDamage, null, 'status', def.id);
+  }
+  trigger(r, a, 'onHit', d);
+  trigger(r, d, 'onHurt', a);
+  if (d.life <= 0 && a.life > 0) trigger(r, a, 'onKill', d);
+}
+
+export function canCounter(ctx: Ctx, s: GameState, defender: Unit, attacker: Unit): boolean {
+  return (
+    defender.life > 0 &&
+    attacker.life > 0 &&
+    stat(ctx, s, defender, 'strength') > 0 &&
+    dist(defender, attacker) <= stat(ctx, s, defender, 'reach') &&
+    !statusesOf(ctx, defender).some((x) => x.blocksAction) &&
+    !hasKeyword(ctx, s, attacker, 'noCounter')
+  );
+}
+
+function fight(r: Run, a: Unit, d: Unit) {
+  const { ctx, s } = r;
+  r.events.push({ type: 'attack', uid: a.uid, target: d.uid });
+  const counter = () => strike(r, d, a, Math.ceil(stat(ctx, s, d, 'strength') * ctx.rules.counterRatio), 'counter');
+  const first = hasKeyword(ctx, s, d, 'strikeFirst') && !hasKeyword(ctx, s, a, 'strikeFirst') && canCounter(ctx, s, d, a);
+  if (first) counter();
+  const blows = hasKeyword(ctx, s, a, 'doubleStrike') ? 2 : 1;
+  for (let i = 0; i < blows && a.life > 0 && d.life > 0; i++) strike(r, a, d, stat(ctx, s, a, 'strength'), 'attack');
+  if (!first && canCounter(ctx, s, d, a)) counter();
+}
+
+function trigger(r: Run, u: Unit, when: Trigger, foe?: Unit) {
+  const ab = cardOf(r.ctx, u).ability;
+  if (!ab || ab.kind !== 'passive' || ab.when !== when) return;
+  if (u.life <= 0 && when !== 'onDeath' && when !== 'onHurt') return;
+  if (silenced(r.ctx, r.s, u) || r.depth > 6) return;
+  r.depth++;
+  runAbility(r, u, ab, undefined, foe, undefined, true);
+  r.depth--;
+}
+
+function runAbility(r: Run, u: Unit, ab: AbilityDef, picked: Unit | undefined, foe: Unit | undefined, tile: [number, number] | undefined, passive: boolean) {
+  const targets = selectTargets(r.ctx, r.s, u, ab, picked, foe).filter((t) => t.life > 0);
+  const global = ab.effects.some((e) => e.type === 'coins' || e.type === 'draw' || e.type === 'summon');
+  if (!targets.length && !global) return;
+  const changes = targets.some((t) => ab.effects.some((e) => wouldChange(r.ctx, e, t)));
+  if (passive && !changes && !global) return;
+  r.events.push({ type: 'ability', uid: u.uid, name: ab.name, targets: targets.map((t) => t.uid), passive });
+  for (const e of ab.effects) {
+    if (e.type === 'coins' || e.type === 'draw') applyEffect(r, e, u, u.owner, null, 'ability');
+    else if (e.type === 'summon') {
+      const spot = tile ?? freeNeighbour(r, u);
+      if (spot && r.ctx.lib[e.cardId] && !unitAt(r.s, spot[0], spot[1])) spawn(r, e.cardId, u.owner, spot[0], spot[1], false, false);
+    } else for (const t of targets) if (t.life > 0) applyEffect(r, e, u, u.owner, t, 'ability');
+  }
+}
+
+function wouldChange(ctx: Ctx, e: Effect, t: Unit) {
+  if (e.type === 'heal') return t.life < maxLife(ctx, t);
+  if (e.type === 'status') return !t.statuses.some((x) => x.id === e.status);
+  if (e.type === 'cleanse') return statusesOf(ctx, t).some((d) => d.negative);
+  return true;
+}
+
+function freeNeighbour(r: Run, u: Unit): [number, number] | undefined {
+  for (const [dx, dy] of [[0, u.owner === 0 ? -1 : 1], [-1, 0], [1, 0], [0, u.owner === 0 ? 1 : -1]]) {
+    const x = u.x + dx;
+    const y = u.y + dy;
+    if (inside(r.ctx, x, y) && !unitAt(r.s, x, y)) return [x, y];
+  }
+}
+
+function applyEffect(r: Run, e: Effect, source: Unit | null, side: Side, t: Unit | null, kind: 'ability' | 'item') {
+  const { ctx, s } = r;
+  const player = s.players[side];
+  if (e.type === 'coins') {
+    player.coins = Math.max(0, player.coins + e.amount);
+    r.events.push({ type: 'coins', side, amount: e.amount });
+    return;
+  }
+  if (e.type === 'draw') {
+    for (let i = 0; i < e.amount && player.hand.length < ctx.rules.handSize; i++) {
+      const id = drawOne(s, player);
+      if (id) r.events.push({ type: 'draw', side, cardId: id });
+    }
+    return;
+  }
+  if (!t) return;
+  switch (e.type) {
+    case 'damage':
+      hurt(r, t, damageAmount(ctx, s, source, t, e.amount), source?.uid ?? null, kind);
+      break;
+    case 'heal': {
+      const healed = Math.min(e.amount, maxLife(ctx, t) - t.life);
+      if (healed > 0) {
+        t.life += healed;
+        r.events.push({ type: 'heal', to: t.uid, amount: healed, life: t.life });
+      }
+      break;
+    }
+    case 'status': {
+      if (!statusDef(ctx, e.status)) break;
+      const existing = t.statuses.find((x) => x.id === e.status);
+      if (existing) existing.at = s.turn;
+      else {
+        t.statuses.push({ id: e.status, at: s.turn });
+        r.events.push({ type: 'status', to: t.uid, status: e.status, on: true });
+      }
+      break;
+    }
+    case 'cleanse':
+      for (const def of statusesOf(ctx, t).filter((d) => d.negative)) {
+        t.statuses = t.statuses.filter((x) => x.id !== def.id);
+        r.events.push({ type: 'status', to: t.uid, status: def.id, on: false });
+      }
+      break;
+    case 'stat':
+      t.buffs.push({ stat: e.stat, amount: e.amount, until: e.duration === 'turn' ? s.turn : null });
+      if (e.stat === 'life') t.life = Math.max(1, t.life + e.amount);
+      r.events.push({ type: 'buff', to: t.uid, stat: e.stat, amount: e.amount });
+      break;
+    case 'push': {
+      if (!source) break;
+      const dx = Math.sign(t.x - source.x);
+      const dy = dx !== 0 && Math.abs(t.x - source.x) >= Math.abs(t.y - source.y) ? 0 : Math.sign(t.y - source.y);
+      const sx = dy === 0 ? dx : 0;
+      const path: [number, number][] = [[t.x, t.y]];
+      for (let i = 0; i < e.distance; i++) {
+        const x = t.x + sx;
+        const y = t.y + dy;
+        if (!inside(ctx, x, y) || unitAt(s, x, y)) break;
+        t.x = x;
+        t.y = y;
+        path.push([x, y]);
+      }
+      if (path.length > 1) r.events.push({ type: 'move', uid: t.uid, path });
+      break;
+    }
+    case 'refresh':
+      t.acted = t.moved = false;
+      break;
+  }
+}
+
+/** Remove the fallen, fire their triggers, return cards to the deck and check for a winner. */
+function settle(r: Run) {
+  const { s, ctx } = r;
+  for (let guard = 0; guard < 10; guard++) {
+    const dead = s.units.filter((u) => u.life <= 0);
+    if (!dead.length) break;
+    s.units = s.units.filter((u) => u.life > 0);
+    for (const u of dead) {
+      r.events.push({ type: 'death', uid: u.uid, cardId: u.cardId, side: u.owner });
+      const card = cardOf(ctx, u);
+      if (card.type === 'king' && s.winner === null) s.winner = u.owner === 0 ? 1 : 0;
+      else if (!card.token) returnToDeck(s.players[u.owner], u.cardId);
+    }
+    for (const u of dead) {
+      trigger(r, u, 'onDeath');
+      for (const ally of s.units.filter((a) => a.owner === u.owner && a.life > 0)) trigger(r, ally, 'onAllyDeath');
+    }
+  }
+  if (s.winner !== null && s.phase !== 'over') {
+    s.phase = 'over';
+    r.events.push({ type: 'win', side: s.winner });
+  }
+}

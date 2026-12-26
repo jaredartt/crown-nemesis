@@ -1,0 +1,823 @@
+/** The 3D side of the game: draws the board and plays the engine's events as animation. */
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { statusDef } from '../engine/query';
+import type { Ctx, GameEvent, GameState, Side } from '../engine/types';
+import { CameraRig, type Insets } from './camera';
+import { makeDecal, makeFlyingCard, makeTile, MARKS, rhombusTexture, TILE, TILT, REST_Y, Token, TOKEN, type MarkKind } from './meshes';
+import { loadImage, TEAM, tokenInfo } from './textures';
+import { easeBack, easeIn, easeInOut, easeOut, easeOutSoft, linear, Tweens } from './tween';
+
+export interface Tile {
+  x: number;
+  y: number;
+}
+
+export interface DuelSide {
+  name: string;
+  life: number;
+  max: number;
+  owner: Side;
+}
+export interface Banner {
+  text: string;
+  side: Side;
+  kind: 'turn' | 'ability';
+}
+
+export interface StageEvents {
+  hover: (tile: Tile | null) => void;
+  click: (tile: Tile | null) => void;
+  cancel: () => void;
+  banner: (banner: Banner) => void;
+  duel: (sides: [DuelSide, DuelSide] | null) => void;
+}
+
+const V = THREE.Vector3;
+type Pose = { p: THREE.Vector3; q: THREE.Quaternion; s: number };
+
+export class Stage {
+  private renderer: THREE.WebGLRenderer;
+  private scene = new THREE.Scene();
+  private rig = new CameraRig();
+  private tweens = new Tweens();
+  private popups = document.createElement('div');
+  private board = new THREE.Group();
+  private tokens = new Map<number, Token>();
+  private marks: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>[] = [];
+  private cursor = makeDecal('cursor') as THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
+  private path = new THREE.Group();
+  private dim: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
+  private crystals: THREE.Object3D[] = [];
+  private shard = rhombusTexture();
+  private observer: ResizeObserver;
+  private frame = 0;
+  private generation = 0; // bumped on reset so a stale animation stops itself
+  private last = performance.now();
+  private time = 0;
+  private down: { x: number; y: number } | null = null;
+  private handOrigin: DOMRect | null = null;
+  private width = 4;
+  private height = 5;
+  ctx!: Ctx;
+  duels = true;
+  on: StageEvents = { hover: () => {}, click: () => {}, cancel: () => {}, banner: () => {}, duel: () => {} };
+
+  constructor(private container: HTMLElement) {
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    container.appendChild(this.renderer.domElement);
+    this.popups.className = 'popups';
+    container.appendChild(this.popups);
+
+    this.scene.add(new THREE.HemisphereLight('#f1ecff', '#5d4a5c', 1.7));
+    const sun = new THREE.DirectionalLight('#ffe9d2', 2.1);
+    sun.position.set(-4, 9, 5);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(2048, 2048);
+    Object.assign(sun.shadow.camera, { left: -8, right: 8, top: 8, bottom: -8, near: 1, far: 30 });
+    sun.shadow.bias = -0.0006;
+    this.scene.add(sun);
+    const rim = new THREE.DirectionalLight('#8fa6ff', 0.7);
+    rim.position.set(5, 4, -6);
+    this.scene.add(rim);
+
+    this.dim = new THREE.Mesh(
+      new THREE.PlaneGeometry(30, 30),
+      new THREE.MeshBasicMaterial({ color: '#120d1c', transparent: true, opacity: 0, depthWrite: false }),
+    );
+    this.dim.position.z = -4.6;
+    this.dim.renderOrder = 10;
+    this.dim.visible = false;
+    this.rig.camera.add(this.dim);
+    this.scene.add(this.rig.camera, this.board, this.path, this.cursor);
+    this.buildBoard(4, 5);
+
+    const el = this.renderer.domElement;
+    el.addEventListener('pointermove', this.pointerMove);
+    el.addEventListener('pointerleave', () => this.on.hover(null));
+    el.addEventListener('pointerdown', (e) => (this.down = { x: e.clientX, y: e.clientY }));
+    el.addEventListener('pointerup', this.pointerUp);
+    el.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      this.on.cancel();
+    });
+    this.observer = new ResizeObserver(() => this.resize());
+    this.observer.observe(container);
+    this.resize();
+    this.loop();
+  }
+
+  // ───────────────────────── setup
+
+  async load(onProgress: (k: number) => void) {
+    const gltf = await new GLTFLoader().loadAsync('models/environment.glb', (e) => onProgress(e.total ? e.loaded / e.total : 0.5));
+    gltf.scene.traverse((o) => {
+      if (o instanceof THREE.Mesh) {
+        o.castShadow = true;
+        o.receiveShadow = true;
+      }
+      if (o.name.startsWith('crystal')) {
+        o.userData.y = o.position.y;
+        this.crystals.push(o);
+      }
+    });
+    this.scene.add(gltf.scene);
+    // compile shaders now so the first turn doesn't stutter
+    this.renderer.compile(this.scene, this.rig.camera);
+    onProgress(1);
+  }
+
+  private buildBoard(width: number, height: number) {
+    this.width = width;
+    this.height = height;
+    this.board.clear();
+    this.marks = [];
+    for (let y = 0; y < height; y++)
+      for (let x = 0; x < width; x++) {
+        const light = (x + y) % 2 === 0;
+        const color =
+          y === 0 ? (light ? '#dcc3c6' : '#c9abb2') : y === height - 1 ? (light ? '#c3cae0' : '#abb3cf') : light ? '#e4dcd2' : '#c9bfbd';
+        const tile = makeTile(color);
+        tile.position.x = this.wx(x);
+        tile.position.z = this.wz(y);
+        const mark = makeDecal('mark') as THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
+        mark.position.set(this.wx(x), 0.006, this.wz(y));
+        this.marks.push(mark);
+        this.board.add(tile, mark);
+      }
+  }
+
+  private wx = (x: number) => (x - (this.width - 1) / 2) * TILE;
+  private wz = (y: number) => (y - (this.height - 1) / 2) * TILE;
+  private restPosition = (x: number, y: number) => new V(this.wx(x), REST_Y, this.wz(y));
+
+  private resize() {
+    const { clientWidth: w, clientHeight: h } = this.container;
+    if (!w || !h) return;
+    this.renderer.setSize(w, h);
+    this.rig.resize(w, h);
+  }
+
+  dispose() {
+    cancelAnimationFrame(this.frame);
+    this.observer.disconnect();
+    this.renderer.dispose();
+    this.renderer.domElement.remove();
+    this.popups.remove();
+  }
+
+  private loop = () => {
+    this.frame = requestAnimationFrame(this.loop);
+    const now = performance.now();
+    const dt = Math.min(0.05, (now - this.last) / 1000);
+    this.last = now;
+    this.time += dt;
+    this.tweens.step(dt);
+    this.rig.update(dt);
+    for (const [i, c] of this.crystals.entries()) {
+      c.position.y = c.userData.y + Math.sin(this.time * 0.8 + i * 1.7) * 0.14;
+      c.rotation.y += dt * 0.35;
+    }
+    const pulse = 0.86 + Math.sin(this.time * 3.4) * 0.14;
+    for (const mark of this.marks) if (mark.visible) mark.material.opacity = mark.userData.opacity * pulse;
+    this.cursor.scale.setScalar(1.02 + Math.sin(this.time * 4) * 0.035);
+    this.renderer.render(this.scene, this.rig.camera);
+  };
+
+  // ───────────────────────── input and view
+
+  private tileFromEvent(e: PointerEvent): Tile | null {
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    const ndc = new THREE.Vector2(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(ndc, this.rig.camera);
+    const point = ray.ray.intersectPlane(new THREE.Plane(new V(0, 1, 0), -0.08), new V());
+    if (!point) return null;
+    const x = Math.round(point.x / TILE + (this.width - 1) / 2);
+    const y = Math.round(point.z / TILE + (this.height - 1) / 2);
+    return x >= 0 && y >= 0 && x < this.width && y < this.height ? { x, y } : null;
+  }
+
+  private pointerMove = (e: PointerEvent) => {
+    if (e.pointerType === 'mouse') {
+      this.rig.pointer.set((e.clientX / window.innerWidth) * 2 - 1, -((e.clientY / window.innerHeight) * 2 - 1));
+      this.on.hover(this.tileFromEvent(e));
+    }
+  };
+
+  private pointerUp = (e: PointerEvent) => {
+    if (!this.down || e.button === 2) return;
+    const moved = Math.hypot(e.clientX - this.down.x, e.clientY - this.down.y);
+    this.down = null;
+    if (moved < 12) this.on.click(this.tileFromEvent(e));
+  };
+
+  setMode(mode: 'menu' | 'battle') {
+    if (mode === 'battle' && this.rig.mode !== 'battle') this.rig.intro();
+    this.rig.mode = mode;
+    this.board.visible = true;
+  }
+
+  setInsets(insets: Insets) {
+    this.rig.setInsets(insets);
+  }
+
+  setHandOrigin(rect: DOMRect | null) {
+    this.handOrigin = rect;
+  }
+
+  focus(tile: Tile | null) {
+    this.rig.focus = tile ? new V(this.wx(tile.x), 0, this.wz(tile.y)) : null;
+  }
+
+  hurry() {
+    this.tweens.speed = 4;
+  }
+
+  screenOf(tile: Tile, lift = 0.1) {
+    const p = new V(this.wx(tile.x), lift, this.wz(tile.y));
+    return this.project(p);
+  }
+
+  private project(p: THREE.Vector3) {
+    const v = p.clone().project(this.rig.camera);
+    return { x: ((v.x + 1) / 2) * this.container.clientWidth, y: ((1 - v.y) / 2) * this.container.clientHeight };
+  }
+
+  setMarks(marks: Map<string, MarkKind>) {
+    this.marks.forEach((mesh, i) => {
+      const kind = marks.get(`${i % this.width},${Math.floor(i / this.width)}`);
+      mesh.visible = !!kind;
+      if (kind) {
+        mesh.material.color.set(MARKS[kind].color);
+        mesh.userData.opacity = MARKS[kind].opacity;
+      }
+    });
+  }
+
+  setCursor(tile: Tile | null) {
+    this.cursor.visible = !!tile;
+    if (tile) this.cursor.position.set(this.wx(tile.x), 0.012, this.wz(tile.y));
+  }
+
+  setPath(path: [number, number][] | null) {
+    for (const child of this.path.children) (child as THREE.Mesh).geometry.dispose();
+    this.path.clear();
+    if (!path || path.length < 2) return;
+    const material = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.92, depthTest: false, toneMapped: false });
+    const points = path.map(([x, y]) => new V(this.wx(x), 0.2, this.wz(y)));
+    points.slice(1).forEach((b, i) => {
+      const a = points[i];
+      const last = i === points.length - 2;
+      const end = last ? b.clone().lerp(a, 0.28) : b;
+      const length = a.distanceTo(end);
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(length + 0.13, 0.015, 0.13), material);
+      bar.position.copy(a).lerp(end, 0.5);
+      bar.rotation.y = -Math.atan2(end.z - a.z, end.x - a.x);
+      bar.renderOrder = 8;
+      this.path.add(bar);
+      if (last) {
+        const head = new THREE.Mesh(new THREE.ConeGeometry(0.19, 0.28, 3), material);
+        head.position.copy(end);
+        head.quaternion.setFromUnitVectors(new V(0, 1, 0), b.clone().sub(a).normalize());
+        head.renderOrder = 8;
+        this.path.add(head);
+      }
+    });
+  }
+
+  // ───────────────────────── state
+
+  reset() {
+    this.generation++;
+    for (const t of this.tokens.values()) t.dispose();
+    this.tokens.clear();
+    this.setMarks(new Map());
+    this.setPath(null);
+    this.setCursor(null);
+    this.focus(null);
+    this.popups.replaceChildren();
+    this.hideDim();
+    this.rig.frozen = false;
+    this.on.duel(null);
+  }
+
+  /** Load the art of every card that may appear. */
+  prepare() {
+    return Promise.all(Object.values(this.ctx.lib).map((c) => loadImage(c.art.src)));
+  }
+
+  private makeToken(s: GameState | null, uid: number, cardId: string, owner: Side, x: number, y: number) {
+    const card = this.ctx.lib[cardId];
+    const unit = s?.units.find((u) => u.uid === uid);
+    const info = unit
+      ? tokenInfo(this.ctx, s!, unit)
+      : { owner, life: card.life, maxLife: card.life, strength: card.strength, king: card.type === 'king', statuses: [], spent: false };
+    const token = new Token(uid, card, info, x, y);
+    token.group.position.copy(this.restPosition(x, y));
+    token.group.rotation.x = TILT;
+    this.scene.add(token.group);
+    this.tokens.set(uid, token);
+    return token;
+  }
+
+  private settleToken(token: Token) {
+    token.group.position.copy(this.restPosition(token.x, token.y));
+    token.group.quaternion.setFromEuler(new THREE.Euler(TILT, 0, 0));
+    token.group.scale.setScalar(1);
+    token.setOrder(0);
+  }
+
+  sync(s: GameState) {
+    for (const u of s.units) {
+      const token = this.tokens.get(u.uid) ?? this.makeToken(s, u.uid, u.cardId, u.owner, u.x, u.y);
+      token.x = u.x;
+      token.y = u.y;
+      this.settleToken(token);
+      token.update(tokenInfo(this.ctx, s, u));
+    }
+    for (const [uid, token] of this.tokens) {
+      if (!s.units.some((u) => u.uid === uid)) {
+        token.dispose();
+        this.tokens.delete(uid);
+      }
+    }
+  }
+
+  // ───────────────────────── effects
+
+  private popup(at: THREE.Vector3, text: string, kind: string, color?: string) {
+    const { x, y } = this.project(at);
+    const el = document.createElement('div');
+    el.className = `popup ${kind}`;
+    el.textContent = text;
+    el.style.left = `${x}px`;
+    el.style.top = `${y}px`;
+    if (color) el.style.setProperty('--c', color);
+    el.addEventListener('animationend', () => el.remove());
+    this.popups.appendChild(el);
+  }
+
+  private shards(at: THREE.Vector3, color: string, count: number, spread: number, rise = 0.6, order = 30) {
+    for (let i = 0; i < count; i++) {
+      const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.shard, color, transparent: true, depthTest: false, toneMapped: false }));
+      sprite.position.copy(at);
+      sprite.renderOrder = order;
+      const size = 0.05 + Math.random() * 0.11;
+      const angle = Math.random() * Math.PI * 2;
+      const r = spread * (0.35 + Math.random() * 0.65);
+      const to = at.clone().add(new V(Math.cos(angle) * r, (Math.random() - 0.3) * r + rise, Math.sin(angle) * r * 0.6));
+      this.scene.add(sprite);
+      void this.tweens
+        .run(0.45 + Math.random() * 0.35, (k, t) => {
+          sprite.position.lerpVectors(at, to, k);
+          sprite.position.y -= t * t * rise * 0.8;
+          sprite.scale.setScalar(size * (1 - t * t));
+          sprite.material.rotation = t * 4;
+        })
+        .then(() => {
+          sprite.removeFromParent();
+          sprite.material.dispose();
+        });
+    }
+  }
+
+  private ring(at: THREE.Vector3, color: string, size = 1.1) {
+    const mesh = new THREE.Mesh(
+      new THREE.RingGeometry(0.4, 0.47, 4, 1),
+      new THREE.MeshBasicMaterial({ color, transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }),
+    );
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.position.set(at.x, 0.02, at.z);
+    this.scene.add(mesh);
+    void this.tweens
+      .run(0.5, (k) => {
+        mesh.scale.setScalar(0.6 + k * size);
+        mesh.material.opacity = 1 - k;
+      })
+      .then(() => {
+        mesh.removeFromParent();
+        mesh.geometry.dispose();
+        mesh.material.dispose();
+      });
+  }
+
+  private fly(obj: THREE.Object3D, to: Pose, duration: number, arc = 0, ease = easeOut) {
+    const p = obj.position.clone();
+    const q = obj.quaternion.clone();
+    const s = obj.scale.x;
+    return this.tweens.run(
+      duration,
+      (k) => {
+        obj.position.lerpVectors(p, to.p, k);
+        obj.position.y += Math.sin(Math.min(1, k) * Math.PI) * arc;
+        obj.quaternion.slerpQuaternions(q, to.q, Math.min(1, k));
+        obj.scale.setScalar(s + (to.s - s) * k);
+      },
+      ease,
+    );
+  }
+
+  /** A pose held in front of the camera, facing it. x and y are in view units at that distance. */
+  private cameraPose(x: number, y: number, distance: number, scale: number): Pose {
+    const camera = this.rig.camera;
+    camera.updateMatrixWorld();
+    // shift so that (0,0) is the middle of the screen even though the view is off-centre
+    const centre = new V(0, 0, 0.5).unproject(camera).sub(camera.position);
+    const forward = camera.getWorldDirection(new V());
+    const p = camera.position.clone().add(centre.multiplyScalar(distance / centre.dot(forward)));
+    const right = new V(1, 0, 0).applyQuaternion(camera.quaternion);
+    const up = new V(0, 1, 0).applyQuaternion(camera.quaternion);
+    p.addScaledVector(right, x).addScaledVector(up, y);
+    const q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(right, forward.clone().negate(), up.clone().negate()));
+    return { p, q, s: scale };
+  }
+
+  /** Where the hand card sits on screen, as a pose in the 3D world. */
+  private handPose(owner: Side): Pose {
+    const distance = 4;
+    const h = this.container.clientHeight;
+    const unit = (2 * distance * Math.tan(THREE.MathUtils.degToRad(this.rig.camera.fov / 2))) / h;
+    if (owner === 0 && this.handOrigin) {
+      const rect = this.handOrigin;
+      const box = this.container.getBoundingClientRect();
+      const x = (rect.left + rect.width / 2 - box.left - box.width / 2) * unit;
+      const y = -(rect.top + rect.height / 2 - box.top - box.height / 2) * unit;
+      return this.cameraPose(x, y, distance, (rect.width * unit) / TOKEN);
+    }
+    return this.cameraPose(0, (h / 2 + 90) * unit * (owner === 0 ? -1 : 1), distance, 0.75);
+  }
+
+  private async summon(e: Extract<GameEvent, { type: 'summon' }>, after: GameState) {
+    const token = this.makeToken(null, e.uid, e.cardId, e.side, e.x, e.y);
+    const unit = after.units.find((u) => u.uid === e.uid);
+    if (unit) token.update({ ...tokenInfo(this.ctx, after, unit), spent: false });
+    const rest = this.restPosition(e.x, e.y);
+    const flat = new THREE.Quaternion().setFromEuler(new THREE.Euler(TILT, 0, 0));
+    token.group.visible = false;
+    const flying = makeFlyingCard(token.card, e.side);
+    this.scene.add(flying.mesh);
+    const from = e.fromHand && token.card.type !== 'king' ? this.handPose(e.side) : { p: rest.clone().add(new V(0, 3.4, e.side === 0 ? 1.6 : -1.6)), q: flat, s: 1.1 };
+    flying.mesh.position.copy(from.p);
+    flying.mesh.quaternion.copy(from.q);
+    flying.mesh.scale.setScalar(from.s);
+    if (e.side === 1) flying.mesh.rotateZ(Math.PI);
+
+    const hover: Pose = {
+      p: rest.clone().add(new V(0, 1.15, 0.25)),
+      q: new THREE.Quaternion().setFromEuler(new THREE.Euler(0.62, 0, 0)),
+      s: 1.22,
+    };
+    await this.fly(flying.mesh, hover, 0.5, 0.35, easeOutSoft);
+    await this.tweens.wait(0.16);
+    // the tall card crops itself into a square as it comes down
+    const start = flying.mesh.position.clone();
+    const q = flying.mesh.quaternion.clone();
+    await this.tweens.run(
+      0.3,
+      (k) => {
+        flying.mesh.position.lerpVectors(start, rest.clone().setY(REST_Y + 0.07), k);
+        flying.mesh.quaternion.slerpQuaternions(q, flat, k);
+        const squash = 1 - (1 - 1 / 1.4) * k;
+        flying.mesh.scale.set(1.22 - 0.22 * k, 1, (1.22 - 0.22 * k) * squash);
+        flying.front.repeat.set(1, squash);
+        flying.front.offset.set(0, (1 - squash) / 2);
+      },
+      easeIn,
+    );
+    flying.dispose();
+    token.group.visible = true;
+    this.ring(rest, TEAM[e.side], 1.3);
+    this.shards(rest.clone().setY(0.1), '#ffffff', 10, 0.8, 0.25);
+    this.rig.shake(0.05);
+    await this.tweens.run(0.22, (k) => token.group.scale.setScalar(1 + 0.12 * (1 - k)), easeBack);
+  }
+
+  private async useItem(e: Extract<GameEvent, { type: 'item' }>) {
+    const card = this.ctx.lib[e.cardId];
+    const target = this.tokens.get(e.target);
+    if (!target) return;
+    const flying = makeFlyingCard(card, e.side);
+    this.scene.add(flying.mesh);
+    const from = this.handPose(e.side);
+    flying.mesh.position.copy(from.p);
+    flying.mesh.quaternion.copy(from.q);
+    flying.mesh.scale.setScalar(from.s);
+    const over: Pose = {
+      p: target.group.position.clone().add(new V(0, 1.25, 0.2)),
+      q: new THREE.Quaternion().setFromEuler(new THREE.Euler(0.8, 0, 0)),
+      s: 1.15,
+    };
+    this.on.banner({ text: card.name, side: e.side, kind: 'ability' });
+    await this.fly(flying.mesh, over, 0.55, 0.3, easeOutSoft);
+    await this.tweens.wait(0.35);
+    await this.fly(flying.mesh, { p: target.group.position.clone().setY(0.3), q: over.q, s: 0.1 }, 0.22, 0, easeIn);
+    flying.dispose();
+    this.shards(target.group.position.clone().setY(0.4), '#ffffff', 16, 0.9);
+    this.ring(target.group.position, '#ffffff', 1.4);
+  }
+
+  private async move(uid: number, path: [number, number][]) {
+    const token = this.tokens.get(uid);
+    if (!token) return;
+    const [tx, ty] = path[path.length - 1];
+    if (token.x === tx && token.y === ty) return;
+    token.x = tx;
+    token.y = ty;
+    for (const [x, y] of path.slice(1)) {
+      const from = token.group.position.clone();
+      const to = this.restPosition(x, y);
+      await this.tweens.run(
+        0.15,
+        (k) => {
+          token.group.position.lerpVectors(from, to, k);
+          token.group.position.y += Math.sin(k * Math.PI) * 0.22;
+        },
+        x === tx && y === ty ? easeOut : linear,
+      );
+    }
+    this.ring(token.group.position, TEAM[token.info.owner], 0.7);
+  }
+
+  /** Show a move before it is committed. */
+  async previewMove(uid: number, path: [number, number][]) {
+    await this.move(uid, path);
+  }
+
+  private async orb(from: THREE.Vector3, to: THREE.Vector3, color: string) {
+    const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.shard, color, depthTest: false, transparent: true, toneMapped: false }));
+    sprite.renderOrder = 25;
+    this.scene.add(sprite);
+    const a = from.clone().setY(0.4);
+    const b = to.clone().setY(0.35);
+    let step = 0;
+    await this.tweens.run(
+      0.42,
+      (k) => {
+        sprite.position.lerpVectors(a, b, k);
+        sprite.position.y += Math.sin(k * Math.PI) * 0.9;
+        sprite.scale.setScalar(0.3 - k * 0.08);
+        sprite.material.rotation += 0.2;
+        if (step++ % 3 === 0) this.shards(sprite.position.clone(), color, 1, 0.15, 0);
+      },
+      easeInOut,
+    );
+    sprite.removeFromParent();
+    sprite.material.dispose();
+    this.shards(b, color, 8, 0.5, 0.2);
+  }
+
+  private async ability(e: Extract<GameEvent, { type: 'ability' }>) {
+    const source = this.tokens.get(e.uid);
+    if (!source) return;
+    const side = source.info.owner;
+    this.on.banner({ text: e.name, side, kind: 'ability' });
+    this.ring(source.group.position, '#ffd874', 1.2);
+    const base = source.group.position.clone();
+    await this.tweens.run(0.34, (k) => {
+      source.group.position.y = base.y + Math.sin(k * Math.PI) * 0.35;
+      source.group.scale.setScalar(1 + Math.sin(k * Math.PI) * 0.14);
+    });
+    const others = e.targets.filter((t) => t !== e.uid).map((t) => this.tokens.get(t)).filter(Boolean) as Token[];
+    await Promise.all(others.map((t) => this.orb(source.group.position, t.group.position, t.info.owner === side ? '#8ff0c4' : '#ff8ba0')));
+  }
+
+  private async hit(e: Extract<GameEvent, { type: 'hit' }>) {
+    const token = this.tokens.get(e.to);
+    if (!token) return;
+    token.update({ life: e.life });
+    const def = e.status ? statusDef(this.ctx, e.status) : undefined;
+    this.popup(token.group.position, e.amount ? `-${e.amount}` : '0', 'damage', def?.color);
+    this.shards(token.group.position.clone().setY(0.35), def?.color ?? '#ffffff', 6 + e.amount * 2, 0.6, 0.3);
+    if (e.amount) this.rig.shake(0.03 + e.amount * 0.012);
+    const base = token.group.position.clone();
+    await this.tweens.run(0.24, (_, t) => (token.group.position.x = base.x + Math.sin(t * 30) * 0.07 * (1 - t)), linear);
+    token.group.position.copy(base);
+  }
+
+  private async heal(e: Extract<GameEvent, { type: 'heal' }>) {
+    const token = this.tokens.get(e.to);
+    if (!token) return;
+    token.update({ life: e.life });
+    this.popup(token.group.position, `+${e.amount}`, 'heal');
+    this.shards(token.group.position.clone().setY(0.15), '#8ff0c4', 12, 0.5, 0.9);
+    await this.tweens.wait(0.22);
+  }
+
+  private async status(e: Extract<GameEvent, { type: 'status' }>) {
+    const token = this.tokens.get(e.to);
+    const def = statusDef(this.ctx, e.status);
+    if (!token || !def) return;
+    const rest = token.info.statuses.filter((s) => s.icon !== def.icon);
+    token.update({ statuses: e.on ? [...rest, { icon: def.icon, color: def.color }] : rest });
+    if (!e.on) return;
+    this.popup(token.group.position, def.name, 'word', def.color);
+    this.ring(token.group.position, def.color, 1);
+    await this.tweens.wait(0.26);
+  }
+
+  private async death(uid: number) {
+    const token = this.tokens.get(uid);
+    if (!token) return;
+    this.tokens.delete(uid);
+    const at = token.group.position.clone();
+    this.shards(at.clone().add(new V(0, 0.2, 0)), TEAM[token.info.owner], 26, 1.2, 0.8);
+    this.shards(at.clone().add(new V(0, 0.2, 0)), '#ffffff', 12, 0.8, 0.6);
+    const s = token.group.scale.x;
+    await this.tweens.run(0.38, (k) => {
+      token.group.scale.setScalar(s * (1 - k));
+      token.group.position.y = at.y + k * 0.4;
+      token.group.rotateY(0.14);
+    });
+    token.dispose();
+  }
+
+  // ───────────────────────── duel (cards attacking each other)
+
+  private showDim() {
+    this.dim.visible = true;
+    return this.tweens.run(0.3, (k) => (this.dim.material.opacity = 0.66 * k));
+  }
+
+  private hideDim() {
+    this.dim.visible = false;
+    this.dim.material.opacity = 0;
+  }
+
+  private duelLayout() {
+    const viewH = 2 * 4 * Math.tan(THREE.MathUtils.degToRad(this.rig.camera.fov / 2));
+    const viewW = viewH * this.rig.camera.aspect;
+    const scale = Math.min(1.08, viewW / 2.5 / TOKEN);
+    return { gap: Math.min(viewW * 0.25, 0.8), scale };
+  }
+
+  /** The attack event and everything that happens to these two cards as a result. */
+  private async duel(events: GameEvent[], start: number): Promise<number> {
+    const generation = this.generation;
+    const stale = () => generation !== this.generation;
+    const attack = events[start] as Extract<GameEvent, { type: 'attack' }>;
+    const a = this.tokens.get(attack.uid);
+    const d = this.tokens.get(attack.target);
+    if (!a || !d) return start + 1;
+    const pair = [a.uid, d.uid];
+    const involved = (e: GameEvent) => {
+      if (e.type === 'hit' || e.type === 'heal' || e.type === 'status' || e.type === 'buff') return pair.includes(e.to);
+      if (e.type === 'ability') return pair.includes(e.uid) && e.targets.every((t) => pair.includes(t));
+      return e.type === 'death' && pair.includes(e.uid);
+    };
+    // your card stands on the left, like an RPG battle screen
+    const [left, right] = a.info.owner === 0 ? [a, d] : [d, a];
+    const hud = () =>
+      !stale() &&
+      this.on.duel([left, right].map((t) => ({ name: t.card.name, life: t.info.life, max: t.info.maxLife, owner: t.info.owner })) as [DuelSide, DuelSide]);
+
+    if (!this.duels) return this.quickAttack(events, start, a, d, involved);
+
+    this.rig.frozen = true;
+    const { gap, scale } = this.duelLayout();
+    const poses = new Map<number, Pose>([
+      [left.uid, this.cameraPose(-gap, 0.04, 4, scale)],
+      [right.uid, this.cameraPose(gap, 0.04, 4, scale)],
+    ]);
+    a.setOrder(22);
+    d.setOrder(21);
+    hud();
+    await Promise.all([this.showDim(), this.fly(a.group, poses.get(a.uid)!, 0.45, 0.3, easeOutSoft), this.fly(d.group, poses.get(d.uid)!, 0.45, 0.3, easeOutSoft)]);
+    await this.tweens.wait(0.18);
+
+    let i = start + 1;
+    for (; !stale() && i < events.length && involved(events[i]); i++) {
+      const e = events[i];
+      if (e.type === 'hit' && (e.kind === 'attack' || e.kind === 'counter')) {
+        const striker = this.tokens.get(e.from!);
+        const target = this.tokens.get(e.to);
+        if (!striker || !target) continue;
+        const home = poses.get(striker.uid)!;
+        const there = poses.get(target.uid)!;
+        const back = home.p.clone().lerp(there.p, -0.12);
+        const impact = home.p.clone().lerp(there.p, 0.62);
+        striker.setOrder(23);
+        target.setOrder(21);
+        await this.fly(striker.group, { p: back, q: home.q, s: home.s * 1.04 }, 0.2);
+        await this.fly(striker.group, { p: impact, q: home.q, s: home.s * 1.1 }, 0.14, 0, easeIn);
+        target.update({ life: e.life });
+        hud();
+        this.popup(there.p, e.amount ? `-${e.amount}` : '0', 'damage big');
+        const spark = there.p.clone().lerp(impact, 0.45);
+        this.shards(spark, '#ffffff', 14, 0.55, 0.15);
+        this.shards(spark, TEAM[striker.info.owner], 10, 0.75, 0.15);
+        this.rig.shake(0.045 + e.amount * 0.014);
+        const away = there.p.clone().lerp(home.p, -0.1);
+        await this.tweens.wait(0.06); // hit stop
+        await Promise.all([
+          this.fly(striker.group, home, 0.34),
+          this.fly(target.group, { p: away, q: there.q, s: there.s * 0.95 }, 0.1).then(() => this.fly(target.group, there, 0.26)),
+        ]);
+        await this.tweens.wait(0.12);
+      } else if (e.type === 'hit') {
+        const t = this.tokens.get(e.to);
+        if (!t) continue;
+        const def = e.status ? statusDef(this.ctx, e.status) : undefined;
+        t.update({ life: e.life });
+        hud();
+        this.popup(t.group.position, `-${e.amount}`, 'damage big', def?.color);
+        this.shards(t.group.position.clone(), def?.color ?? '#ffffff', 10, 0.5, 0.2);
+        await this.tweens.wait(0.32);
+      } else if (e.type === 'status') await this.status(e).then(hud);
+      else if (e.type === 'heal') await this.heal(e).then(hud);
+      else if (e.type === 'ability') {
+        this.on.banner({ text: e.name, side: this.tokens.get(e.uid)?.info.owner ?? 0, kind: 'ability' });
+        await this.tweens.wait(0.3);
+      } else if (e.type === 'death') await this.death(e.uid);
+    }
+    await this.tweens.wait(0.25);
+    if (stale()) return events.length;
+    this.on.duel(null);
+    const back = [a, d].filter((t) => this.tokens.has(t.uid));
+    await Promise.all([
+      ...back.map((t) => this.fly(t.group, { p: this.restPosition(t.x, t.y), q: new THREE.Quaternion().setFromEuler(new THREE.Euler(TILT, 0, 0)), s: 1 }, 0.4, 0.2, easeOutSoft)),
+      this.tweens.run(0.3, (k) => (this.dim.material.opacity = 0.66 * (1 - k))),
+    ]);
+    back.forEach((t) => t.setOrder(0));
+    this.hideDim();
+    this.rig.frozen = false;
+    return i;
+  }
+
+  private async quickAttack(events: GameEvent[], start: number, a: Token, d: Token, involved: (e: GameEvent) => boolean) {
+    let i = start + 1;
+    for (; i < events.length && involved(events[i]); i++) {
+      const e = events[i];
+      if (e.type === 'hit' && (e.kind === 'attack' || e.kind === 'counter')) {
+        const [striker, target] = e.from === a.uid ? [a, d] : [d, a];
+        const home = striker.group.position.clone();
+        const impact = home.clone().lerp(target.group.position, 0.55).setY(0.3);
+        await this.tweens.run(0.16, (k) => striker.group.position.lerpVectors(home, impact, k), easeIn);
+        await Promise.all([this.hit(e), this.tweens.run(0.22, (k) => striker.group.position.lerpVectors(impact, home, k))]);
+      } else if (e.type === 'hit') await this.hit(e);
+      else if (e.type === 'heal') await this.heal(e);
+      else if (e.type === 'status') await this.status(e);
+      else if (e.type === 'death') await this.death(e.uid);
+    }
+    return i;
+  }
+
+  // ───────────────────────── playback
+
+  async play(events: GameEvent[], after: GameState) {
+    const generation = this.generation;
+    for (let i = 0; i < events.length && generation === this.generation; ) {
+      const e = events[i];
+      if (e.type === 'attack') {
+        i = await this.duel(events, i);
+        continue;
+      }
+      i++;
+      switch (e.type) {
+        case 'summon':
+          await this.summon(e, after);
+          break;
+        case 'item':
+          await this.useItem(e);
+          break;
+        case 'move':
+          await this.move(e.uid, e.path);
+          break;
+        case 'ability':
+          await this.ability(e);
+          break;
+        case 'hit':
+          await this.hit(e);
+          break;
+        case 'heal':
+          await this.heal(e);
+          break;
+        case 'status':
+          await this.status(e);
+          break;
+        case 'buff': {
+          const token = this.tokens.get(e.to);
+          if (token) this.popup(token.group.position, `${e.amount > 0 ? '+' : ''}${e.amount} ${e.stat}`, 'word', '#ffd874');
+          await this.tweens.wait(0.25);
+          break;
+        }
+        case 'death':
+          await this.death(e.uid);
+          break;
+        case 'turnStart':
+          this.on.banner({ text: e.side === 0 ? 'Your turn' : 'Enemy turn', side: e.side, kind: 'turn' });
+          await this.tweens.wait(0.85);
+          break;
+        case 'coins':
+        case 'draw':
+        case 'win':
+          break;
+      }
+    }
+    this.tweens.speed = 1;
+    if (generation === this.generation) this.sync(after);
+  }
+}
