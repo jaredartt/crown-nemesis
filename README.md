@@ -2,7 +2,7 @@
 
 **Play it at [crownnemesis.com](https://crownnemesis.com).**
 
-A single-player card tactics game on a 4×5 battlefield, played in the browser. Cards are summoned onto a 3D board, then move and fight turn by turn. Bring down the enemy king or queen to win.
+A card tactics game on a 4×5 battlefield, played in the browser, against the computer or (once the server is up) another player. Cards are summoned onto a 3D board, then move and fight turn by turn. Bring down the enemy king or queen to win.
 
 ## Run it
 
@@ -18,7 +18,7 @@ npm run build    # static site in dist/
 ## How it plays
 
 - Who goes first is random. Drag cards from your hand onto the board, or click a card and then a tile.
-- The computer plays on Easy, Normal or Hard.
+- **Play → Vs bots** has Easy, Normal and Hard. **Play → Ranked** and **Watch** need the server below.
 - A deck is 1 king or queen plus 15 units, structures and items, with no repeats. You hold 4 cards.
 - Each turn you gain 2 coins (unspent coins carry over) and your hand refills.
 - Summon next to one of your own cards. A summoned card usually waits a turn.
@@ -30,15 +30,32 @@ npm run build    # static site in dist/
 
 ## Editing cards
 
-**Workshop** (main menu) edits every card: name, type, stats, art, traits, and its ability or passive, built from *when / who / if / does* pills. Nothing about a card is hard-coded, down to the effect it shows in battle; `src/data/cards.ts` is plain data. The **Rules** tab holds the rule numbers and status effects.
+**Workshop** (the hammer beside Settings, shown only to the player named `jaredartt`) edits every card: name, type, stats, art, traits, and its ability or passive, built from *when / who / if / does* pills. Nothing about a card is hard-coded, down to the effect it shows in battle; `src/data/cards.ts` is plain data. The **Rules** tab holds the rule numbers and status effects.
 
 Edits are saved in your browser only. Use **Export** and **Import** to move them between devices, or copy them into `src/data/cards.ts` to change the game for everyone.
+
+## Online play
+
+`server/` is a Cloudflare Worker with one Durable Object: accounts, ratings, matchmaking and spectating. It runs the same rules engine as the browser, so it checks every move. Until it is deployed, Ranked and Watch say they are opening soon.
+
+```bash
+cd server
+npm install
+npm run dev                        # http://127.0.0.1:8787 (needs Node 22)
+VITE_SERVER=http://127.0.0.1:8787 npm run dev   # in the project root, to point the game at it
+npx vite-node server/e2e.ts        # from the root: two players and a watcher play a whole match
+npx vite-node server/bot.ts        # from the root: an opponent to try the screens against
+```
+
+To go live: `npm run deploy` in `server/`, put `VITE_SERVER=https://crown-nemesis.<account>.workers.dev` in a `.env.production` file at the root, and push. **Deploy the server again whenever cards or rules change**, or online matches will refuse to start.
 
 ## Project layout
 
 | Path | What is there |
 | --- | --- |
 | `src/engine/` | Rules, draw odds and the computer opponent. No UI code. |
+| `src/net/` | The connection to the server, and the messages both sides speak |
+| `server/` | The online server |
 | `src/data/` | The card roster |
 | `src/scene/` | three.js board, cards, camera, sky and animations |
 | `src/audio/` | Music and sound effects |

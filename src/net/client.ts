@@ -1,0 +1,126 @@
+/** The line to the game server: signing in, finding a rival, watching. Reconnects by itself. */
+import { create } from 'zustand';
+import { SERVER, online } from './config';
+import {
+  CARDS_VERSION, type Account, type ClientMessage, type Deck, type LiveMatch, type ServerMessage,
+} from './protocol';
+
+interface NetState {
+  connected: boolean;
+  me: Account | null;
+  searching: boolean;
+  matches: LiveMatch[];
+  notice: string; // the last thing the server complained about
+}
+
+export const useNet = create<NetState>(() => ({ connected: false, me: null, searching: false, matches: [], notice: '' }));
+const set = useNet.setState;
+
+type MatchMessage = Extract<ServerMessage, { t: 'start' | 'watching' | 'action' | 'resync' | 'over' }>;
+let onMatch: (m: MatchMessage) => void = () => {};
+export const listenToMatches = (f: typeof onMatch) => {
+  onMatch = f;
+};
+
+const KEY = 'crown-nemesis-session';
+const token = () => {
+  try {
+    return localStorage.getItem(KEY);
+  } catch {
+    return null;
+  }
+};
+export const hasSession = () => !!token();
+
+let socket: WebSocket | null = null;
+let ready = false; // the server has answered our hello
+let retry: ReturnType<typeof setTimeout> | undefined;
+let waiting: ClientMessage[] = [];
+/** What to ask for again after a dropped connection. */
+let following: Extract<ClientMessage, { t: 'list' | 'watch' }> | null = null;
+
+export function connect() {
+  if (!online || socket) return;
+  clearTimeout(retry);
+  const ws = new WebSocket(`${SERVER.replace(/^http/, 'ws')}/ws`);
+  socket = ws;
+  ws.onopen = () => ws.send(JSON.stringify({ t: 'hello', token: token() } satisfies ClientMessage));
+  ws.onmessage = (e) => {
+    if (socket !== ws) return;
+    const msg = JSON.parse(e.data) as ServerMessage;
+    if (msg.t === 'welcome') {
+      set({ me: msg.me, connected: true });
+      if (!ready) {
+        ready = true;
+        if (following && !waiting.some((m) => m.t === following!.t)) waiting.unshift(following);
+        for (const m of waiting.splice(0)) ws.send(JSON.stringify(m));
+      }
+    } else if (msg.t === 'queued') set({ searching: true, notice: '' });
+    else if (msg.t === 'matches') set({ matches: msg.list });
+    else if (msg.t === 'error') set({ notice: msg.message, searching: false });
+    else {
+      if (msg.t === 'start') set({ searching: false, notice: '' });
+      onMatch(msg);
+    }
+  };
+  ws.onclose = () => {
+    if (socket !== ws) return;
+    socket = null;
+    ready = false;
+    set((s) => ({ connected: false, searching: false, notice: s.searching ? 'The connection dropped. Search again.' : s.notice }));
+    retry = setTimeout(connect, 2500);
+  };
+}
+
+/** Moves made while offline are dropped on purpose: on reconnecting the server sends the match as it stands. */
+export function send(msg: ClientMessage) {
+  if (msg.t === 'list' || msg.t === 'watch') following = msg;
+  if (msg.t === 'leave') following = null;
+  if (socket && ready) return socket.send(JSON.stringify(msg));
+  if (msg.t === 'queue' || msg.t === 'list' || msg.t === 'watch') waiting.push(msg);
+  connect();
+}
+
+function reconnect() {
+  const old = socket;
+  socket = null;
+  ready = false;
+  old?.close();
+  connect();
+}
+
+/** Returns what went wrong, or null. */
+export async function signIn(create: boolean, name: string, password: string): Promise<string | null> {
+  try {
+    const res = await fetch(`${SERVER}/api/${create ? 'register' : 'login'}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name, password }),
+    });
+    const data = (await res.json()) as { token?: string; me?: Account; error?: string };
+    if (!res.ok || !data.token) return data.error ?? 'Signing in did not work.';
+    localStorage.setItem(KEY, data.token);
+    set({ me: data.me ?? null, notice: '' });
+    reconnect();
+    return null;
+  } catch {
+    return 'The server cannot be reached. Try again in a moment.';
+  }
+}
+
+export function signOut() {
+  localStorage.removeItem(KEY);
+  set({ me: null, searching: false });
+  reconnect();
+}
+
+export const findMatch = (deck: Deck) => {
+  set({ notice: '' });
+  send({ t: 'queue', deck: { kingId: deck.kingId, cards: deck.cards }, version: CARDS_VERSION });
+};
+
+export function stopSearching() {
+  waiting = waiting.filter((m) => m.t !== 'queue');
+  send({ t: 'unqueue' });
+  set({ searching: false });
+}

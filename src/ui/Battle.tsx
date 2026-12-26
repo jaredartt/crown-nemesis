@@ -1,7 +1,6 @@
 /** The 2D heads-up display over the 3D battlefield. */
 import {
-  IconArrowBackUp, IconCards, IconCheck, IconCoinFilled, IconHourglass,
-  IconRefresh, IconSettings, IconShield, IconSparkles, IconSwords, IconX,
+  IconArrowBackUp, IconCards, IconCheck, IconCoinFilled, IconEye, IconFlag, IconHourglass, IconRefresh, IconSettings, IconShield, IconSparkles, IconSwords, IconX,
 } from '@tabler/icons-react';
 import { useEffect, useRef, useState } from 'react';
 import { describeAbility } from '../engine/describe';
@@ -79,7 +78,7 @@ function useCardDrag() {
 }
 
 export function Battle({ stage }: { stage: Stage }) {
-  const { state, shown, ctx, busy, selection, banner, duel, swapping, clock, drag, ending } = useBattle();
+  const { state, shown, ctx, busy, selection, banner, duel, swapping, clock, drag, ending, online } = useBattle();
   const { duels, danger, openSettings } = useApp();
   const dragging = useCardDrag();
   const [w, h] = useWindowSize();
@@ -111,13 +110,16 @@ export function Battle({ stage }: { stage: Stage }) {
   if (!state || !shown) return null;
   const me = state.players[0];
   const foe = state.players[1];
-  const myTurn = state.phase === 'play' && state.active === 0 && !busy;
+  const watching = online?.side === null;
+  const myTurn = !watching && state.phase === 'play' && state.active === 0 && !busy;
   const over = shown.phase === 'over';
   const selectedCard = selection?.kind === 'hand' ? ctx.lib[selection.cardId] : null;
-  const placing = state.phase === 'placeKing' && state.active === 0;
+  const placing = !watching && state.phase === 'placeKing' && state.active === 0;
 
   let hint = '';
-  if (placing) hint = 'Drag your king onto your front row';
+  if (watching) hint = '';
+  else if (online && state.phase === 'placeKing' && !placing) hint = 'Waiting for your rival';
+  else if (placing) hint = 'Drag your king onto your front row';
   else if (ending) hint = 'Nothing left to do. Ending your turn';
   else if (swapping) hint = 'Pick a card to swap';
   else if (selectedCard && selectedCard.cost > me.coins) hint = `${selectedCard.name} needs ${selectedCard.cost} coins`;
@@ -126,11 +128,9 @@ export function Battle({ stage }: { stage: Stage }) {
   else if (selection?.kind === 'unit' && selection.mode === 'attack' && selection.target === null) hint = 'Choose an enemy';
 
   return (
-    <div className="battle" style={{ ['--hand-w' as string]: `${cardW}px` }}>
+    <div className={`battle ${watching ? 'spectating' : ''}`} style={{ ['--hand-w' as string]: `${cardW}px` }}>
       <header>
-        <button className="btn ghost small" onClick={leaveBattle}>
-          <IconArrowBackUp /> Menu
-        </button>
+        <LeaveButton />
         <KingBar side={1} />
         <div className="toggles">
           <button className="icon-btn" onClick={() => openSettings(true)} title="Settings">
@@ -174,12 +174,19 @@ export function Battle({ stage }: { stage: Stage }) {
       <footer onPointerDown={(e) => e.target === e.currentTarget && clearPinned()}>
         <div className="purse">
           <KingBar side={0} />
-          <div className="coins" title="Your coins">
-            <IconCoinFilled />
-            <b key={me.coins}>{me.coins}</b>
-          </div>
+          {!watching && (
+            <div className="coins" title="Your coins">
+              <IconCoinFilled />
+              <b key={me.coins}>{me.coins}</b>
+            </div>
+          )}
         </div>
-        <div className="hand">
+        {watching && (
+          <p className="watching">
+            <IconEye /> Watching
+          </p>
+        )}
+        <div className="hand" hidden={watching}>
           {placing && (
             <button
               className={`slot king ${drag?.king ? 'lifted' : ''}`}
@@ -213,7 +220,7 @@ export function Battle({ stage }: { stage: Stage }) {
             <div className="slot empty" key={`e${i}`} />
           ))}
         </div>
-        <div className="commands">
+        <div className="commands" hidden={watching}>
           {ctx.rules.cyclesPerTurn > 0 && (
             <button
               className={`btn ghost small swap ${swapping || (selection?.kind === 'hand' && canSwap()) ? 'on' : ''}`}
@@ -234,7 +241,7 @@ export function Battle({ stage }: { stage: Stage }) {
             )}
           </button>
         </div>
-        <div className="foe-info" title="Enemy coins and cards">
+        <div className="foe-info" title="Enemy coins and cards" hidden={watching}>
           <span>
             <IconCoinFilled /> {foe.coins}
           </span>
@@ -244,28 +251,63 @@ export function Battle({ stage }: { stage: Stage }) {
         </div>
       </footer>
 
-      {over && (
-        <div className={`result side-${shown.winner}`}>
-          <div>
-            <h1>{shown.winner === 0 ? 'Victory' : 'Defeat'}</h1>
-            <p>{shown.winner === 0 ? 'The enemy king has fallen.' : 'Your king has fallen.'}</p>
-            <div className="row">
-              <button className="btn primary" onClick={startBattle}>
-                Play again
-              </button>
-              <button className="btn" onClick={leaveBattle}>
-                Menu
-              </button>
-            </div>
-          </div>
+      {over && <Result />}
+    </div>
+  );
+}
+
+/** Back to the menu. Against a person that gives the match up, so it takes a second press. */
+function LeaveButton() {
+  const { online } = useBattle();
+  const [sure, setSure] = useState(false);
+  const resigns = !!online && online.side !== null && !online.ended;
+  return (
+    <button className={`btn ghost small leave ${sure ? 'sure' : ''}`} onClick={() => (resigns && !sure ? setSure(true) : leaveBattle())} onBlur={() => setSure(false)} title={resigns ? 'Resign' : 'Leave'}>
+      {resigns ? <IconFlag /> : <IconArrowBackUp />} {sure ? 'Resign?' : resigns ? 'Resign' : online ? 'Leave' : 'Menu'}
+    </button>
+  );
+}
+
+const ENDINGS = { resign: 'resigned', left: 'left the match', timeout: 'ran out of time' };
+
+function Result() {
+  const { shown, online } = useBattle();
+  const winner = shown!.winner!;
+  const watching = online?.side === null;
+  const won = winner === 0;
+  const loser = online ? online.names[won ? 1 : 0] : '';
+  const reason = online?.ended?.reason ?? 'king';
+  const title = watching ? `${online!.names[winner]} wins` : won ? 'Victory' : 'Defeat';
+  let line = won ? 'The enemy king has fallen.' : 'Your king has fallen.';
+  if (watching) line = reason === 'king' ? `${loser}'s king has fallen.` : `${loser} ${ENDINGS[reason]}.`;
+  else if (reason !== 'king') line = won ? `${loser} ${ENDINGS[reason]}.` : reason === 'resign' ? 'You resigned.' : reason === 'left' ? 'You were away too long.' : 'You ran out of time.';
+  return (
+    <div className={`result side-${winner}`}>
+      <div>
+        <h1>{title}</h1>
+        <p>{line}</p>
+        {online?.ended && !watching && (
+          <p className="change">
+            Rating {online.ratings[0]} <b className={online.ended.delta >= 0 ? 'up' : 'down'}>{online.ended.delta >= 0 ? '+' : ''}{online.ended.delta}</b>
+          </p>
+        )}
+        <div className="row">
+          <button className="btn primary" onClick={online ? leaveBattle : startBattle}>
+            {!online ? 'Play again' : watching ? 'More matches' : 'Play again'}
+          </button>
+          {!online && (
+            <button className="btn" onClick={leaveBattle}>
+              Menu
+            </button>
+          )}
         </div>
-      )}
+      </div>
     </div>
   );
 }
 
 function KingBar({ side }: { side: Side }) {
-  const { shown, ctx, duel } = useBattle();
+  const { shown, ctx, duel, online } = useBattle();
   const king = shown?.units.find((u) => u.owner === side && cardOf(ctx, u).type === 'king');
   const kingCard = shown ? ctx.lib[shown.players[side].kingId] : null;
   if (!shown || !kingCard) return null;
@@ -275,7 +317,9 @@ function KingBar({ side }: { side: Side }) {
     <div className={`king-bar side-${side} ${duel ? 'hidden' : ''}`}>
       <Art card={kingCard} crop={kingCard.art.token} ratio={1} className="portrait" />
       <div>
-        <h3>{side === 0 ? 'You' : 'Rival'} · {kingCard.name}</h3>
+        <h3>
+          {online ? online.names[side] : side === 0 ? 'You' : 'Rival'} · {kingCard.name}
+        </h3>
         <LifeBar life={life} max={max} side={side} />
       </div>
     </div>

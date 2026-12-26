@@ -3,10 +3,13 @@ import { create } from 'zustand';
 import { sfx } from '../audio/audio';
 import { chooseActions, randomDeck } from '../engine/ai';
 import { apply, newGame } from '../engine/game';
+import { mirrorAction, mirrorEvent, mirrorState } from '../engine/mirror';
 import {
   abilityOptions, attackTargets, canAct, cardOf, dist, itemTargets, protectTargets, reachable, stat, summonTiles, threatTiles, unitAt, unitById,
 } from '../engine/query';
-import type { Action, Ctx, GameEvent, GameState, Unit } from '../engine/types';
+import type { Action, Ctx, GameEvent, GameState, Side, Unit } from '../engine/types';
+import { listenToMatches, send } from '../net/client';
+import { ONLINE_CTX, type MatchSetup, type OverReason, type ServerMessage } from '../net/protocol';
 import type { Banner, DuelSide, Stage, Tile } from '../scene/stage';
 import type { MarkKind } from '../scene/meshes';
 import { currentCtx, deckProblem, useApp } from './app';
@@ -47,7 +50,17 @@ export interface Forecast {
   counter: boolean;
 }
 
+/** A match against another person, or one being watched. */
+export interface OnlineMatch {
+  match: string;
+  side: Side | null; // the chair you sit in on the server; null when watching
+  names: [string, string]; // bottom of the board, top
+  ratings: [number, number];
+  ended: { reason: OverReason; delta: number } | null;
+}
+
 interface BattleState {
+  online: OnlineMatch | null;
   ctx: Ctx;
   state: GameState | null; // the truth (hand and coins update from this at once)
   shown: GameState | null; // updated once the animation has caught up
@@ -67,6 +80,7 @@ interface BattleState {
 }
 
 const initial = (): BattleState => ({
+  online: null,
   ctx: currentCtx(),
   state: null,
   shown: null,
@@ -97,6 +111,7 @@ let entryId = 0;
 export function attachStage(s: Stage) {
   stage = s;
   if (import.meta.env.DEV) Object.assign(window, { cnStage: s });
+  listenToMatches(fromServer);
   s.on = {
     hover: hoverTile,
     click: clickTile,
@@ -116,9 +131,11 @@ export function startBattle() {
   let rival = randomDeck(ctx);
   for (let i = 0; i < 8 && rival.kingId === deck.kingId; i++) rival = randomDeck(ctx);
   const state = newGame(ctx, [deck, rival], (Math.random() * 2 ** 31) | 0).state;
+  canon = null;
   stage.reset();
   stage.ctx = ctx;
   stage.duels = app.duels;
+  stage.turnText = ['Your turn', 'Enemy turn'];
   void stage.prepare();
   set({ ...initial(), ctx, state, shown: state });
   startClock();
@@ -134,19 +151,169 @@ export function startBattle() {
 
 const announce = (text: string, side: 0 | 1) => set({ banner: { text, side, kind: 'turn', key: ++bannerKey } });
 
+/** Leaving a match against a person gives it up. */
 export function leaveBattle() {
+  const { online } = get();
+  if (online && online.side === null) send({ t: 'leave' });
+  else if (online && !online.ended) send({ t: 'resign', match: online.match });
   session++;
+  lane = Promise.resolve();
   stopClock();
+  canon = null;
   stage?.reset();
   stage?.setMode('menu');
   set(initial());
-  useApp.getState().go('menu');
+  useApp.getState().go(online ? (online.side === null ? 'watch' : 'ranked') : 'menu');
 }
+
+/** Watching: you may look at anything but touch nothing. */
+const watching = () => get().online?.side === null;
 
 const myTurn = () => {
   const { state, busy } = get();
-  return !!state && !busy && state.phase === 'play' && state.active === 0;
+  return !!state && !busy && !watching() && state.phase === 'play' && state.active === 0;
 };
+
+// ───────────────────────── online matches
+//
+// The server holds the true game. `canon` is that game here; `state` is how it looks from your chair,
+// mirrored if you are the second player.
+
+let canon: GameState | null = null;
+let applied = 0; // actions applied to `canon`
+let setup: MatchSetup | null = null;
+let lane: Promise<void> = Promise.resolve(); // one animation at a time, in order
+
+const inLane = (job: () => Promise<void>) => (lane = lane.then(job).catch((e) => console.error(e)));
+
+const flipped = () => get().online?.side === 1;
+const seen = (s: GameState) => (flipped() ? mirrorState(get().ctx.rules, s) : s);
+const turned = (a: Action) => (flipped() ? mirrorAction(get().ctx.rules, a) : a);
+
+/** Apply one action, as you see it. Yours also goes to the server. Null if the rules say no. */
+function advance(action: Action, mine: boolean): { state: GameState; events: GameEvent[] } | null {
+  const { state, ctx, online } = get();
+  if (!online) {
+    const step = apply(ctx, state!, action);
+    return step.state === state ? null : step;
+  }
+  const real = turned(action);
+  const step = apply(ctx, canon!, real);
+  if (step.state === canon) return null;
+  if (mine) send({ t: 'action', match: online.match, n: applied, action: real });
+  canon = step.state;
+  applied++;
+  return { state: seen(step.state), events: flipped() ? step.events.map((e) => mirrorEvent(ctx.rules, e)) : step.events };
+}
+
+/** History lines for one action, without saying "you" to someone who is only watching. */
+function lines(ctx: Ctx, before: GameState, action: Action, events: GameEvent[]) {
+  const { online } = get();
+  const drafts = describeAction(ctx, before, action, events);
+  if (online?.side !== null || !online) return drafts;
+  return drafts.map((d) => (d.kind === 'swap' ? { ...d, cardId: null, title: `${online.names[before.active]} swapped a card` } : d));
+}
+
+/** Build the board from the whole story of a match: on joining, and if we ever fall out of step. */
+function rebuild(actions: Action[]) {
+  const { ctx } = get();
+  let real = newGame(ctx, setup!.decks, setup!.seed).state;
+  let history: HistoryEntry[] = [];
+  for (const a of actions) {
+    const step = apply(ctx, real, a);
+    const events = flipped() ? step.events.map((e) => mirrorEvent(ctx.rules, e)) : step.events;
+    history = addEntries(history, lines(ctx, seen(real), turned(a), events), () => ++entryId);
+    real = step.state;
+  }
+  canon = real;
+  applied = actions.length;
+  const view = seen(real);
+  stage!.reset();
+  stage!.sync(view);
+  set({ state: view, shown: view, history, busy: false, selection: null, forecast: null, pinned: null, swapping: false });
+  refresh();
+}
+
+function startOnline(match: MatchSetup, side: Side | null) {
+  if (!stage) return;
+  const app = useApp.getState();
+  const flip = side === 1;
+  const pair = <T,>(p: [T, T]): [T, T] => (flip ? [p[1], p[0]] : p);
+  const names = pair(match.names);
+  session++;
+  lane = Promise.resolve(); // an animation cut short must not hold up this match
+  setup = match;
+  stage.reset();
+  stage.ctx = ONLINE_CTX;
+  stage.duels = app.duels;
+  stage.turnText = side === null ? [`${names[0]}'s turn`, `${names[1]}'s turn`] : ['Your turn', `${names[1]}'s turn`];
+  void stage.prepare();
+  set({ ...initial(), ctx: ONLINE_CTX, online: { match: match.match, side, names, ratings: pair(match.ratings), ended: null } });
+  if (side === null) stopClock();
+  else startClock();
+  stage.setMode('battle');
+  app.go('battle');
+  rebuild(match.actions);
+  if (!match.actions.length) {
+    const first = get().state!.active;
+    announce(side !== null && first === 0 ? 'You go first' : `${names[first]} goes first`, first);
+  }
+}
+
+function fromServer(msg: Extract<ServerMessage, { t: 'start' | 'watching' | 'action' | 'resync' | 'over' }>) {
+  const { online } = get();
+  if (msg.t === 'start' || msg.t === 'watching') {
+    const side = msg.t === 'start' ? msg.side : null;
+    // back after a dropped line: carry on where we are
+    if (online && online.match === msg.match) return void inLane(async () => rebuild(msg.actions));
+    return startOnline(msg, side);
+  }
+  if (!online || msg.match !== online.match) return;
+  const mine = session;
+  if (msg.t === 'resync')
+    return void inLane(async () => {
+      if (mine === session) rebuild(msg.actions);
+    });
+  if (msg.t === 'action')
+    return void inLane(async () => {
+      if (mine !== session || msg.n !== applied) return; // already have it
+      const action = turned(msg.action);
+      const before = get().state!;
+      set({ busy: true, selection: null, forecast: null, swapping: false });
+      refresh();
+      const step = advance(action, false);
+      if (step) {
+        set({ state: step.state });
+        await stage!.play(step.events, step.state);
+        if (mine !== session) return;
+        set({ shown: step.state, history: addEntries(get().history, lines(get().ctx, before, action, step.events), () => ++entryId) });
+        if (step.events.some((e) => e.type === 'win') && !watching()) sfx(step.state.winner === 0 ? 'win' : 'lose');
+      }
+      set({ busy: false });
+      refresh();
+      autoEnd();
+    });
+  // over
+  inLane(async () => {
+    const now = get();
+    if (mine !== session || !now.online || !now.state) return;
+    stopClock();
+    const winner: Side = flipped() ? (msg.winner === 0 ? 1 : 0) : msg.winner;
+    const ratings: [number, number] = flipped() ? [msg.ratings[1], msg.ratings[0]] : msg.ratings;
+    if (now.state.phase !== 'over' && !watching()) sfx(winner === 0 ? 'win' : 'lose');
+    const state: GameState = { ...now.state, phase: 'over', winner };
+    set({
+      state,
+      shown: state,
+      busy: false,
+      selection: null,
+      clock: null,
+      ending: false,
+      online: { ...now.online, ratings, ended: { reason: msg.reason, delta: ratings[0] - now.online.ratings[0] } },
+    });
+    refresh();
+  });
+}
 
 // ───────────────────────── the turn clock
 
@@ -162,9 +329,9 @@ function startClock() {
   let last = performance.now();
   ticking = setInterval(() => {
     const now = performance.now();
-    const passed = Math.min(0.5, (now - last) / 1000); // a sleeping tab doesn't use up your turn
+    const { state, busy, clock, online } = get();
+    const passed = online ? (now - last) / 1000 : Math.min(0.5, (now - last) / 1000); // a sleeping tab only pauses solo games
     last = now;
-    const { state, busy, clock } = get();
     if (!state || state.phase !== 'play' || state.active !== 0) {
       if (clock !== null) set({ clock: null });
       return;
@@ -175,7 +342,7 @@ function startClock() {
       if (clock !== null) set({ clock: null });
     }
     const app = useApp.getState();
-    if (busy || document.hidden || app.settingsOpen || app.tutorialOpen) return;
+    if (busy || (!online && (document.hidden || app.settingsOpen || app.tutorialOpen))) return;
     const before = left;
     left -= passed;
     if (left <= 0) {
@@ -202,13 +369,12 @@ async function perform(actions: Action[]) {
   for (const action of actions) {
     const { state, ctx } = get();
     if (!state || mine !== session) return;
-    const step = apply(ctx, state, action);
-    if (step.state === state) break;
+    const step = advance(action, true);
+    if (!step) break;
     set({ state: step.state });
     await stage!.play(step.events, step.state);
     if (mine !== session) return;
-    const drafts = describeAction(ctx, state, action, step.events);
-    set({ shown: step.state, history: addEntries(get().history, drafts, () => ++entryId) });
+    set({ shown: step.state, history: addEntries(get().history, lines(ctx, state, action, step.events), () => ++entryId) });
     if (step.events.some((e) => e.type === 'win')) sfx(step.state.winner === 0 ? 'win' : 'lose');
   }
   set({ busy: false });
@@ -217,8 +383,11 @@ async function perform(actions: Action[]) {
 
 async function runAction(actions: Action[]) {
   const mine = session;
-  await perform(actions);
-  if (mine === session) await enemyTurn();
+  if (get().online) await inLane(async () => void (mine === session && (await perform(actions))));
+  else {
+    await perform(actions);
+    if (mine === session) await enemyTurn();
+  }
   if (mine === session) autoEnd();
 }
 
@@ -409,11 +578,11 @@ async function clickTile(tile: Tile | null) {
   if (!state) return;
   if (busy) return stage?.hurry();
   if (state.phase === 'placeKing') {
-    if (tile && canPlaceKing(state, tile)) void runAction([{ type: 'placeKing', x: tile.x }]);
+    if (tile && !watching() && canPlaceKing(state, tile)) void runAction([{ type: 'placeKing', x: tile.x }]);
     return;
   }
   const u = tile ? unitAt(state, tile.x, tile.y) : undefined;
-  const mine = state.phase === 'play' && state.active === 0;
+  const mine = state.phase === 'play' && state.active === 0 && !watching();
 
   if (sel?.kind === 'hand' && tile && mine) {
     const card = ctx.lib[sel.cardId];
@@ -494,7 +663,7 @@ const canPlaceKing = (state: GameState, tile: Tile) => state.active === 0 && til
 function dropAction(cardId: string, king: boolean, tile: Tile | null): Action | null {
   const { state, ctx, busy } = get();
   if (!state || !tile || busy) return null;
-  if (king) return state.phase === 'placeKing' && canPlaceKing(state, tile) ? { type: 'placeKing', x: tile.x } : null;
+  if (king) return state.phase === 'placeKing' && !watching() && canPlaceKing(state, tile) ? { type: 'placeKing', x: tile.x } : null;
   const card = ctx.lib[cardId];
   if (!myTurn() || card.cost > state.players[0].coins) return null;
   if (card.type === 'item') {

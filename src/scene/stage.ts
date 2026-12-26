@@ -79,6 +79,7 @@ export class Stage {
   ctx!: Ctx;
   duels = true;
   on: StageEvents = { hover: () => {}, click: () => {}, cancel: () => {}, banner: () => {}, duel: () => {} };
+  turnText: [string, string] = ['Your turn', 'Enemy turn']; // what the banner says for each side
 
   constructor(private container: HTMLElement) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
@@ -855,7 +856,7 @@ export class Stage {
         case 'turnStart':
           this.watch(e.side);
           if (e.side === 0) sfx('turn');
-          this.on.banner({ text: e.side === 0 ? 'Your turn' : 'Enemy turn', side: e.side, kind: 'turn' });
+          this.on.banner({ text: this.turnText[e.side], side: e.side, kind: 'turn' });
           await this.tweens.wait(0.85);
           break;
         case 'coins':

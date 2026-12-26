@@ -5,3 +5,8 @@ dist/
 __pycache__/
 art/source/
 blender/renders/
+
+# the server keeps its own tools and local data
+server/node_modules/
+server/.wrangler/
+.env.local

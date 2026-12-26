@@ -3,14 +3,17 @@ import { preloadIcons, loadImage } from '../scene/textures';
 import { Stage } from '../scene/stage';
 import { currentCtx, useApp } from '../store/app';
 import { attachStage } from '../store/battle';
+import { connect, hasSession } from '../net/client';
 import { Account } from './Account';
 import { Battle } from './Battle';
 import { DeckBuilder } from './DeckBuilder';
 import { STATUS_ICONS } from './icons';
 import { Menu } from './Menu';
-import { Page, Shop } from './Pages';
+import { Shop } from './Pages';
+import { Ranked } from './Ranked';
 import { Settings } from './Settings';
 import { Tutorial } from './Tutorial';
+import { Watch } from './Watch';
 import { Workshop } from './Workshop';
 
 export function App() {
@@ -74,7 +77,11 @@ export function App() {
       if (!live) return;
       setStage(created);
       setProgress(1);
-      setTimeout(() => live && useApp.getState().go('menu'), 350);
+      setTimeout(() => {
+        if (!live) return;
+        useApp.getState().go('menu');
+        if (hasSession()) connect(); // a match left running is picked up again
+      }, 350);
     })();
     return () => {
       live = false;
@@ -91,13 +98,8 @@ export function App() {
       {screen === 'decks' && <DeckBuilder />}
       {screen === 'workshop' && <Workshop />}
       {screen === 'shop' && <Shop />}
-      {screen === 'watch' && (
-        <Page title="Watch">
-          <div className="empty">
-            <p>Live matches are opening soon.</p>
-          </div>
-        </Page>
-      )}
+      {screen === 'watch' && <Watch />}
+      {screen === 'ranked' && <Ranked />}
       {settingsOpen && <Settings />}
       {screen === 'menu' && (!player || accountOpen) && <Account />}
       {tutorialOpen && <Tutorial />}
