@@ -14,7 +14,8 @@ const deck = { kingId: 'dereo', cards: ['shu', 'mako', 'keidos', 'healing-potion
 
 function fresh(): GameState {
   const g = newGame(ctx, [deck, deck], 7, 0).state;
-  return apply(ctx, g, { type: 'placeKing', x: 1 }).state;
+  const mine = apply(ctx, g, { type: 'placeKing', x: 1 }).state;
+  return apply(ctx, mine, { type: 'placeKing', x: 2 }).state;
 }
 
 /** Put a unit straight onto the board for a test. */
@@ -228,6 +229,7 @@ describe('opponent', () => {
       const rand = () => ((n = (n * 16807) % 2147483647) / 2147483647);
       let s = newGame(ctx, [randomDeck(ctx, rand), randomDeck(ctx, rand)], seed).state;
       s = run(s, { type: 'placeKing', x: seed % 4 });
+      s = run(s, { type: 'placeKing', x: (seed + 1) % 4 });
       let steps = 0;
       while (s.phase === 'play' && s.turn < 80 && steps++ < 2000) {
         for (const a of chooseActions(ctx, s)) {

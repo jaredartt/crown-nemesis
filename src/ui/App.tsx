@@ -107,7 +107,7 @@ function Loading({ progress, failed }: { progress: number; failed: string | null
 }
 
 function Menu() {
-  const { go, decks, activeDeck, openSettings } = useApp();
+  const { go, decks, activeDeck, openSettings, difficulty, setDifficulty } = useApp();
   const deck = decks.find((d) => d.id === activeDeck) ?? decks[0];
   const problem = deckProblem(currentCtx(), deck);
   return (
@@ -122,6 +122,13 @@ function Menu() {
         <button className="btn primary big" onClick={() => (problem ? go('decks') : startBattle())}>
           <IconPlayerPlayFilled /> Play
         </button>
+        <div className="levels" role="radiogroup" aria-label="Difficulty">
+          {(['easy', 'normal', 'hard'] as const).map((level) => (
+            <button key={level} role="radio" aria-checked={difficulty === level} className={`pill ${difficulty === level ? 'on' : ''}`} onClick={() => setDifficulty(level)}>
+              {level}
+            </button>
+          ))}
+        </div>
         <button className="btn big" onClick={() => go('decks')}>
           <IconCards /> Decks
         </button>
@@ -148,10 +155,11 @@ function HowTo() {
       'Your turn',
       [
         `You gain ${rules.coinsPerTurn} coins, and your hand refills to ${rules.handSize}. Coins you do not spend are kept.`,
-        'Summon units and structures onto a tile next to one of yours. Most wait a turn before acting.',
+        'Drag a card onto the board, or click it and then the tile. Units and structures go next to one of yours, and most wait a turn before acting.',
         'Items can be used on any valid target, then go back into your deck.',
         'Each unit may move, then attack, use its ability, defend (taking less damage until your next turn) or wait.',
         `You may swap ${rules.cyclesPerTurn === 1 ? 'one card' : `${rules.cyclesPerTurn} cards`} from your hand for a new draw each turn.`,
+        'Who goes first is random. Your turn ends by itself when there is nothing left to do.',
       ],
     ],
     [

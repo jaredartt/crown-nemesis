@@ -22,9 +22,9 @@ export const DEFAULT_RULES: Rules = {
   cyclesPerTurn: 1,
   guardStatus: 'protected',
   statuses: [
-    status({ id: 'poisoned', name: 'Poisoned', icon: 'droplet', color: '#7bbf5a', turnStartDamage: 10 }),
-    status({ id: 'burned', name: 'Burned', icon: 'flame', color: '#ef7d3c', strikeSelfDamage: 10 }),
-    status({ id: 'broken', name: 'Broken', icon: 'shield-off', color: '#c96a8b', bonusDamageTaken: 10 }),
+    status({ id: 'poisoned', name: 'Poisoned', icon: 'droplet', color: '#7bbf5a', turnStartDamage: 10, vfx: 'venom' }),
+    status({ id: 'burned', name: 'Burned', icon: 'flame', color: '#ef7d3c', strikeSelfDamage: 10, vfx: 'flame' }),
+    status({ id: 'broken', name: 'Broken', icon: 'shield-off', color: '#c96a8b', bonusDamageTaken: 10, vfx: 'impact' }),
     status({
       id: 'protected',
       name: 'Protected',
@@ -33,7 +33,8 @@ export const DEFAULT_RULES: Rules = {
       negative: false,
       damageTakenMultiplier: 0.5,
       expires: 'ownerTurnStart',
+      vfx: 'ring',
     }),
-    status({ id: 'stunned', name: 'Stunned', icon: 'bolt', color: '#e8c547', blocksAction: true, expires: 'ownerTurnEnd' }),
+    status({ id: 'stunned', name: 'Stunned', icon: 'bolt', color: '#e8c547', blocksAction: true, expires: 'ownerTurnEnd', vfx: 'stars' }),
   ],
 };

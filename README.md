@@ -17,18 +17,20 @@ npm run build    # static site in dist/
 
 ## How it plays
 
+- Who goes first is random. Drag cards from your hand onto the board, or click a card and then a tile.
+- The computer plays on Easy, Normal or Hard.
 - A deck is 1 king or queen plus 15 units, structures and items, with no repeats. You hold 4 cards.
 - Each turn you gain 2 coins (unspent coins carry over) and your hand refills.
 - Summon next to one of your own cards. A summoned card usually waits a turn.
 - Every card can move, then attack, use its ability or defend, once per turn.
-- You have one minute per turn, and may swap one card from your hand each turn.
+- You have one minute per turn, and may swap one card from your hand each turn. A turn with nothing left to do ends by itself.
 - An attack deals full strength. The target strikes back with half, rounded up, if its reach allows.
 - Defeated cards and used items return to the deck.
 - Statuses: Poisoned, Burned, Broken, Protected, Stunned.
 
 ## Editing cards
 
-**Workshop** (main menu) edits every card: name, type, stats, art, traits, and its ability or passive, built from *when / who / if / does* pills. Nothing about a card is hard-coded; `src/data/cards.ts` is plain data. The **Rules** tab holds the rule numbers and status effects.
+**Workshop** (main menu) edits every card: name, type, stats, art, traits, and its ability or passive, built from *when / who / if / does* pills. Nothing about a card is hard-coded, down to the effect it shows in battle; `src/data/cards.ts` is plain data. The **Rules** tab holds the rule numbers and status effects.
 
 Edits are saved in your browser only. Use **Export** and **Import** to move them between devices, or copy them into `src/data/cards.ts` to change the game for everyone.
 
@@ -68,6 +70,7 @@ node scripts/compose-renders.mjs
 - Menu music: [Medieval: The Old Tower Inn](https://opengameart.org/content/medieval-the-old-tower-inn) by RandomMind, CC0
 - Battle music: [Heartfelt Battle](https://opengameart.org/content/heartfelt-battle-loopable-fantasy-stringspianohorn) by request, CC0
 - Sound effects: [50 RPG sound effects](https://opengameart.org/content/50-rpg-sound-effects) and [Interface Sounds](https://opengameart.org/content/interface-sounds) by Kenney, CC0
+- Battle effects: [Brackeys' VFX Bundle](https://brackeysgames.itch.io/brackeys-vfx-bundle), CC0. Sprite sheets by CodeManu and flipbooks by Thomas Iché, resized to WebP in `public/vfx/`
 - Icons: [Tabler Icons](https://tabler.io/icons), MIT
 - Fonts: Cinzel and Lexend, SIL Open Font License
 - Card draw weighting follows the behaviour documented for Stormbound by [Stormbound Kitty](https://stormbound-kitty.com/drawing-mechanics)

@@ -42,6 +42,7 @@ export function newGame(ctx: Ctx, decks: [DeckList, DeckList], seed = Date.now()
     seed,
   };
   s.first = first ?? (random(s) < 0.5 ? 0 : 1);
+  s.active = s.first; // who places a king, and later plays, first
   s.players = decks.map((d) => {
     const p: PlayerState = { coins: 0, hand: [], cycles: 0, kingId: d.kingId, deck: [] };
     p.deck = buildDeck(s, d.cards.filter((id) => ctx.lib[id] && ctx.lib[id].type !== 'king'));
@@ -58,10 +59,12 @@ export function apply(ctx: Ctx, state: GameState, action: Action): Step {
 
   if (action.type === 'placeKing') {
     if (s.phase !== 'placeKing' || !inside(ctx, action.x, 0)) return { state, events: [] };
-    spawn(r, s.players[0].kingId, 0, action.x, homeRow(ctx, 0), true, true);
-    spawn(r, s.players[1].kingId, 1, Math.floor(random(s) * ctx.rules.width), homeRow(ctx, 1), true, true);
-    s.phase = 'play';
-    startTurn(r, s.first);
+    spawn(r, s.players[s.active].kingId, s.active, action.x, homeRow(ctx, s.active), true, true);
+    if (s.units.length < 2) s.active = s.active === 0 ? 1 : 0; // the other king is still to come
+    else {
+      s.phase = 'play';
+      startTurn(r, s.first);
+    }
     return { state: s, events: r.events };
   }
   if (s.phase !== 'play') return { state, events: [] };

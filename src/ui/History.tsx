@@ -1,4 +1,4 @@
-/** The column of recent plays down the left side. Hover or click one to see its card on the right. */
+/** The last few plays, down the left side. Hover or click one to see its card. */
 import { IconArrowRight, IconCrown, IconFlask, IconPlus, IconRefresh, IconShield, IconSkull, IconSparkles, IconSwords } from '@tabler/icons-react';
 import { clickHistory, hoverHistory, useBattle } from '../store/battle';
 import type { EntryKind } from '../store/history';
@@ -19,14 +19,15 @@ const ICONS: Record<EntryKind, typeof IconSwords> = {
 export function History() {
   const { history, ctx, pinned } = useBattle();
   return (
-    <aside className="history" aria-label="History">
-      {[...history].reverse().map((entry) => {
+    <aside className={`history ${history.length ? '' : 'empty'}`} aria-label="History">
+      {history.slice(-5).reverse().map((entry) => {
         const card = entry.cardId ? ctx.lib[entry.cardId] : undefined;
         const target = entry.target ? ctx.lib[entry.target.cardId] : undefined;
         const Icon = ICONS[entry.kind];
         return (
           <button
             key={entry.id}
+            data-entry={entry.id}
             className={`entry side-${entry.side} ${pinned?.entry === entry.id ? 'on' : ''}`}
             aria-label={[entry.title, ...entry.results].join(', ')}
             onClick={() => clickHistory(entry)}

@@ -59,6 +59,10 @@ export type Effect =
   | { type: 'refresh' }
   | { type: 'draw'; amount: number };
 
+/** The animated effects that come with the game. */
+export const VFX_NAMES = ['hit', 'impact', 'burst', 'stars', 'ring', 'firering', 'vortex', 'rise', 'venom', 'flame', 'smoke'] as const;
+export type VfxName = (typeof VFX_NAMES)[number];
+
 export interface AbilityDef {
   name: string;
   kind: 'ability' | 'passive';
@@ -70,6 +74,7 @@ export interface AbilityDef {
   effects: Effect[];
   cooldown: number; // own turns to wait after using it (0 = every turn)
   text?: string; // optional hand-written description
+  vfx?: VfxName; // shown on everything it touches; left out, each effect picks its own
 }
 
 export interface CardDef {
@@ -100,6 +105,7 @@ export interface StatusDef {
   damageTakenMultiplier: number;
   blocksAction: boolean;
   expires: 'never' | 'ownerTurnStart' | 'ownerTurnEnd';
+  vfx?: VfxName; // shown when it lands and when it hurts
 }
 
 export interface Rules {

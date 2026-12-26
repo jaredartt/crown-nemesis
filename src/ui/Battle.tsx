@@ -1,6 +1,6 @@
 /** The 2D heads-up display over the 3D battlefield. */
 import {
-  IconAlertTriangle, IconArrowBackUp, IconCards, IconCheck, IconCoinFilled, IconHourglass, IconMovie, IconMovieOff,
+  IconArrowBackUp, IconCards, IconCheck, IconCoinFilled, IconHourglass,
   IconRefresh, IconSettings, IconShield, IconSparkles, IconSwords, IconX,
 } from '@tabler/icons-react';
 import { useEffect, useRef, useState } from 'react';
@@ -10,12 +10,12 @@ import type { Side } from '../engine/types';
 import type { Stage } from '../scene/stage';
 import { useApp } from '../store/app';
 import {
-  cancel, canSwap, chooseMenu, clearPinned, clickHand, confirm, endTurn, hoverHand, leaveBattle, menuOptions, pressSwap, refresh, startBattle,
-  TURN_WARNING, useBattle,
+  cancel, canSwap, chooseMenu, clearPinned, clickHand, confirm, endDrag, endTurn, hoverHand, leaveBattle, menuOptions, moveDrag, pressSwap,
+  refresh, startBattle, startDrag, TURN_WARNING, useBattle,
 } from '../store/battle';
 import { Art, CardFace } from './CardFace';
 import { History } from './History';
-import { STATUS_ICONS } from './icons';
+import { Zooms } from './Zoom';
 
 function useWindowSize() {
   const [size, setSize] = useState([window.innerWidth, window.innerHeight]);
@@ -31,9 +31,56 @@ export function handCardWidth(w: number, h: number) {
   return Math.round(w < 700 ? Math.min(w / 5.1, h * 0.12) : Math.min(150, Math.max(84, h * 0.155)));
 }
 
+/** Press a card and pull: past a few pixels it leaves the hand and follows the pointer onto the board. */
+function useCardDrag() {
+  const press = useRef<{ id: string; king: boolean; x: number; y: number; dragging: boolean } | null>(null);
+  const dragged = useRef(false);
+
+  useEffect(() => {
+    const move = (e: PointerEvent) => {
+      const p = press.current;
+      if (!p) return;
+      if (!p.dragging) {
+        if (Math.hypot(e.clientX - p.x, e.clientY - p.y) < 9) return;
+        p.dragging = true;
+        startDrag(p.id, p.king, e.clientX, e.clientY, e.pointerType !== 'mouse');
+      }
+      moveDrag(e.clientX, e.clientY);
+    };
+    const up = (e: PointerEvent) => {
+      const p = press.current;
+      press.current = null;
+      if (!p?.dragging) return;
+      // the click that follows a drag is not a click
+      dragged.current = true;
+      setTimeout(() => (dragged.current = false), 0);
+      const ghost = document.querySelector('.ghost-card .card');
+      endDrag(e.type === 'pointerup', ghost?.getBoundingClientRect() ?? null);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
+    return () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
+    };
+  }, []);
+
+  return {
+    handlers: (id: string, king: boolean) => ({
+      onPointerDown: (e: React.PointerEvent) => {
+        if (e.button === 0) press.current = { id, king, x: e.clientX, y: e.clientY, dragging: false };
+      },
+    }),
+    click: (run: () => void) => !dragged.current && run(),
+  };
+}
+
 export function Battle({ stage }: { stage: Stage }) {
-  const { state, shown, ctx, busy, selection, banner, duel, swapping, clock } = useBattle();
-  const { duels, danger, toggle, openSettings } = useApp();
+  const { state, shown, ctx, busy, selection, banner, duel, swapping, clock, drag, ending } = useBattle();
+  const { duels, danger, openSettings } = useApp();
+  const dragging = useCardDrag();
   const [w, h] = useWindowSize();
   const cardW = handCardWidth(w, h);
   const wide = w >= 900;
@@ -66,10 +113,11 @@ export function Battle({ stage }: { stage: Stage }) {
   const myTurn = state.phase === 'play' && state.active === 0 && !busy;
   const over = shown.phase === 'over';
   const selectedCard = selection?.kind === 'hand' ? ctx.lib[selection.cardId] : null;
-  const swapsLeft = Math.max(0, ctx.rules.cyclesPerTurn - me.cycles);
+  const placing = state.phase === 'placeKing' && state.active === 0;
 
   let hint = '';
-  if (state.phase === 'placeKing') hint = 'Place your king on your front row';
+  if (placing) hint = 'Drag your king onto your front row';
+  else if (ending) hint = 'Nothing left to do. Ending your turn';
   else if (swapping) hint = 'Pick a card to swap';
   else if (selectedCard && selectedCard.cost > me.coins) hint = `${selectedCard.name} needs ${selectedCard.cost} coins`;
   else if (selectedCard) hint = selectedCard.type === 'item' ? 'Choose a target' : 'Choose a tile next to an ally';
@@ -84,12 +132,6 @@ export function Battle({ stage }: { stage: Stage }) {
         </button>
         <KingBar side={1} />
         <div className="toggles">
-          <button className={`icon-btn ${danger ? 'on' : ''}`} onClick={() => toggle('danger')} title="Show enemy reach">
-            <IconAlertTriangle />
-          </button>
-          <button className={`icon-btn ${duels ? 'on' : ''}`} onClick={() => toggle('duels')} title="Battle scenes">
-            {duels ? <IconMovie /> : <IconMovieOff />}
-          </button>
           <button className="icon-btn" onClick={() => openSettings(true)} title="Settings">
             <IconSettings />
           </button>
@@ -106,7 +148,15 @@ export function Battle({ stage }: { stage: Stage }) {
       )}
 
       <History />
-      <Preview />
+      <Zooms stage={stage} wide={wide} />
+      {drag && (
+        <div
+          className={`ghost-card ${drag.touch ? 'touch' : ''} ${drag.over ? 'over' : ''}`}
+          style={{ left: drag.x, top: drag.y, ['--lean' as string]: `${drag.lean}deg` }}
+        >
+          <CardFace card={ctx.lib[drag.cardId]} ctx={ctx} />
+        </div>
+      )}
 
       {!duel && <ActionMenu stage={stage} />}
       {!duel && <ForecastPanel />}
@@ -129,14 +179,28 @@ export function Battle({ stage }: { stage: Stage }) {
           </div>
         </div>
         <div className="hand">
-          {me.hand.map((id) => {
+          {placing && (
+            <button
+              className={`slot king ${drag?.king ? 'lifted' : ''}`}
+              data-hand={me.kingId}
+              {...dragging.handlers(me.kingId, true)}
+              onClick={(e) => dragging.click(() => clickHand(me.kingId, e.currentTarget))}
+              onPointerEnter={(e) => e.pointerType === 'mouse' && hoverHand(me.kingId)}
+              onPointerLeave={() => hoverHand(null)}
+            >
+              <CardFace card={ctx.lib[me.kingId]} ctx={ctx} />
+            </button>
+          )}
+          {state.phase !== 'placeKing' && me.hand.map((id) => {
             const card = ctx.lib[id];
             const picked = selection?.kind === 'hand' && selection.cardId === id;
             return (
               <button
                 key={id}
-                className={`slot ${picked ? 'picked' : ''} ${card.cost > me.coins ? 'poor' : ''}`}
-                onClick={(e) => clickHand(id, e.currentTarget)}
+                className={`slot ${picked ? 'picked' : ''} ${card.cost > me.coins ? 'poor' : ''} ${drag?.cardId === id ? 'lifted' : ''}`}
+                data-hand={id}
+                {...dragging.handlers(id, false)}
+                onClick={(e) => dragging.click(() => clickHand(id, e.currentTarget))}
                 onPointerEnter={(e) => e.pointerType === 'mouse' && hoverHand(id)}
                 onPointerLeave={() => hoverHand(null)}
               >
@@ -144,7 +208,7 @@ export function Battle({ stage }: { stage: Stage }) {
               </button>
             );
           })}
-          {Array.from({ length: Math.max(0, ctx.rules.handSize - me.hand.length) }, (_, i) => (
+          {state.phase !== 'placeKing' && Array.from({ length: Math.max(0, ctx.rules.handSize - me.hand.length) }, (_, i) => (
             <div className="slot empty" key={`e${i}`} />
           ))}
         </div>
@@ -156,7 +220,7 @@ export function Battle({ stage }: { stage: Stage }) {
               onClick={pressSwap}
               title="Trade a card in your hand for a new draw"
             >
-              <IconRefresh /> <span>Swap</span> <b>{swapsLeft}</b>
+              <IconRefresh /> <span>Swap</span>
             </button>
           )}
           <button className="btn primary" disabled={!myTurn} onClick={endTurn}>
@@ -225,44 +289,6 @@ function LifeBar({ life, max, side, ghost }: { life: number; max: number; side: 
       {ghost !== undefined && ghost < life && <i className="losing" style={{ width: share(life) }} />}
       <i className="full" style={{ width: share(ghost !== undefined ? Math.min(life, ghost) : life) }} />
     </div>
-  );
-}
-
-/** The big card on the right: follows the mouse, stays put once clicked. */
-function Preview() {
-  const { pinned, hoverCard, shown, ctx, duel, busy, history } = useBattle();
-  const ref = pinned ?? hoverCard;
-  if (!ref || !shown || duel) return null;
-  const card = ctx.lib[ref.cardId];
-  if (!card) return null;
-  const unit = ref.uid !== undefined ? unitById(shown, ref.uid) : undefined;
-  if (ref.uid !== undefined && !unit && !busy) return null;
-  const live = unit
-    ? { life: unit.life, strength: stat(ctx, shown, unit, 'strength'), speed: stat(ctx, shown, unit, 'speed'), reach: stat(ctx, shown, unit, 'reach') }
-    : undefined;
-  const entry = ref.entry === undefined ? undefined : history.find((h) => h.id === ref.entry);
-  return (
-    <aside className="preview" key={`${ref.cardId}-${ref.uid ?? ref.entry ?? 'h'}`}>
-      <CardFace card={card} ctx={ctx} detail live={live} />
-      {entry && (
-        <div className={`log side-${entry.side}`}>
-          <strong>{entry.title}</strong>
-          {entry.results.map((line, i) => (
-            <span key={i}>{line}</span>
-          ))}
-        </div>
-      )}
-      {unit && statusesOf(ctx, unit).length > 0 && (
-        <ul className="status-list">
-          {statusesOf(ctx, unit).map((d) => (
-            <li key={d.id} style={{ ['--c' as string]: d.color }}>
-              <span dangerouslySetInnerHTML={{ __html: STATUS_ICONS[d.icon] ?? '' }} />
-              {d.name}
-            </li>
-          ))}
-        </ul>
-      )}
-    </aside>
   );
 }
 

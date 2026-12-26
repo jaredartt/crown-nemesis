@@ -2,7 +2,7 @@
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import { DEFAULT_LIBRARY } from '../data/cards';
-import { randomDeck } from '../engine/ai';
+import { randomDeck, type Difficulty } from '../engine/ai';
 import { DEFAULT_RULES } from '../engine/rules';
 import type { CardDef, Ctx, Library, Rules } from '../engine/types';
 import { DATA_VERSION, scaleCards, scaleRules } from './migrate';
@@ -41,6 +41,8 @@ interface AppState {
   activeDeck: string;
   duels: boolean;
   danger: boolean;
+  difficulty: Difficulty;
+  setDifficulty: (difficulty: Difficulty) => void;
   storageFull: boolean;
   go: (screen: Screen) => void;
   saveCard: (card: CardDef) => void;
@@ -65,6 +67,8 @@ export const useApp = create<AppState>()(
       activeDeck: STARTER.id,
       duels: true,
       danger: false,
+      difficulty: 'normal',
+      setDifficulty: (difficulty) => set({ difficulty }),
       storageFull: false,
       volumes: { menu: 0.7, battle: 0.6, sfx: 0.8 },
       settingsOpen: false,
@@ -133,7 +137,7 @@ export const useApp = create<AppState>()(
           }
         },
       })),
-      partialize: ({ edits, rules, decks, activeDeck, duels, danger, volumes }) => ({ edits, rules, decks, activeDeck, duels, danger, volumes }),
+      partialize: ({ edits, rules, decks, activeDeck, duels, danger, difficulty, volumes }) => ({ edits, rules, decks, activeDeck, duels, danger, difficulty, volumes }),
       merge: (saved, current) => {
         const data = (saved ?? {}) as Partial<AppState>;
         return { ...current, ...data, rules: { ...DEFAULT_RULES, ...data.rules } };

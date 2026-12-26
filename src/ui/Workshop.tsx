@@ -4,7 +4,9 @@ import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { DEFAULT_LIBRARY } from '../data/cards';
 import { describeAbility, KEYWORDS, TRIGGERS, WHO } from '../engine/describe';
 import { DEFAULT_RULES } from '../engine/rules';
-import type { AbilityDef, CardDef, CardType, Condition, Crop, Ctx, Effect, Keyword, Rules, StatusDef, Trigger, Who } from '../engine/types';
+import {
+  type AbilityDef, type CardDef, type CardType, type Condition, type Crop, type Ctx, type Effect, type Keyword, type Rules, type StatusDef, type Trigger, type Who, type VfxName, VFX_NAMES,
+} from '../engine/types';
 import { libraryWith, useApp } from '../store/app';
 import { Art, CardFace } from './CardFace';
 import { STATUS_ICONS } from './icons';
@@ -204,6 +206,15 @@ function Stepper({ label, value, min, max, step = 1, onChange }: { label: string
   );
 }
 
+/** The animation a card or status shows in battle. */
+const VFX_LABELS: Record<VfxName, string> = {
+  hit: 'spark hit', impact: 'white impact', burst: 'explosion', stars: 'stars', ring: 'blue ring', firering: 'fire ring',
+  vortex: 'vortex', rise: 'rising light', venom: 'rising purple', flame: 'flames', smoke: 'smoke',
+};
+const VfxSelect = ({ value, onChange }: { value: VfxName | undefined; onChange: (v: VfxName | undefined) => void }) => (
+  <Select<VfxName | ''> label="Effect" value={value ?? ''} options={[['', 'automatic'], ...VFX_NAMES.map((n) => [n, VFX_LABELS[n]] as [VfxName, string])]} onChange={(v) => onChange(v || undefined)} />
+);
+
 function Select<T extends string>({ label, value, options, onChange }: { label?: string; value: T; options: [T, string][]; onChange: (v: T) => void }) {
   return (
     <label className="select">
@@ -369,6 +380,7 @@ function CardEditor({ card, ctx, onChange }: { card: CardDef; ctx: Ctx; onChange
                 <Stepper label="Range (0 = reach)" value={ab.radius} min={0} max={9} onChange={(radius) => setAb({ radius })} />
               )}
               {card.type !== 'item' && <Stepper label="Rest turns" value={ab.cooldown} min={0} max={9} onChange={(cooldown) => setAb({ cooldown })} />}
+              <VfxSelect value={ab.vfx} onChange={(vfx) => setAb({ vfx })} />
             </div>
             <Conditions ctx={ctx} list={ab.conditions} onChange={(conditions) => setAb({ conditions })} />
             <Effects ctx={ctx} list={ab.effects} item={card.type === 'item'} onChange={(effects) => setAb({ effects })} />
@@ -562,6 +574,7 @@ function RulesEditor({ rules, onChange }: { rules: Rules; onChange: (r: Rules) =
               options={[['never', 'when cured'], ['ownerTurnStart', "at its owner's next turn"], ['ownerTurnEnd', "after its owner's turn"]]}
               onChange={(expires) => status(i, { expires })}
             />
+            <VfxSelect value={s.vfx} onChange={(vfx) => status(i, { vfx })} />
           </div>
           <div className="steppers">
             <Stepper label="Damage each turn" value={s.turnStartDamage} min={0} max={999} onChange={(turnStartDamage) => status(i, { turnStartDamage })} />

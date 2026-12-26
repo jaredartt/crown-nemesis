@@ -13,9 +13,21 @@ import { currentCtx, deckProblem, useApp } from './app';
 import { addEntries, describeAction, type HistoryEntry } from './history';
 
 export interface PreviewRef {
+  // a unit on the board has a uid, a history line an entry, a card in your hand neither
   cardId: string;
   uid?: number;
   entry?: number; // the history line it was opened from
+}
+
+/** A card being dragged from the hand. `over` is the tile under the pointer, if it may be dropped there. */
+export interface Drag {
+  cardId: string;
+  king: boolean;
+  x: number;
+  y: number;
+  lean: number;
+  touch: boolean;
+  over: Tile | null;
 }
 
 export type Selection =
@@ -50,6 +62,8 @@ interface BattleState {
   history: HistoryEntry[];
   swapping: boolean; // "Swap" was pressed and the next hand card is traded
   clock: number | null; // seconds left, only once your turn is nearly out of time
+  drag: Drag | null;
+  ending: boolean; // nothing left to do, the turn is about to pass
 }
 
 const initial = (): BattleState => ({
@@ -67,6 +81,8 @@ const initial = (): BattleState => ({
   history: [],
   swapping: false,
   clock: null,
+  drag: null,
+  ending: false,
 });
 
 export const useBattle = create<BattleState>(initial);
@@ -109,7 +125,14 @@ export function startBattle() {
   stage.setMode('battle');
   app.go('battle');
   refresh();
+  if (state.active === 0) announce('You go first', 0);
+  else {
+    announce('Rival goes first', 1);
+    void enemyTurn(1100);
+  }
 }
+
+const announce = (text: string, side: 0 | 1) => set({ banner: { text, side, kind: 'turn', key: ++bannerKey } });
 
 export function leaveBattle() {
   session++;
@@ -195,20 +218,48 @@ async function runAction(actions: Action[]) {
   const mine = session;
   await perform(actions);
   if (mine === session) await enemyTurn();
+  if (mine === session) autoEnd();
 }
 
-async function enemyTurn() {
+async function enemyTurn(pause = 320) {
   const mine = session;
   for (let guard = 0; guard < 60; guard++) {
     const { state, ctx } = get();
-    if (mine !== session || !state || state.phase !== 'play' || state.active !== 1) return;
+    if (mine !== session || !state || state.phase === 'over' || state.active !== 1) return;
     set({ busy: true });
-    await new Promise((r) => setTimeout(r, 320));
+    await new Promise((r) => setTimeout(r, guard ? 320 : pause));
     if (mine !== session) return;
-    const actions = guard > 40 ? [{ type: 'endTurn' } as Action] : chooseActions(ctx, state);
+    const actions = guard > 40 ? [{ type: 'endTurn' } as Action] : chooseActions(ctx, state, useApp.getState().difficulty);
     await perform(actions);
     if (mine === session && get().state === state) await perform([{ type: 'endTurn' }]);
   }
+}
+
+/** Is there anything at all you could still do this turn? */
+function somethingLeft(ctx: Ctx, state: GameState) {
+  const me = state.players[0];
+  if (state.units.some((u) => u.owner === 0 && canAct(ctx, u))) return true;
+  const spot = summonTiles(ctx, state, 0).length > 0;
+  const playable = (id: string) => {
+    const card = ctx.lib[id];
+    if (!card || card.cost > me.coins) return false;
+    return card.type === 'item' ? itemTargets(ctx, state, 0, id).length > 0 : spot;
+  };
+  if (me.hand.some(playable)) return true;
+  // a swap only counts if it could bring a card you can play now
+  return me.cycles < ctx.rules.cyclesPerTurn && me.deck.some((c) => playable(c.id));
+}
+
+function autoEnd() {
+  const { state, ctx } = get();
+  if (!myTurn() || somethingLeft(ctx, state!)) return;
+  const mine = session;
+  set({ ending: true });
+  setTimeout(() => {
+    if (mine !== session || get().state !== state) return;
+    set({ ending: false });
+    endTurn();
+  }, 1100);
 }
 
 // ───────────────────────── selection
@@ -357,7 +408,7 @@ async function clickTile(tile: Tile | null) {
   if (!state) return;
   if (busy) return stage?.hurry();
   if (state.phase === 'placeKing') {
-    if (tile && tile.y === ctx.rules.height - 1) void runAction([{ type: 'placeKing', x: tile.x }]);
+    if (tile && canPlaceKing(state, tile)) void runAction([{ type: 'placeKing', x: tile.x }]);
     return;
   }
   const u = tile ? unitAt(state, tile.x, tile.y) : undefined;
@@ -430,9 +481,67 @@ async function clickTile(tile: Tile | null) {
   else refresh();
 }
 
+const canPlaceKing = (state: GameState, tile: Tile) => state.active === 0 && tile.y === get().ctx.rules.height - 1;
+
+// ───────────────────────── dragging a card onto the board
+
+/** May `cardId` be dropped on this tile right now? */
+function dropAction(cardId: string, king: boolean, tile: Tile | null): Action | null {
+  const { state, ctx, busy } = get();
+  if (!state || !tile || busy) return null;
+  if (king) return state.phase === 'placeKing' && canPlaceKing(state, tile) ? { type: 'placeKing', x: tile.x } : null;
+  const card = ctx.lib[cardId];
+  if (!myTurn() || card.cost > state.players[0].coins) return null;
+  if (card.type === 'item') {
+    const u = unitAt(state, tile.x, tile.y);
+    return u && itemTargets(ctx, state, 0, cardId).some((t) => t.uid === u.uid) ? { type: 'item', cardId, target: u.uid } : null;
+  }
+  return summonTiles(ctx, state, 0).some(([x, y]) => x === tile.x && y === tile.y) ? { type: 'summon', cardId, x: tile.x, y: tile.y } : null;
+}
+
+export function startDrag(cardId: string, king: boolean, x: number, y: number, touch: boolean) {
+  const { busy } = get();
+  if (busy) return;
+  if (!king) {
+    release();
+    set({ selection: myTurn() ? { kind: 'hand', cardId, target: null } : null });
+  }
+  set({ drag: { cardId, king, x, y, lean: 0, touch, over: null }, pinned: null, hoverCard: null, swapping: false });
+  sfx('select');
+  refresh();
+}
+
+export function moveDrag(x: number, y: number) {
+  const { drag } = get();
+  if (!drag) return;
+  const tile = stage?.tileAt(x, y) ?? null;
+  const over = dropAction(drag.cardId, drag.king, tile) ? tile : null;
+  const lean = Math.max(-12, Math.min(12, drag.lean * 0.6 + (x - drag.x) * 0.5));
+  set({ drag: { ...drag, x, y, lean, over } });
+  if (!same(over, get().hover)) {
+    set({ hover: over });
+    refresh();
+  }
+}
+
+/** `rect` is where the dragged card was let go, so it can carry on into the board from there. */
+export function endDrag(drop: boolean, rect: DOMRect | null) {
+  const { drag } = get();
+  if (!drag) return;
+  const action = drop ? dropAction(drag.cardId, drag.king, drag.over) : null;
+  set({ drag: null, hover: null });
+  if (action) {
+    if (rect) stage?.setHandOrigin(rect);
+    void runAction([action]);
+  } else {
+    release();
+    refresh();
+  }
+}
+
 function hoverTile(tile: Tile | null) {
-  const { state, selection: sel, busy } = get();
-  if (same(tile, get().hover) || (!tile && !get().hover)) return;
+  const { state, selection: sel, busy, drag } = get();
+  if (drag || same(tile, get().hover) || (!tile && !get().hover)) return;
   const u = tile && state ? unitAt(state, tile.x, tile.y) : undefined;
   set({ hover: tile, hoverCard: u ? { cardId: u.cardId, uid: u.uid } : null });
   if (!busy && sel?.kind === 'unit' && sel.target === null) {
@@ -456,6 +565,9 @@ export function clickHand(cardId: string, element: HTMLElement) {
   stage?.setHandOrigin(again ? null : element.getBoundingClientRect());
   refresh();
 }
+
+/** Put the zoomed card away without dropping what is selected. */
+export const dismissZoom = () => set({ pinned: null, hoverCard: null });
 
 /** Clicking the empty background clears the pinned preview. */
 export function clearPinned() {
@@ -510,15 +622,37 @@ export function clickHistory(entry: HistoryEntry) {
 
 export function refresh() {
   if (!stage) return;
-  const { state, ctx, selection: sel, busy, hover } = get();
+  const { state, ctx, selection: sel, busy, hover, pinned, drag } = get();
   const marks = new Map<string, MarkKind>();
   let path: [number, number][] | null = null;
   const mark = (x: number, y: number, kind: MarkKind) => marks.set(`${x},${y}`, kind);
   const tileMarks = (tiles: [number, number][], kind: MarkKind) => tiles.forEach(([x, y]) => mark(x, y, kind));
 
+  // the unit under the pointer (or clicked) shows how far it walks and strikes
+  const looked = () => {
+    if (!state || state.phase !== 'play' || drag) return undefined;
+    if (sel && !(sel.kind === 'unit' && sel.mode === 'move')) return undefined;
+    const under = hover && unitAt(state, hover.x, hover.y);
+    if (under) return sel?.kind === 'unit' && under.uid === sel.uid ? undefined : under;
+    return !sel && pinned?.uid !== undefined ? unitById(state, pinned.uid) : undefined;
+  };
+
   if (state && !busy) {
+    const seen = looked();
     if (state.phase === 'placeKing') {
-      for (let x = 0; x < ctx.rules.width; x++) mark(x, ctx.rules.height - 1, 'summon');
+      if (state.active === 0) for (let x = 0; x < ctx.rules.width; x++) mark(x, ctx.rules.height - 1, 'summon');
+    } else if (seen) {
+      const moves = [...reachable(ctx, state, seen).keys()];
+      if (stat(ctx, state, seen, 'strength') > 0) {
+        const reach = stat(ctx, state, seen, 'reach');
+        for (const key of moves) {
+          const [fx, fy] = key.split(',').map(Number);
+          for (let y = 0; y < ctx.rules.height; y++)
+            for (let x = 0; x < ctx.rules.width; x++) if (dist({ x, y }, { x: fx, y: fy }) <= reach) mark(x, y, 'reach');
+        }
+      }
+      for (const key of moves) marks.set(key, seen.owner === 0 ? 'move' : 'foe');
+      marks.set(`${seen.x},${seen.y}`, 'selected');
     } else if (state.phase === 'play' && sel?.kind === 'hand') {
       const card = ctx.lib[sel.cardId];
       if (card.cost <= state.players[0].coins) {
@@ -568,3 +702,4 @@ export function refresh() {
   stage.setPath(path);
   stage.setCursor(state && !busy ? hover : null);
 }
+

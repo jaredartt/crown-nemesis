@@ -1,4 +1,3 @@
-import { apply } from './engine/game';
 import type { Stage } from './scene/stage';
 import { useApp } from './store/app';
 import * as battle from './store/battle';
@@ -7,7 +6,8 @@ import * as battle from './store/battle';
 function scene(units: [cardId: string, owner: 0 | 1, x: number, y: number][]) {
   const stage = (window as unknown as { cnStage: Stage }).cnStage;
   const { state, ctx } = battle.useBattle.getState();
-  const next = structuredClone(state!.phase === 'placeKing' ? apply(ctx, state!, { type: 'placeKing', x: 1 }).state : state!);
+  const next = structuredClone(state!);
+  next.phase = 'play';
   next.active = 0;
   next.players[0].coins = 10;
   next.units = units.map(([cardId, owner, x, y], i) => ({

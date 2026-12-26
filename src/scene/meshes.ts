@@ -1,7 +1,7 @@
 /** Board pieces: tiles, unit tokens, flying cards, highlight decals. */
 import * as THREE from 'three';
 import type { CardDef } from '../engine/types';
-import { canvasTexture, paintBack, paintCard, paintToken, rhombusPath, TEAM, type TokenInfo } from './textures';
+import { canvasTexture, paintBack, paintCard, paintToken, TEAM, type TokenInfo } from './textures';
 
 export const TILE = 1.08;
 export const TOKEN = 0.9;
@@ -66,9 +66,10 @@ const paintCursor = (canvas: HTMLCanvasElement) => {
   }
 };
 
-export type MarkKind = 'move' | 'attack' | 'reach' | 'heal' | 'summon' | 'danger' | 'selected';
+export type MarkKind = 'move' | 'foe' | 'attack' | 'reach' | 'heal' | 'summon' | 'danger' | 'selected';
 export const MARKS: Record<MarkKind, { color: string; opacity: number }> = {
   move: { color: '#3f86ff', opacity: 0.62 },
+  foe: { color: '#8b45d6', opacity: 0.6 },
   attack: { color: '#ff3b57', opacity: 0.72 },
   reach: { color: '#ff6f81', opacity: 0.36 },
   heal: { color: '#3ee0a0', opacity: 0.66 },
@@ -158,11 +159,3 @@ export function makeFlyingCard(card: CardDef, owner: 0 | 1) {
     },
   };
 }
-
-export const rhombusTexture = () =>
-  canvasTexture(64, 64, (c) => {
-    const g = c.getContext('2d')!;
-    g.fillStyle = '#fff';
-    rhombusPath(g, 32, 32, 22, 31);
-    g.fill();
-  });

@@ -1,4 +1,4 @@
-/** Volume sliders, reachable from the menu and during a match. */
+/** Volume and battle options, reachable from the menu and during a match. */
 import { IconX } from '@tabler/icons-react';
 import { useEffect } from 'react';
 import { sfx } from '../audio/audio';
@@ -11,7 +11,7 @@ const SLIDERS: [keyof Volumes, string][] = [
 ];
 
 export function Settings() {
-  const { volumes, setVolume, openSettings } = useApp();
+  const { volumes, setVolume, openSettings, duels, danger, toggle } = useApp();
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -45,6 +45,17 @@ export function Settings() {
             />
             <b>{Math.round(volumes[key] * 100)}</b>
           </label>
+        ))}
+        {(
+          [
+            ['danger', 'Show enemy reach', danger],
+            ['duels', 'Show battle scenes', duels],
+          ] as const
+        ).map(([key, label, on]) => (
+          <button key={key} className="switch" role="switch" aria-checked={on} onClick={() => toggle(key)}>
+            <span>{label}</span>
+            <i />
+          </button>
         ))}
       </div>
     </div>

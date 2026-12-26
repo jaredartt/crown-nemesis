@@ -17,7 +17,10 @@ function unitValue(ctx: Ctx, s: GameState, u: Unit) {
   return v;
 }
 
-export function evaluate(ctx: Ctx, s: GameState, side: Side): number {
+export type Difficulty = 'easy' | 'normal' | 'hard';
+
+/** `careless` ignores what the other side could do back. */
+export function evaluate(ctx: Ctx, s: GameState, side: Side, careless = false): number {
   if (s.winner !== null) return s.winner === side ? 1e6 : -1e6;
   const foe: Side = side === 0 ? 1 : 0;
   const kings = [0, 1].map((o) => s.units.find((u) => u.owner === o && cardOf(ctx, u).type === 'king'));
@@ -57,7 +60,7 @@ export function evaluate(ctx: Ctx, s: GameState, side: Side): number {
     }
     return total;
   };
-  score -= danger(side);
+  if (!careless) score -= danger(side);
   score += danger(foe) * 0.15;
   return score;
 }
@@ -67,12 +70,15 @@ interface Plan {
   score: number;
 }
 
-/** The next action(s) for the side to play. A move and its action come back together. */
-export function chooseActions(ctx: Ctx, s: GameState): Action[] {
+interface Option extends Plan {
+  after: GameState;
+}
+
+/** Every move worth looking at, scored by the position it leaves. */
+function options(ctx: Ctx, s: GameState, careless: boolean): Option[] {
   const side = s.active;
   const player = s.players[side];
-  const base = evaluate(ctx, s, side);
-  let best: Plan = { actions: [{ type: 'endTurn' }], score: base + 0.05 };
+  const list: Option[] = [{ actions: [{ type: 'endTurn' }], score: evaluate(ctx, s, side, careless) + 0.05, after: s }];
 
   const consider = (actions: Action[], bias = 0) => {
     let state = s;
@@ -81,8 +87,7 @@ export function chooseActions(ctx: Ctx, s: GameState): Action[] {
       if (step.state === state) return; // illegal
       state = step.state;
     }
-    const score = evaluate(ctx, state, side) + bias;
-    if (score > best.score) best = { actions, score };
+    list.push({ actions, score: evaluate(ctx, state, side, careless) + bias, after: state });
   };
 
   for (const cardId of player.hand) {
@@ -116,6 +121,48 @@ export function chooseActions(ctx: Ctx, s: GameState): Action[] {
         for (const [tx, ty] of opts.tiles) consider([...prefix, { type: 'ability', uid: u.uid, x: tx, y: ty }], 1);
       else consider([...prefix, { type: 'ability', uid: u.uid }], 0.2);
     }
+  }
+
+  return list;
+}
+
+/** The first of the highest scores. */
+const top = <T extends Plan>(list: T[]) => list.reduce((a, b) => (b.score > a.score ? b : a));
+
+/** The position after the other side has answered with the pieces it has on the board. */
+function answered(ctx: Ctx, s: GameState): GameState {
+  let state = apply(ctx, s, { type: 'endTurn' }).state;
+  if (state.phase !== 'play') return state;
+  const foe = state.active;
+  state.players[foe].hand = []; // no peeking: its cards are unknown to us
+  state.players[foe].deck = [];
+  for (let i = 0; i < 5 && state.phase === 'play' && state.active === foe; i++) {
+    const best = top(options(ctx, state, false));
+    if (best.actions[0].type === 'endTurn') break;
+    state = best.after;
+  }
+  return state;
+}
+
+/** The next action(s) for the side to play. A move and its action come back together. */
+export function chooseActions(ctx: Ctx, s: GameState, level: Difficulty = 'normal', rand: () => number = Math.random): Action[] {
+  if (s.phase === 'placeKing') return [{ type: 'placeKing', x: Math.floor(rand() * ctx.rules.width) }];
+  const side = s.active;
+  const player = s.players[side];
+  const list = options(ctx, s, level === 'easy');
+
+  // easy plays by feel: every option is misjudged a little, so it often misses the best one
+  if (level === 'easy') for (const o of list.slice(1)) if (o.score < 1e5) o.score += (rand() - 0.5) * 14;
+  let best = top(list);
+
+  // hard looks at the answer each promising move would get
+  if (level === 'hard' && best.score < 1e5) {
+    const promising = [...list].sort((a, b) => b.score - a.score).slice(0, 8);
+    if (!promising.includes(list[0])) promising.push(list[0]);
+    best = top(promising.map((o) => {
+      const reply = answered(ctx, o.after === s ? s : o.after);
+      return { ...o, score: o.score * 0.35 + (evaluate(ctx, reply, side, true) + o.score - evaluate(ctx, o.after, side)) * 0.65 };
+    }));
   }
 
   // nothing better to do: swap out a card it can't afford yet

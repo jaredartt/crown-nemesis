@@ -3,14 +3,16 @@ import * as THREE from 'three';
 import { sfx } from '../audio/audio';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { statusDef } from '../engine/query';
-import type { Ctx, GameEvent, GameState, Side } from '../engine/types';
+import { DEFAULT_RULES } from '../engine/rules';
+import type { Ctx, GameEvent, GameState, Side, VfxName } from '../engine/types';
 import { arrowGeometry } from './arrow';
 import { Birds } from './birds';
 import { CameraRig, type Insets } from './camera';
-import { makeDecal, makeFlyingCard, makeTile, MARKS, rhombusTexture, TILE, TILT, REST_Y, Token, TOKEN, type MarkKind } from './meshes';
+import { makeDecal, makeFlyingCard, makeTile, MARKS, TILE, TILT, REST_Y, Token, TOKEN, type MarkKind } from './meshes';
 import { Sky } from './sky';
-import { loadImage, TEAM, tokenInfo } from './textures';
+import { loadImage, tokenInfo } from './textures';
 import { easeBack, easeIn, easeInOut, easeOut, easeOutSoft, linear, Tweens } from './tween';
+import { Effects } from './vfx';
 import { dress, dressScenery, windTime, type WindKind } from './wind';
 
 export interface Tile {
@@ -57,7 +59,8 @@ export class Stage {
   private crystals: THREE.Object3D[] = [];
   private birds = new Birds();
   private sky: Sky;
-  private shard = rhombusTexture();
+  private fx = new Effects(this.scene, this.tweens);
+  private casting?: VfxName; // the look chosen for the ability being played
   private observer: ResizeObserver;
   private frame = 0;
   private generation = 0; // bumped on reset so a stale animation stops itself
@@ -112,6 +115,7 @@ export class Stage {
 
   async load(onProgress: (k: number) => void) {
     const sky = this.sky.load();
+    const effects = this.fx.load();
     const gltf = await new GLTFLoader().loadAsync('models/environment.glb', (e) => onProgress(e.total ? e.loaded / e.total : 0.5));
     gltf.scene.traverse((o) => {
       if (o instanceof THREE.Mesh) {
@@ -129,7 +133,7 @@ export class Stage {
       dressScenery(part, wind);
     }
     this.scene.add(gltf.scene);
-    await sky;
+    await Promise.all([sky, effects]);
     // compile shaders now so the first turn doesn't stutter
     this.renderer.compile(this.scene, this.rig.camera);
     onProgress(1);
@@ -196,7 +200,22 @@ export class Stage {
 
   // ───────────────────────── input and view
 
-  private tileFromEvent(e: PointerEvent): Tile | null {
+  /** The board tile under a screen point. */
+  tileAt(clientX: number, clientY: number) {
+    return this.tileFromEvent({ clientX, clientY });
+  }
+
+  /** Where a tile (and the card standing on it) is on screen. */
+  tileRect(x: number, y: number): DOMRect {
+    const box = this.renderer.domElement.getBoundingClientRect();
+    const at = (dx: number, dz: number) => this.project(new V(this.wx(x) + dx, 0.1, this.wz(y) + dz));
+    const corners = [at(-0.45, -0.45), at(0.45, -0.45), at(-0.45, 0.45), at(0.45, 0.45)];
+    const xs = corners.map((c) => c.x + box.left);
+    const ys = corners.map((c) => c.y + box.top);
+    return new DOMRect(Math.min(...xs), Math.min(...ys), Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
+  }
+
+  private tileFromEvent(e: { clientX: number; clientY: number }): Tile | null {
     const rect = this.renderer.domElement.getBoundingClientRect();
     const ndc = new THREE.Vector2(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
     const ray = new THREE.Raycaster();
@@ -359,50 +378,6 @@ export class Stage {
     this.popups.appendChild(el);
   }
 
-  private shards(at: THREE.Vector3, color: string, count: number, spread: number, rise = 0.6, order = 30) {
-    for (let i = 0; i < count; i++) {
-      const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.shard, color, transparent: true, depthTest: false, toneMapped: false }));
-      sprite.position.copy(at);
-      sprite.renderOrder = order;
-      const size = 0.05 + Math.random() * 0.11;
-      const angle = Math.random() * Math.PI * 2;
-      const r = spread * (0.35 + Math.random() * 0.65);
-      const to = at.clone().add(new V(Math.cos(angle) * r, (Math.random() - 0.3) * r + rise, Math.sin(angle) * r * 0.6));
-      this.scene.add(sprite);
-      void this.tweens
-        .run(0.45 + Math.random() * 0.35, (k, t) => {
-          sprite.position.lerpVectors(at, to, k);
-          sprite.position.y -= t * t * rise * 0.8;
-          sprite.scale.setScalar(size * (1 - t * t));
-          sprite.material.rotation = t * 4;
-        })
-        .then(() => {
-          sprite.removeFromParent();
-          sprite.material.dispose();
-        });
-    }
-  }
-
-  private ring(at: THREE.Vector3, color: string, size = 1.1) {
-    const mesh = new THREE.Mesh(
-      new THREE.RingGeometry(0.4, 0.47, 4, 1),
-      new THREE.MeshBasicMaterial({ color, transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }),
-    );
-    mesh.rotation.x = -Math.PI / 2;
-    mesh.position.set(at.x, 0.02, at.z);
-    this.scene.add(mesh);
-    void this.tweens
-      .run(0.5, (k) => {
-        mesh.scale.setScalar(0.6 + k * size);
-        mesh.material.opacity = 1 - k;
-      })
-      .then(() => {
-        mesh.removeFromParent();
-        mesh.geometry.dispose();
-        mesh.material.dispose();
-      });
-  }
-
   private fly(obj: THREE.Object3D, to: Pose, duration: number, arc = 0, ease = easeOut) {
     const p = obj.position.clone();
     const q = obj.quaternion.clone();
@@ -458,7 +433,7 @@ export class Stage {
     token.group.visible = false;
     const flying = makeFlyingCard(token.card, e.side);
     this.scene.add(flying.mesh);
-    const from = e.fromHand && token.card.type !== 'king' ? this.handPose(e.side) : { p: rest.clone().add(new V(0, 3.4, e.side === 0 ? 1.6 : -1.6)), q: flat, s: 1.1 };
+    const from = e.fromHand ? this.handPose(e.side) : { p: rest.clone().add(new V(0, 3.4, e.side === 0 ? 1.6 : -1.6)), q: flat, s: 1.1 };
     flying.mesh.position.copy(from.p);
     flying.mesh.quaternion.copy(from.q);
     flying.mesh.scale.setScalar(from.s);
@@ -469,7 +444,8 @@ export class Stage {
       q: new THREE.Quaternion().setFromEuler(new THREE.Euler(0.62, 0, 0)),
       s: 1.22,
     };
-    await this.fly(flying.mesh, hover, 0.5, 0.35, easeOutSoft);
+    if (e.side === 1 && e.fromHand) await this.carry(flying.mesh, hover);
+    else await this.fly(flying.mesh, hover, e.fromHand ? 0.28 : 0.5, e.fromHand ? 0.1 : 0.35, easeOutSoft);
     await this.tweens.wait(0.16);
     // the tall card crops itself into a square as it comes down
     const start = flying.mesh.position.clone();
@@ -489,10 +465,32 @@ export class Stage {
     flying.dispose();
     token.group.visible = true;
     sfx('summon');
-    this.ring(rest, TEAM[e.side], 1.3);
-    this.shards(rest.clone().setY(0.1), '#ffffff', 10, 0.8, 0.25);
+    void this.fx.play(e.side === 0 ? 'ring' : 'firering', rest.clone().setY(0.04), { size: 1.9, flat: true, grow: 0.4 });
+    void this.fx.play('smoke', rest.clone().setY(0.15), { size: 1.5, opacity: 0.55, grow: 0.5 });
     this.rig.shake(0.05);
     await this.tweens.run(0.22, (k) => token.group.scale.setScalar(1 + 0.12 * (1 - k)), easeBack);
+  }
+
+  /** The rival drags its card in from the top of the screen: slow enough to follow, leaning into the pull. */
+  private async carry(mesh: THREE.Object3D, to: Pose) {
+    const p = mesh.position.clone();
+    const q = mesh.quaternion.clone();
+    const s = mesh.scale.x;
+    const side = to.p.x >= 0 ? -1 : 1;
+    const bend = p.clone().lerp(to.p, 0.55).add(new V(side * 0.9, 0.5, 0));
+    const forward = new V(0, 0, 1);
+    await this.tweens.run(
+      1.05,
+      (k) => {
+        const a = p.clone().lerp(bend, k);
+        const b = bend.clone().lerp(to.p, k);
+        mesh.position.lerpVectors(a, b, k);
+        mesh.quaternion.slerpQuaternions(q, to.q, k);
+        mesh.rotateOnWorldAxis(forward, side * Math.sin(k * Math.PI) * 0.22);
+        mesh.scale.setScalar(s + (to.s - s) * k);
+      },
+      easeInOut,
+    );
   }
 
   private async useItem(e: Extract<GameEvent, { type: 'item' }>) {
@@ -517,8 +515,7 @@ export class Stage {
     await this.fly(flying.mesh, { p: target.group.position.clone().setY(0.3), q: over.q, s: 0.1 }, 0.22, 0, easeIn);
     flying.dispose();
     sfx('magic');
-    this.shards(target.group.position.clone().setY(0.4), '#ffffff', 16, 0.9);
-    this.ring(target.group.position, '#ffffff', 1.4);
+    void this.fx.play('vortex', this.over(target), { size: 1.8 });
   }
 
   private async move(uid: number, path: [number, number][]) {
@@ -541,7 +538,7 @@ export class Stage {
         x === tx && y === ty ? easeOut : linear,
       );
     }
-    this.ring(token.group.position, TEAM[token.info.owner], 0.7);
+    void this.fx.play('smoke', token.group.position.clone().setY(0.08), { size: 0.9, opacity: 0.4, grow: 0.5, duration: 0.4 });
   }
 
   /** Show a move before it is committed. */
@@ -549,43 +546,41 @@ export class Stage {
     await this.move(uid, path);
   }
 
-  private async orb(from: THREE.Vector3, to: THREE.Vector3, color: string) {
-    const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.shard, color, depthTest: false, transparent: true, toneMapped: false }));
-    sprite.renderOrder = 25;
-    this.scene.add(sprite);
-    const a = from.clone().setY(0.4);
-    const b = to.clone().setY(0.35);
-    let step = 0;
-    await this.tweens.run(
-      0.42,
-      (k) => {
-        sprite.position.lerpVectors(a, b, k);
-        sprite.position.y += Math.sin(k * Math.PI) * 0.9;
-        sprite.scale.setScalar(0.3 - k * 0.08);
-        sprite.material.rotation += 0.2;
-        if (step++ % 3 === 0) this.shards(sprite.position.clone(), color, 1, 0.15, 0);
-      },
-      easeInOut,
-    );
-    sprite.removeFromParent();
-    sprite.material.dispose();
-    this.shards(b, color, 8, 0.5, 0.2);
+  /** Where an effect on this card is drawn. */
+  private over(token: Token) {
+    return token.group.position.clone().add(new V(0, 0.25, 0));
+  }
+
+  /** A status's own effect; saves made before effects existed fall back to the standard one. */
+  private statusEffect(id: string): VfxName {
+    const def = statusDef(this.ctx, id);
+    return def?.vfx ?? DEFAULT_RULES.statuses.find((s) => s.id === id)?.vfx ?? (def?.negative ? 'venom' : 'ring');
+  }
+
+  private strikeEffect(token: Token, e: Extract<GameEvent, { type: 'hit' }>) {
+    const blow = e.kind === 'attack' || e.kind === 'counter';
+    const name = blow ? (e.kind === 'counter' ? 'impact' : 'hit') : e.status ? this.statusEffect(e.status) : (this.casting ?? 'burst');
+    void this.fx.play(name, this.over(token), { size: 1.5 });
   }
 
   private async ability(e: Extract<GameEvent, { type: 'ability' }>) {
     const source = this.tokens.get(e.uid);
     if (!source) return;
     const side = source.info.owner;
+    this.casting = source.card.ability?.vfx;
     this.on.banner({ text: e.name, side, kind: 'ability' });
     sfx('magic');
-    this.ring(source.group.position, '#ffd874', 1.2);
-    const base = source.group.position.clone();
+    const at = source.group.position.clone();
+    void this.fx.play(side === 0 ? 'ring' : 'firering', at.clone().setY(0.04), { size: 1.9, flat: true, grow: 0.4 });
+    void this.fx.play('vortex', this.over(source), { size: 1.3, opacity: 0.85 });
     await this.tweens.run(0.34, (k) => {
-      source.group.position.y = base.y + Math.sin(k * Math.PI) * 0.35;
+      source.group.position.y = at.y + Math.sin(k * Math.PI) * 0.35;
       source.group.scale.setScalar(1 + Math.sin(k * Math.PI) * 0.14);
     });
     const others = e.targets.filter((t) => t !== e.uid).map((t) => this.tokens.get(t)).filter(Boolean) as Token[];
-    await Promise.all(others.map((t) => this.orb(source.group.position, t.group.position, t.info.owner === side ? '#8ff0c4' : '#ff8ba0')));
+    await Promise.all(others.map((t) => this.fx.play('stars', this.over(source), { to: this.over(t), size: 0.8, duration: 0.42 })));
+    // a chosen look plays on everything touched, even when the ability only moves or boosts it
+    if (this.casting) for (const t of others.length ? others : [source]) void this.fx.play(this.casting, this.over(t), { size: 1.5 });
   }
 
   private async hit(e: Extract<GameEvent, { type: 'hit' }>) {
@@ -595,7 +590,7 @@ export class Stage {
     const def = e.status ? statusDef(this.ctx, e.status) : undefined;
     this.popup(token.group.position, e.amount ? `-${e.amount}` : '0', 'damage', def?.color);
     sfx(def ? 'status' : 'hit');
-    this.shards(token.group.position.clone().setY(0.35), def?.color ?? '#ffffff', 6 + e.amount * 2, 0.6, 0.3);
+    this.strikeEffect(token, e);
     if (e.amount) this.rig.shake(0.03 + e.amount * 0.012);
     const base = token.group.position.clone();
     await this.tweens.run(0.24, (_, t) => (token.group.position.x = base.x + Math.sin(t * 30) * 0.07 * (1 - t)), linear);
@@ -608,7 +603,7 @@ export class Stage {
     token.update({ life: e.life });
     this.popup(token.group.position, `+${e.amount}`, 'heal');
     sfx('heal');
-    this.shards(token.group.position.clone().setY(0.15), '#8ff0c4', 12, 0.5, 0.9);
+    void this.fx.play(this.casting ?? 'rise', this.over(token), { size: 1.25, color: this.casting ? '#ffffff' : '#7dffb0' });
     await this.tweens.wait(0.22);
   }
 
@@ -621,7 +616,7 @@ export class Stage {
     if (!e.on) return;
     sfx(e.status === this.ctx.rules.guardStatus ? 'defend' : 'status');
     this.popup(token.group.position, def.name, 'word', def.color);
-    this.ring(token.group.position, def.color, 1);
+    void this.fx.play(this.casting ?? this.statusEffect(e.status), this.over(token), { size: 1.45 });
     await this.tweens.wait(0.26);
   }
 
@@ -631,8 +626,8 @@ export class Stage {
     sfx('death');
     this.tokens.delete(uid);
     const at = token.group.position.clone();
-    this.shards(at.clone().add(new V(0, 0.2, 0)), TEAM[token.info.owner], 26, 1.2, 0.8);
-    this.shards(at.clone().add(new V(0, 0.2, 0)), '#ffffff', 12, 0.8, 0.6);
+    void this.fx.play('burst', this.over(token), { size: 2 });
+    void this.fx.play('smoke', this.over(token), { size: 1.7, opacity: 0.8, grow: 0.5, duration: 0.85 });
     const s = token.group.scale.x;
     await this.tweens.run(0.38, (k) => {
       token.group.scale.setScalar(s * (1 - k));
@@ -716,8 +711,7 @@ export class Stage {
         sfx('hit');
         this.popup(there.p, e.amount ? `-${e.amount}` : '0', 'damage big');
         const spark = there.p.clone().lerp(impact, 0.45);
-        this.shards(spark, '#ffffff', 14, 0.55, 0.15);
-        this.shards(spark, TEAM[striker.info.owner], 10, 0.75, 0.15);
+        void this.fx.play(e.kind === 'counter' ? 'impact' : 'hit', spark, { size: 1.5 * home.s });
         this.rig.shake(0.045 + e.amount * 0.014);
         const away = there.p.clone().lerp(home.p, -0.1);
         await this.tweens.wait(0.06); // hit stop
@@ -734,7 +728,7 @@ export class Stage {
         hud();
         this.popup(t.group.position, `-${e.amount}`, 'damage big', def?.color);
         sfx(def ? 'status' : 'hit');
-        this.shards(t.group.position.clone(), def?.color ?? '#ffffff', 10, 0.5, 0.2);
+        this.strikeEffect(t, e);
         await this.tweens.wait(0.32);
       } else if (e.type === 'status') await this.status(e).then(hud);
       else if (e.type === 'heal') await this.heal(e).then(hud);
@@ -780,6 +774,7 @@ export class Stage {
 
   async play(events: GameEvent[], after: GameState) {
     const generation = this.generation;
+    this.casting = undefined;
     for (let i = 0; i < events.length && generation === this.generation; ) {
       const e = events[i];
       if (e.type === 'attack') {
@@ -811,7 +806,10 @@ export class Stage {
           break;
         case 'buff': {
           const token = this.tokens.get(e.to);
-          if (token) this.popup(token.group.position, `${e.amount > 0 ? '+' : ''}${e.amount} ${e.stat}`, 'word', '#ffd874');
+          if (token) {
+            this.popup(token.group.position, `${e.amount > 0 ? '+' : ''}${e.amount} ${e.stat}`, 'word', '#ffd874');
+            void this.fx.play('rise', this.over(token), { size: 1.2, color: e.amount > 0 ? '#ffd874' : '#ff8ba0' });
+          }
           await this.tweens.wait(0.25);
           break;
         }
