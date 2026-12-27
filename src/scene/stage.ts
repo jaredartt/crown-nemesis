@@ -6,7 +6,6 @@ import { DEFAULT_RULES } from '../engine/rules';
 import type { Ctx, GameEvent, GameState, Side, VfxName } from '../engine/types';
 import { arrowGeometry } from './arrow';
 import { Motes, Torches } from './atmosphere';
-import { cardNight } from './cardlight';
 import { Focus, FRONT_LAYER } from './focus';
 import { Glow } from './glow';
 import { setGrade } from './grade';
@@ -328,7 +327,6 @@ export class Stage {
       token.face.scale.setScalar(on ? 1.07 + Math.sin(this.time * 5) * 0.035 : 1);
       token.face.position.y = on ? 0.07 : 0.02;
     }
-    cardNight.value = this.sky.night;
     this.draw();
     // fire and crystals bloom more after dark, and not at all through the dimming of a close-up
     const bloom = this.map === 'white' ? 0.95 + this.sky.night * 0.55 : 0.6 + this.sky.night * 0.55;

@@ -10,6 +10,14 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.20',
+    date: '2026-12-27',
+    notes: [
+      'The drawings on the board are back in their own colours, with no light, shading or shadows over them.',
+      'The soft shadow round the edge of each card stays.',
+    ],
+  },
+  {
     version: '0.19',
     date: '2026-12-27',
     notes: [

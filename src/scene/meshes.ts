@@ -3,8 +3,7 @@ import * as THREE from 'three';
 import type { CardDef } from '../engine/types';
 import { FRONT_LAYER } from './focus';
 import type { Dice } from './random';
-import { cardMaterial } from './cardlight';
-import { canvasTexture, CORNER, paintBack, paintCard, paintMarks, paintToken, type TokenInfo } from './textures';
+import { canvasTexture, CORNER, paintBack, paintCard, paintToken, type TokenInfo } from './textures';
 
 export const TILE = 1.08;
 export const TOKEN = 0.9; // a little smaller than its square, so the board shows between cards
@@ -128,10 +127,8 @@ export class Token {
   group = new THREE.Group();
   private canvas: HTMLCanvasElement;
   private texture: THREE.CanvasTexture;
-  private marks: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
-  private marksTexture: THREE.CanvasTexture;
   private shadow: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
-  face: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshLambertMaterial>;
+  face: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
 
   constructor(
     public uid: number,
@@ -142,14 +139,9 @@ export class Token {
   ) {
     this.texture = canvasTexture(384, 384, (c) => paintToken(c, card, info));
     this.canvas = this.texture.image as HTMLCanvasElement;
-    // a flat card with no thickness, a soft shadow round its edges, and the scenery's shadows falling on it
-    this.face = new THREE.Mesh(faceGeo, cardMaterial(card, this.texture));
-    this.face.receiveShadow = true;
+    // a flat card with a soft shadow round its edges; the picture itself is never lit or shaded
+    this.face = new THREE.Mesh(faceGeo, new THREE.MeshBasicMaterial({ map: this.texture, transparent: true, alphaTest: 0.5, toneMapped: false }));
     this.face.position.y = 0.02;
-    this.marksTexture = canvasTexture(384, 384, (c) => paintMarks(c, info));
-    this.marks = new THREE.Mesh(faceGeo, new THREE.MeshBasicMaterial({ map: this.marksTexture, transparent: true, depthWrite: false, toneMapped: false }));
-    this.marks.position.y = 0.002;
-    this.face.add(this.marks);
     shadowTex ??= canvasTexture(128, 128, paintShadow);
     this.shadow = new THREE.Mesh(shadowGeo, new THREE.MeshBasicMaterial({ map: shadowTex, color: '#000000', transparent: true, opacity: 0.55, depthWrite: false, toneMapped: false }));
     // level with the ground though the card leans, and drawn a touch towards the player
@@ -162,22 +154,18 @@ export class Token {
   update(patch: Partial<TokenInfo>) {
     Object.assign(this.info, patch);
     paintToken(this.canvas, this.card, this.info);
-    paintMarks(this.marksTexture.image as HTMLCanvasElement, this.info);
-    this.texture.needsUpdate = this.marksTexture.needsUpdate = true;
+    this.texture.needsUpdate = true;
   }
 
   setOrder(order: number) {
     this.face.renderOrder = order;
-    this.marks.renderOrder = order + 0.1;
     this.shadow.renderOrder = order - 0.1;
   }
 
   dispose() {
     this.group.removeFromParent();
     this.texture.dispose();
-    this.marksTexture.dispose();
-    this.face.material.dispose(); // the relief map stays: other copies of the card share it
-    this.marks.material.dispose();
+    this.face.material.dispose();
     this.shadow.material.dispose();
   }
 }
