@@ -45,13 +45,11 @@ const paintMark = (canvas: HTMLCanvasElement) => {
   const g = canvas.getContext('2d')!;
   const s = canvas.width;
   g.clearRect(0, 0, s, s);
-  g.fillStyle = 'rgba(255,255,255,.55)';
-  g.strokeStyle = '#ffffff';
-  g.lineWidth = s * 0.045;
+  // a flat wash of colour, with no frame round it
+  g.fillStyle = 'rgba(255,255,255,.72)';
   g.beginPath();
   g.roundRect(s * 0.04, s * 0.04, s * 0.92, s * 0.92, s * 0.045);
   g.fill();
-  g.stroke();
 };
 const paintCursor = (canvas: HTMLCanvasElement) => {
   const g = canvas.getContext('2d')!;

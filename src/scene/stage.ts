@@ -490,6 +490,15 @@ export class Stage {
     this.rig.setInsets(insets);
   }
 
+  /** A lap of the table before a match; see the camera. */
+  flyover(delay: number, duration: number) {
+    this.rig.flyover(delay, duration);
+  }
+
+  endFlyover() {
+    this.rig.endFlyover();
+  }
+
   setHandOrigin(rect: DOMRect | null) {
     this.handOrigin = rect;
   }

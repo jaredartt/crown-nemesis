@@ -12,6 +12,7 @@ import type { Side } from '../engine/types';
 import type { Stage } from '../scene/stage';
 import { useNet } from '../net/client';
 import { useApp } from '../store/app';
+import { useIntro } from '../store/intro';
 import {
   cancel, canSwap, chooseMenu, clearPinned, clickHand, confirm, endDrag, endTurn, holdCard, hoverHand, leaveBattle, menuOptions, moveDrag, pressSwap, nextLesson,
   refresh, releaseHold, startBattle, startDrag, TURN_WARNING, useBattle,
@@ -22,6 +23,7 @@ import { Chat, ChatButton } from './Chat';
 import { rich } from './marks';
 import { History } from './History';
 import { RankLine } from './Rank';
+import { Versus } from './Versus';
 import { Zooms } from './Zoom';
 
 function useWindowSize() {
@@ -103,6 +105,7 @@ export function Battle({ stage }: { stage: Stage }) {
   const { state, shown, ctx, busy, selection, banner, duel, swapping, clock, drag, ending, online, coach } = useBattle();
   const { duels, danger, openSettings } = useApp();
   const lesson = coach ? LESSONS[coach.step] : null;
+  const presenting = useIntro((s) => !!s.intro);
   const teaching = !!coach;
   const dragging = useCardDrag();
   const [w, h] = useWindowSize();
@@ -182,8 +185,10 @@ export function Battle({ stage }: { stage: Stage }) {
   const swappable = !!drag && !drag.king && canSwap();
 
   return (
+    <>
+    <Versus />
     <div
-      className={`battle ${watching ? 'spectating' : ''} ${lesson?.button && !busy ? `teach-${lesson.button}` : ''}`}
+      className={`battle ${presenting ? 'presenting' : ''} ${watching ? 'spectating' : ''} ${lesson?.button && !busy ? `teach-${lesson.button}` : ''}`}
       style={{ ['--hand-w' as string]: `${cardW}px`, ['--top-h' as string]: `${bars[0]}px`, ['--dock-h' as string]: `${bars[1]}px` }}
       onContextMenu={(e) => e.preventDefault()}
     >
@@ -346,6 +351,7 @@ export function Battle({ stage }: { stage: Stage }) {
 
       {over && <Result />}
     </div>
+    </>
   );
 }
 

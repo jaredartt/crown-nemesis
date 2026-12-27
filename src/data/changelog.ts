@@ -10,6 +10,14 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.13',
+    date: '2026-12-27',
+    notes: [
+      'A new opening: see who you face, then fly once round the table. Tap to skip it.',
+      'No more coloured borders, anywhere. The colour of the life bar says whose a card is.',
+    ],
+  },
+  {
     version: '0.12',
     date: '2026-12-27',
     notes: [

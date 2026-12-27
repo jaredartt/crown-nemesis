@@ -137,18 +137,11 @@ export function paintToken(canvas: HTMLCanvasElement, card: CardDef, info: Token
   }
   g.restore();
 
-  // the team's colour, with a hair of black inside and out so it reads on any stone
-  g.lineWidth = 12 * u;
-  g.strokeStyle = info.spent ? '#6d6577' : TEAM[info.owner];
-  const edge = (inset: number) => {
-    roundRect(g, inset * u, inset * u, S - 2 * inset * u, S - 2 * inset * u, S * CORNER - inset * u * 0.7);
-    g.stroke();
-  };
-  edge(8);
-  g.lineWidth = 4 * u;
+  // a thin black edge and nothing else: whose it is shows in the colour of the life bar
+  g.lineWidth = 6 * u;
   g.strokeStyle = '#0c0912';
-  edge(2);
-  edge(16);
+  roundRect(g, 3 * u, 3 * u, S - 6 * u, S - 6 * u, S * CORNER - 2 * u);
+  g.stroke();
 
   // life: one continuous skewed bar, never a number
   const x0 = 46 * u;
@@ -181,7 +174,7 @@ export function paintToken(canvas: HTMLCanvasElement, card: CardDef, info: Token
 
   if (info.king) {
     g.fillStyle = '#0c0912';
-    rhombusPath(g, S / 2, 40 * u, 34 * u, 34 * u);
+    rhombusPath(g, S / 2, 40 * u, 27 * u, 27 * u);
     g.fill();
     g.fillStyle = TEAM[info.owner];
     rhombusPath(g, S / 2, 40 * u, 20 * u, 20 * u);
@@ -192,7 +185,7 @@ export function paintToken(canvas: HTMLCanvasElement, card: CardDef, info: Token
     const cx = S - 66 * u;
     const cy = 68 * u + i * 90 * u;
     g.fillStyle = '#0c0912';
-    rhombusPath(g, cx, cy, 52 * u, 52 * u);
+    rhombusPath(g, cx, cy, 48 * u, 48 * u);
     g.fill();
     g.fillStyle = s.color;
     rhombusPath(g, cx, cy, 43 * u, 43 * u);
@@ -240,6 +233,7 @@ export function paintCard(canvas: HTMLCanvasElement, card: CardDef, owner: 0 | 1
     size -= 1;
   } while (g.measureText(card.name).width > W * 0.82 && size > 8);
   g.fillText(card.name, W / 2, H * 0.86);
+  if (card.type === 'king' || card.token) return; // no price, as in the hand
   g.fillStyle = TEAM[owner];
   rhombusPath(g, W * 0.15, W * 0.16, W * 0.11, W * 0.11);
   g.fill();
@@ -335,9 +329,6 @@ export function paintBack(canvas: HTMLCanvasElement, owner: 0 | 1, id?: string) 
     g.globalAlpha = back.pattern === 'rays' ? 0.14 : back.pattern === 'season' ? 0.85 : 0.34;
     pattern(g, back, W, H);
     g.restore();
-    g.strokeStyle = back.trim;
-    g.lineWidth = W * 0.014;
-    g.strokeRect(W * 0.07, W * 0.07, W * 0.86, H - W * 0.14);
     // a clear field for the emblem
     g.fillStyle = back.ink;
     rhombusPath(g, W / 2, H / 2, W * 0.3, W * 0.3);

@@ -20,6 +20,7 @@ import { onBoard } from '../net/settings';
 import type { Banner, DuelSide, Stage, Tile } from '../scene/stage';
 import type { MarkKind } from '../scene/meshes';
 import { currentCtx, deckProblem, useApp } from './app';
+import { cancelIntro, playIntro, type Fighter } from './intro';
 import { addEntries, describeAction, type HistoryEntry } from './history';
 
 export interface PreviewRef {
@@ -181,17 +182,31 @@ export function startBattle() {
   stage.sync(state);
   // the computer plays under a name and a picture of its own, like anyone else
   const faces = Object.keys(ctx.lib);
-  set({ ...initial(), ctx, state, shown: state, rival: { name: botName(Math.random()), avatar: faces[Math.floor(Math.random() * faces.length)] } });
+  const bot = { name: botName(Math.random()), avatar: faces[Math.floor(Math.random() * faces.length)] };
+  set({ ...initial(), ctx, state, shown: state, rival: bot, busy: true });
   startClock();
   stage.setMode('battle');
   app.go('battle');
-  refresh();
-  if (state.active === 0) announce('Your turn', 0);
-  else {
-    announce("Rival's turn", 1);
-    void enemyTurn(1100);
-  }
+  const mine = session;
+  void playIntro(stage, fighter(ctx, app.player || 'You', app.avatar, deck.kingId), fighter(ctx, bot.name, bot.avatar, rival.kingId)).then(() => {
+    if (mine !== session) return;
+    set({ busy: false });
+    refresh();
+    if (state.active === 0) announce('Your turn', 0);
+    else {
+      announce("Rival's turn", 1);
+      void enemyTurn(1100);
+    }
+  });
 }
+
+/** One side of the screen before a match: their own picture if they chose one, else their king. */
+const fighter = (ctx: Ctx, name: string, avatar: string, kingId: string, more?: Pick<Fighter, 'mmr' | 'title'>): Fighter => ({
+  name,
+  face: ctx.lib[avatar] ?? ctx.lib[kingId],
+  king: ctx.lib[kingId],
+  ...more,
+});
 
 /** The training battle: everything is set up in advance and the rival follows a script. */
 export function startTutorial() {
@@ -210,10 +225,15 @@ export function startTutorial() {
   stage.backs = [];
   void stage.prepare();
   stage.sync(state);
-  set({ ...initial(), ctx, state, shown: state, coach: { step: 0, miss: 0 }, rival: { name: 'Sparring Bot', avatar: state.players[1].kingId } });
+  set({ ...initial(), ctx, state, shown: state, coach: { step: 0, miss: 0 }, rival: { name: 'Sparring Bot', avatar: state.players[1].kingId }, busy: true });
   stage.setMode('battle');
   app.go('battle');
-  refresh();
+  const mine = session;
+  void playIntro(stage, fighter(ctx, app.player || 'You', app.avatar, state.players[0].kingId), fighter(ctx, 'Sparring Bot', '', state.players[1].kingId)).then(() => {
+    if (mine !== session) return;
+    set({ busy: false });
+    refresh();
+  });
 }
 
 export function nextLesson() {
@@ -258,6 +278,7 @@ export function leaveBattle() {
   if (online) send({ t: 'leave' }); // and stop hearing its chat
   session++;
   lane = Promise.resolve();
+  cancelIntro();
   stopClock();
   canon = null;
   stage?.reset();
@@ -358,10 +379,22 @@ function startOnline(match: MatchSetup, side: Side | null) {
   stage.setMode('battle');
   app.go('battle');
   rebuild(match.actions);
-  if (!match.actions.length) {
-    const first = get().state!.active;
-    announce(stage.turnText[first], first);
-  }
+  if (match.actions.length) return cancelIntro(); // joined part way: no ceremony
+  const first = get().state!.active;
+  const mine = session;
+  const kings = pair(match.decks).map((d) => d.kingId);
+  const at = (i: 0 | 1) => fighter(ctx, online.names[i], online.avatars[i], kings[i], { mmr: online.mmr[i], title: online.titles[i] });
+  const intro = playIntro(stage, at(0), at(1));
+  set({ busy: true });
+  const { turnText } = stage;
+  // the rival's first orders wait in line behind the ceremony
+  void inLane(async () => {
+    await intro;
+    if (mine !== session) return;
+    set({ busy: false });
+    refresh();
+    announce(turnText[first], first);
+  });
 }
 
 /** A chat line with its chair turned to match the board. */

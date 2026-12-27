@@ -32,6 +32,7 @@ export class CameraRig {
   private zoom = 1; // 1 shows the whole board
   private pan = new THREE.Vector2(); // where a zoomed view has been dragged to (x, z)
   private nimble = 0; // seconds left of following the fingers closely
+  private flight: { from: number; duration: number } | null = null; // a lap of the table, in performance time
 
   resize(width: number, height: number) {
     this.width = width;
@@ -49,6 +50,7 @@ export class CameraRig {
    */
   zoomBy(factor: number, nx?: number, ny?: number) {
     const [min, max] = this.limits;
+    if (this.flight) return;
     const next = THREE.MathUtils.clamp(this.zoom * factor, min, max);
     if (next === this.zoom || this.frozen) return;
     if (nx !== undefined && ny !== undefined) {
@@ -67,7 +69,7 @@ export class CameraRig {
 
   /** Drag the view by this many screen pixels. */
   panBy(dx: number, dy: number) {
-    if (this.frozen) return;
+    if (this.frozen || this.flight) return;
     const distance = this.position.distanceTo(this.target);
     const perPixel = (2 * distance * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2))) / this.height;
     const lean = Math.sin(Math.atan2(this.home.y, this.home.z - this.homeTarget.z)); // ground runs away from the eye
@@ -111,6 +113,33 @@ export class CameraRig {
     this.resetView();
     this.position.set(-7, 14, 13);
     this.target.set(0, 0, -1);
+  }
+
+  /** Once round the table and into the seat: hold at the start for `delay`, then fly for `duration` (ms). */
+  flyover(delay: number, duration: number) {
+    this.resetView();
+    this.eased = this.distance = 1;
+    this.flight = { from: performance.now() + delay, duration };
+  }
+
+  /** Stop flying; the ordinary damping glides the rest of the way. */
+  endFlyover() {
+    this.flight = null;
+  }
+
+  /** Where the lap has got to: a full turn that starts wide and low behind the rival and settles at home. */
+  private fly(t: number) {
+    // eases out of the start and, more gently, into the seat
+    const k = t < 0.4 ? 0.4 * Math.pow(t / 0.4, 2) : 1 - 0.6 * Math.pow((1 - t) / 0.6, 3);
+    const seat = this.home.clone().sub(this.homeTarget);
+    const radius = seat.length();
+    const height = Math.asin(seat.y / radius);
+    const azimuth = (1 - k) * Math.PI * 1.75;
+    const rise = k * k * (3 - 2 * k);
+    const elevation = THREE.MathUtils.lerp(THREE.MathUtils.degToRad(17), height, rise);
+    const reach = radius * (1 + 0.32 * Math.sin(Math.PI * Math.min(1, k * 1.15)) - 0.12 * (1 - rise));
+    this.target.set(0, 0.35, 0).lerp(this.homeTarget, rise);
+    this.position.set(Math.sin(azimuth) * Math.cos(elevation), Math.sin(elevation), Math.cos(azimuth) * Math.cos(elevation)).multiplyScalar(reach).add(this.target);
   }
 
   /** Find the closest viewpoint that keeps the whole board inside the area the HUD leaves free. */
@@ -191,7 +220,12 @@ export class CameraRig {
     // It moves only when you zoom or drag it, and then it keeps up with your hand.
     this.nimble = Math.max(0, this.nimble - dt);
     const k = 1 - Math.exp(-dt * (this.nimble ? 14 : 3.2));
-    if (!this.frozen) {
+    const flight = this.mode === 'battle' ? this.flight : null;
+    if (flight) {
+      const t = THREE.MathUtils.clamp((performance.now() - flight.from) / flight.duration, 0, 1);
+      this.fly(t);
+      if (t === 1) this.flight = null;
+    } else if (!this.frozen) {
       this.position.lerp(goal, k);
       this.target.lerp(target, k);
     }
