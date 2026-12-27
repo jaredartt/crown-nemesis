@@ -38,7 +38,7 @@ Edits are saved in your browser only. Use **Export** and **Import** to move them
 
 ## Online play
 
-`server/` is a Cloudflare Worker with one Durable Object: accounts, ratings, matchmaking and spectating. It runs the same rules engine as the browser, so it checks every move. It runs at `https://crown-nemesis.crown-nemesis-server.workers.dev`, and `.env.production` points the live game there.
+`server/` is a Cloudflare Worker with one Durable Object: accounts, MMR, matchmaking, match chat and spectating. It runs the same rules engine as the browser, so it checks every move. It runs at `https://crown-nemesis.crown-nemesis-server.workers.dev`, and `.env.production` points the live game there.
 
 ```bash
 cd server
@@ -48,6 +48,8 @@ VITE_SERVER=http://127.0.0.1:8787 npm run dev   # in the project root, to point 
 npx vite-node server/e2e.ts        # from the root: two players and a watcher play a whole match
 npx vite-node server/bot.ts        # from the root: an opponent to try the screens against
 ```
+
+**MMR** (`src/net/mmr.ts`) follows the system Rocket League is understood to use: a TrueSkill-style skill and uncertainty per player, shown as `mu × 20 + 100`. Everyone starts at 600, the first 10 matches are placements, and settled equals win or lose 10. Psyonix has never published its formula, so this is a close copy, not the original. After 10 seconds without a player, a bot with a similar MMR steps in, and that match counts for half.
 
 **Deploy the server again whenever cards or rules change** (`npm run deploy` in `server/`, signed in to its Cloudflare account), or online matches will refuse to start. It waits for running matches to end first (`-- --now` skips the wait). Players with the game open are asked to update once they are not in a match.
 

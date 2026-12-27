@@ -9,10 +9,12 @@ import type { Action, Ctx, Side } from '../engine/types';
 /** Online matches are always played with the published cards, never with Workshop edits. */
 export const ONLINE_CTX: Ctx = { lib: DEFAULT_LIBRARY, rules: DEFAULT_RULES };
 
-/** Changes whenever a card or rule does, so two different builds never play each other. */
+const PROTOCOL = 2; // raise when the messages below change shape
+
+/** Changes whenever a card, a rule or a message does, so two different builds never play each other. */
 export const CARDS_VERSION = (() => {
   let h = 2166136261;
-  for (const ch of JSON.stringify(ONLINE_CTX)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+  for (const ch of JSON.stringify([ONLINE_CTX, PROTOCOL])) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
   return (h >>> 0).toString(36);
 })();
 
@@ -33,7 +35,7 @@ export type Provider = 'google' | 'discord';
 
 export interface Account {
   name: string;
-  rating: number;
+  mmr: number;
   wins: number;
   losses: number;
   linked?: Provider[]; // other ways this player can sign in
@@ -43,7 +45,7 @@ export interface Account {
 export interface LiveMatch {
   id: string;
   names: [string, string];
-  ratings: [number, number];
+  mmr: [number, number];
   avatars?: [string, string];
   turn: number;
   watchers: number;
@@ -54,12 +56,22 @@ export interface MatchSetup {
   seed: number;
   decks: [Deck, Deck];
   names: [string, string];
-  ratings: [number, number];
+  mmr: [number, number];
+  bot?: Side; // the chair a computer sits in
+  chat?: ChatLine[]; // said so far, when joining late
   avatars?: [string, string]; // card ids, empty when never chosen
   actions: Action[]; // empty for a new match, the story so far when joining late
 }
 
 export type OverReason = 'king' | 'resign' | 'left' | 'timeout';
+
+export const CHAT_MAX = 140; // characters in one message
+
+export interface ChatLine {
+  from: string;
+  text: string;
+  side?: Side; // the chair of a player; absent for spectators
+}
 
 export type ClientMessage =
   | { t: 'hello'; token: string | null }
@@ -68,9 +80,10 @@ export type ClientMessage =
   | { t: 'avatar'; card: string }
   | { t: 'action'; match: string; n: number; action: Action }
   | { t: 'resign'; match: string }
+  | { t: 'chat'; match: string; text: string }
   | { t: 'list' }
   | { t: 'watch'; match: string }
-  | { t: 'leave' }; // stop watching, or stop listening for the list
+  | { t: 'leave' }; // stop watching, leave a finished match's chat, or stop listening for the list
 
 export type ServerMessage =
   | { t: 'welcome'; me: Account | null }
@@ -79,6 +92,7 @@ export type ServerMessage =
   | ({ t: 'watching' } & MatchSetup)
   | { t: 'action'; match: string; n: number; action: Action }
   | { t: 'resync'; match: string; actions: Action[] }
-  | { t: 'over'; match: string; winner: Side; reason: OverReason; ratings: [number, number] }
+  | { t: 'over'; match: string; winner: Side; reason: OverReason; mmr: [number, number] }
+  | { t: 'chat'; match: string; line: ChatLine }
   | { t: 'matches'; list: LiveMatch[] }
   | { t: 'error'; code: 'version' | 'deck' | 'signin' | 'gone'; message: string };

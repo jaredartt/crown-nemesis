@@ -4,12 +4,14 @@
  * server checks every move and decides who won.
  */
 import { DurableObject } from 'cloudflare:workers';
+import { chooseActions, randomDeck } from '../../src/engine/ai';
 import { apply, newGame } from '../../src/engine/game';
-import type { Action, GameState, Side } from '../../src/engine/types';
+import type { Action, GameEvent, GameState, Side } from '../../src/engine/types';
+import { BOT_SHARE, BOT_WAIT_MS, START, botName, botStyle, mmrOf, rate, type Skill } from '../../src/net/mmr';
 import { identify, type ProviderIds } from './signin';
 import {
-  CARDS_VERSION, ONLINE_CTX, validDeck,
-  type Account, type ClientMessage, type Deck, type LiveMatch, type MatchSetup, type OverReason, type Provider, type ServerMessage,
+  CARDS_VERSION, CHAT_MAX, ONLINE_CTX, validDeck,
+  type Account, type ChatLine, type ClientMessage, type Deck, type LiveMatch, type MatchSetup, type OverReason, type Provider, type ServerMessage,
 } from '../../src/net/protocol';
 
 interface Env extends ProviderIds {
@@ -23,6 +25,11 @@ const TURN_MS = 75_000; // the client gives 60 s; the rest covers animations and
 const AWAY_MS = 45_000; // how long a player may be disconnected
 const NAME = /^[A-Za-z0-9_]{3,16}$/;
 const SEEKING_EVERY = 10 * 60_000; // how often one player's search is announced
+const CHAT_KEPT = 40; // lines shown to someone who joins late
+
+/** How long the computer takes over what just happened, so both ends can follow it. */
+const PACE: Partial<Record<GameEvent['type'], number>> = { turnStart: 1800, summon: 1100, move: 600, attack: 2600, ability: 1600, item: 1600, death: 500 };
+const pace = (events: GameEvent[]) => Math.min(6000, events.reduce((ms, e) => ms + (PACE[e.type] ?? 0), 500));
 
 function originAllowed(env: Env, origin: string | null) {
   if (!origin) return false;
@@ -70,22 +77,27 @@ export default {
 interface Seat {
   name?: string; // lower case, once signed in
   queued?: Deck;
+  since?: number; // when the search began
   match?: string;
+  room?: string; // the match whose chat this socket hears, which outlives the match itself
+  was?: Side; // the chair you had in a match that has ended
   side?: Side; // absent for spectators
   listing?: boolean;
 }
 
 interface Match {
   id: string;
-  players: [string, string]; // account keys
+  players: [string, string]; // account keys, empty for the computer's chair
+  bot?: { side: Side; skill: Skill; at: number }; // a computer opponent, and when it next moves
+  chat: ChatLine[];
   setup: MatchSetup; // setup.actions is the whole story
   deadline: number;
   away: [number, number]; // when each player vanished, 0 while connected
 }
 
-type PlayerRow = { key: string; name: string; salt: string; hash: string; rating: number; wins: number; losses: number; avatar: string | null };
+type PlayerRow = { key: string; name: string; salt: string; hash: string; mu: number; sigma: number; wins: number; losses: number; avatar: string | null };
 
-const NEW_PLAYER = 'INSERT INTO players (key, name, salt, hash, rating, wins, losses) VALUES (?, ?, ?, ?, 1000, 0, 0)';
+const NEW_PLAYER = `INSERT INTO players (key, name, salt, hash, mu, sigma, wins, losses) VALUES (?, ?, ?, ?, ${START.mu}, ${START.sigma}, 0, 0)`;
 
 const hex = (b: ArrayBuffer | Uint8Array) => [...new Uint8Array(b as ArrayBuffer)].map((x) => x.toString(16).padStart(2, '0')).join('');
 const random = (n: number) => hex(crypto.getRandomValues(new Uint8Array(n)));
@@ -100,6 +112,7 @@ export class Hub extends DurableObject<Env> {
   private games = new Map<string, GameState>(); // rebuilt from the actions after a nap
   private tries = new Map<string, { n: number; until: number }>();
   private seeking = new Map<string, number>(); // when each search was last announced
+  private talk = new Map<string, { n: number; until: number }>(); // chat messages lately, per player
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -109,7 +122,14 @@ export class Hub extends DurableObject<Env> {
     sql.exec(`CREATE TABLE IF NOT EXISTS matches (id TEXT PRIMARY KEY, data TEXT)`);
     sql.exec(`CREATE TABLE IF NOT EXISTS identities (id TEXT PRIMARY KEY, key TEXT)`);
     // added after the first players signed up
-    if (!sql.exec('SELECT * FROM players LIMIT 0').columnNames.includes('avatar')) sql.exec('ALTER TABLE players ADD COLUMN avatar TEXT');
+    const has = (column: string) => sql.exec('SELECT * FROM players LIMIT 0').columnNames.includes(column);
+    if (!has('avatar')) sql.exec('ALTER TABLE players ADD COLUMN avatar TEXT');
+    // MMR replaced a plain Elo rating that began at 1000; players keep their lead or deficit
+    if (!has('mu')) {
+      sql.exec('ALTER TABLE players ADD COLUMN mu REAL');
+      sql.exec('ALTER TABLE players ADD COLUMN sigma REAL');
+      sql.exec(`UPDATE players SET mu = ${START.mu} + (rating - 1000) / 20.0, sigma = ${START.sigma}`);
+    }
   }
 
   // ── accounts
@@ -125,7 +145,7 @@ export class Hub extends DurableObject<Env> {
       .exec<{ id: string }>('SELECT id FROM identities WHERE key = ?', key)
       .toArray()
       .map((r) => r.id.split(':')[0] as Provider);
-    return { name: p.name, rating: p.rating, wins: p.wins, losses: p.losses, linked, avatar: p.avatar ?? '' };
+    return { name: p.name, mmr: mmrOf(p.mu), wins: p.wins, losses: p.losses, linked, avatar: p.avatar ?? '' };
   }
 
   private async open(key: string) {
@@ -245,7 +265,7 @@ export class Hub extends DurableObject<Env> {
     if (msg.t === 'hello') {
       const row = msg.token ? this.ctx.storage.sql.exec<{ key: string }>('SELECT key FROM sessions WHERE token = ?', await sha(String(msg.token))).toArray()[0] : undefined;
       const me = row ? this.profile(row.key) : null;
-      this.sit(ws, { name: me ? row!.key : undefined });
+      this.sit(ws, { name: me ? row!.key : undefined, room: seat.room });
       this.send(ws, { t: 'welcome', me });
       // back after a dropped connection: hand over the match where it stands
       const match = me && this.matches().find((m) => m.players.includes(row!.key));
@@ -253,8 +273,8 @@ export class Hub extends DurableObject<Env> {
         const side = match.players.indexOf(row!.key) as Side;
         match.away[side] = 0;
         this.save(match);
-        this.sit(ws, { name: row!.key, match: match.id, side });
-        this.send(ws, { t: 'start', side, ...match.setup });
+        this.sit(ws, { name: row!.key, match: match.id, room: match.id, side });
+        this.send(ws, { t: 'start', side, ...match.setup, chat: match.chat });
       }
       return;
     }
@@ -266,8 +286,8 @@ export class Hub extends DurableObject<Env> {
     if (msg.t === 'watch') {
       const match = this.match(String(msg.match));
       if (!match) return this.send(ws, { t: 'error', code: 'gone', message: 'That match has ended.' });
-      this.sit(ws, { name: seat.name, match: match.id });
-      this.send(ws, { t: 'watching', ...match.setup });
+      this.sit(ws, { name: seat.name, match: match.id, room: match.id });
+      this.send(ws, { t: 'watching', ...match.setup, chat: match.chat });
       return this.publish();
     }
     if (msg.t === 'leave') {
@@ -286,6 +306,7 @@ export class Hub extends DurableObject<Env> {
     }
 
     if (msg.t === 'queue') return this.queue(ws, seat.name, msg.deck, String(msg.version));
+    if (msg.t === 'chat') return this.say(seat, String(msg.match), String(msg.text));
 
     if (msg.t === 'action' || msg.t === 'resign') {
       const match = this.match(String(msg.match));
@@ -348,56 +369,137 @@ export class Hub extends DurableObject<Env> {
     const clean: Deck = { kingId: deck.kingId, cards: [...deck.cards] };
     const rival = this.sockets((s) => !!s.queued && s.name !== name)[0];
     if (!rival) {
-      this.sit(ws, { name, queued: clean });
+      this.sit(ws, { name, queued: clean, since: Date.now() });
       if (Date.now() - (this.seeking.get(name) ?? 0) > SEEKING_EVERY) {
         this.seeking.set(name, Date.now());
         this.tell(`⚔️ **${this.shown(name)}** is looking for a match: https://crownnemesis.com`);
       }
-      return this.send(ws, { t: 'queued' });
+      this.send(ws, { t: 'queued' });
+      return this.schedule(); // for the computer to step in
     }
     const theirs = this.seat(rival);
     const people = [theirs.name!, name] as [string, string];
-    const profiles = people.map((k) => this.profile(k)!) as [Account, Account];
+    const [a, b] = people.map((k) => this.profile(k)!);
+    await this.start([rival, ws], people, {
+      decks: [theirs.queued!, clean],
+      names: [a.name, b.name],
+      mmr: [a.mmr, b.mmr],
+      avatars: [a.avatar ?? '', b.avatar ?? ''],
+    });
+    this.tell(`🔵 **${this.shown(people[0])}** (${a.mmr}) vs 🔴 **${this.shown(people[1])}** (${b.mmr}) has started. Watch at https://crownnemesis.com`);
+  }
+
+  /** Nobody came: a computer with about the same MMR takes the other chair. */
+  private async startBot(ws: WebSocket, name: string, deck: Deck) {
+    // already playing, from another tab
+    if (this.matches().some((m) => m.players.includes(name))) return this.sit(ws, { name });
+    const me = this.profile(name)!;
+    const row = this.player(name);
+    const dice = () => crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296;
+    // as sure of itself as you are of yourself, so it counts exactly half of an equal person
+    const skill = { mu: row.mu + (dice() - 0.5) * 3, sigma: row.sigma };
+    const theirs = randomDeck(ONLINE_CTX, dice);
+    await this.start([ws], [name, ''], {
+      decks: [deck, theirs],
+      names: [me.name, botName(dice())],
+      mmr: [me.mmr, mmrOf(skill.mu)],
+      avatars: [me.avatar ?? '', ''],
+      bot: 1,
+    }, { side: 1, skill, at: 0 });
+  }
+
+  /** Open a match: the sockets given are the people in it, in seat order. */
+  private async start(
+    sockets: WebSocket[],
+    players: [string, string],
+    setup: Pick<MatchSetup, 'decks' | 'names' | 'mmr' | 'avatars' | 'bot'>,
+    bot?: Match['bot'],
+  ) {
+    const id = random(6);
     const match: Match = {
-      id: random(6),
-      players: people,
-      setup: {
-        match: '',
-        seed: crypto.getRandomValues(new Uint32Array(1))[0] & 0x7fffffff,
-        decks: [theirs.queued!, clean],
-        names: [profiles[0].name, profiles[1].name],
-        ratings: [profiles[0].rating, profiles[1].rating],
-        avatars: [profiles[0].avatar ?? '', profiles[1].avatar ?? ''],
-        actions: [],
-      },
+      id,
+      players,
+      bot,
+      chat: [],
+      setup: { ...setup, match: id, seed: crypto.getRandomValues(new Uint32Array(1))[0] & 0x7fffffff, actions: [] },
       deadline: Date.now() + TURN_MS,
       away: [0, 0],
     };
-    match.setup.match = match.id;
+    this.wake(match, 2500);
     this.save(match);
-    [rival, ws].forEach((socket, i) => {
-      this.sit(socket, { name: people[i], match: match.id, side: i as Side });
+    sockets.forEach((socket, i) => {
+      this.sit(socket, { name: players[i], match: id, room: id, side: i as Side });
       this.send(socket, { t: 'start', side: i as Side, ...match.setup });
     });
-    this.tell(`🔵 **${this.shown(people[0])}** (${profiles[0].rating}) vs 🔴 **${this.shown(people[1])}** (${profiles[1].rating}) has started. Watch at https://crownnemesis.com`);
     this.publish();
     await this.schedule();
   }
 
-  /** Apply one action if the rules allow it, and tell everyone but the sender. */
-  private play(m: Match, action: Action, from?: WebSocket): boolean {
+  /** If it is the computer's move, set when it makes it. */
+  private wake(m: Match, after: number) {
+    if (!m.bot) return;
     const game = this.game(m);
-    let next: GameState;
-    try {
-      next = apply(ONLINE_CTX, game, action).state;
-    } catch {
-      return false;
+    m.bot.at = game.phase !== 'over' && game.active === m.bot.side ? Date.now() + after : 0;
+  }
+
+  /** The computer's next order: one choice, which may be a move and then an attack. */
+  private think(id: string) {
+    let m = this.match(id);
+    if (!m?.bot) return;
+    const style = botStyle(mmrOf(m.bot.skill.mu));
+    let wait = 0;
+    for (const action of chooseActions(ONLINE_CTX, this.game(m), style)) {
+      const events = this.play(m, action);
+      if (!events) {
+        if (!wait && !this.play(m, { type: 'endTurn' })) this.finish(m, m.bot!.side === 0 ? 1 : 0, 'timeout');
+        break;
+      }
+      wait += pace(events);
+      m = this.match(id);
+      if (!m?.bot) return; // that was the end of it
     }
-    if (next === game) return false;
+    this.wake(m, wait || 1500);
+    this.save(m);
+  }
+
+  private say(seat: Seat, id: string, raw: string) {
+    if (!seat.name || seat.room !== id) return;
+    const now = Date.now();
+    const t = this.talk.get(seat.name);
+    if (!t || t.until < now) this.talk.set(seat.name, { n: 1, until: now + 10_000 });
+    else if (++t.n > 6) return;
+    // no control or direction-changing characters, one space at a time
+    const text = [...raw.replace(/[\p{Cc}\p{Cf}\s]+/gu, ' ').trim()].slice(0, CHAT_MAX).join('');
+    if (!text) return;
+    const match = this.match(id);
+    const playing = match ? match.players.indexOf(seat.name) : -1;
+    const side = playing >= 0 ? (playing as Side) : seat.was;
+    const line: ChatLine = { from: this.player(seat.name).name, text, side };
+    if (match) {
+      match.chat = [...(match.chat ?? []), line].slice(-CHAT_KEPT);
+      this.save(match);
+    }
+    for (const ws of this.sockets((s) => s.room === id)) this.send(ws, { t: 'chat', match: id, line });
+  }
+
+  /** Apply one action if the rules allow it, and tell everyone but the sender. Returns what happened. */
+  private play(m: Match, action: Action, from?: WebSocket): GameEvent[] | null {
+    const game = this.game(m);
+    let step;
+    try {
+      step = apply(ONLINE_CTX, game, action);
+    } catch {
+      return null;
+    }
+    const next = step.state;
+    if (next === game) return null;
     const n = m.setup.actions.length;
     m.setup.actions.push(action);
     this.games.set(m.id, next);
-    if (next.active !== game.active || next.phase !== game.phase) m.deadline = Date.now() + TURN_MS;
+    if (next.active !== game.active || next.phase !== game.phase) {
+      m.deadline = Date.now() + TURN_MS;
+      this.wake(m, pace(step.events) + 1000);
+    }
     this.save(m);
     for (const ws of this.sockets((s) => s.match === m.id)) if (ws !== from) this.send(ws, { t: 'action', match: m.id, n, action });
     if (next.phase === 'over') this.finish(m, next.winner!, 'king');
@@ -405,25 +507,28 @@ export class Hub extends DurableObject<Env> {
       if (next.turn !== game.turn) this.publish();
       void this.schedule();
     }
-    return true;
+    return step.events;
   }
 
   private finish(m: Match, winner: Side, reason: OverReason) {
-    const won = this.player(m.players[winner]);
-    const lost = this.player(m.players[winner === 0 ? 1 : 0]);
-    const expected = 1 / (1 + 10 ** ((lost.rating - won.rating) / 400));
-    const gain = Math.max(1, Math.round(32 * (1 - expected)));
     const sql = this.ctx.storage.sql;
-    sql.exec('UPDATE players SET rating = rating + ?, wins = wins + 1 WHERE key = ?', gain, won.key);
-    sql.exec('UPDATE players SET rating = MAX(100, rating - ?), losses = losses + 1 WHERE key = ?', gain, lost.key);
+    // both are rated on what each was before the match
+    const rows = m.players.map((k) => this.player(k));
+    const skills = rows.map((r, i) => (i === m.bot?.side ? m.bot.skill : { mu: r.mu, sigma: r.sigma }));
+    const after = skills.map((s, i) => rate(s, skills[1 - i], i === winner, m.bot ? BOT_SHARE : 1));
+    rows.forEach((r, i) => {
+      if (!r) return;
+      const [wins, losses] = i === winner ? [1, 0] : [0, 1];
+      sql.exec('UPDATE players SET mu = ?, sigma = ?, wins = wins + ?, losses = losses + ? WHERE key = ?', after[i].mu, after[i].sigma, wins, losses, r.key);
+    });
     sql.exec('DELETE FROM matches WHERE id = ?', m.id);
     this.games.delete(m.id);
-    this.tell(`🏆 **${this.shown(won.key)}** beat **${this.shown(lost.key)}** (+${gain})`);
-    const ratings = m.players.map((k) => this.player(k).rating) as [number, number];
+    const mmr = after.map((s, i) => (i === m.bot?.side ? (m.setup.mmr?.[i] ?? mmrOf(s.mu)) : mmrOf(s.mu))) as [number, number];
+    if (!m.bot) this.tell(`🏆 **${this.shown(rows[winner].key)}** beat **${this.shown(rows[1 - winner].key)}** (+${mmr[winner] - (m.setup.mmr?.[winner] ?? mmr[winner])} MMR)`);
     for (const ws of this.sockets((s) => s.match === m.id)) {
       const seat = this.seat(ws);
-      this.send(ws, { t: 'over', match: m.id, winner, reason, ratings });
-      this.sit(ws, { name: seat.name });
+      this.send(ws, { t: 'over', match: m.id, winner, reason, mmr });
+      this.sit(ws, { name: seat.name, room: seat.room, was: seat.side });
       if (seat.name) this.send(ws, { t: 'welcome', me: this.profile(seat.name) });
     }
     this.publish();
@@ -433,7 +538,7 @@ export class Hub extends DurableObject<Env> {
     return this.matches().map((m) => ({
       id: m.id,
       names: m.setup.names,
-      ratings: m.setup.ratings,
+      mmr: m.setup.mmr,
       avatars: m.setup.avatars,
       turn: this.game(m).turn,
       watchers: this.sockets((s) => s.match === m.id && s.side === undefined).length,
@@ -450,17 +555,26 @@ export class Hub extends DurableObject<Env> {
   // ── clocks
 
   private async schedule() {
-    const times = this.matches().flatMap((m) => [m.deadline, ...m.away.filter(Boolean).map((t) => t + AWAY_MS)]);
+    const times = this.matches().flatMap((m) => [m.deadline, ...m.away.filter(Boolean).map((t) => t + AWAY_MS), ...(m.bot?.at ? [m.bot.at] : [])]);
+    for (const ws of this.sockets((s) => !!s.queued)) times.push((this.seat(ws).since ?? 0) + BOT_WAIT_MS);
     if (times.length) await this.ctx.storage.setAlarm(Math.min(...times));
     else await this.ctx.storage.deleteAlarm();
   }
 
   async alarm() {
     const now = Date.now();
+    for (const ws of this.sockets((s) => !!s.queued)) {
+      const seat = this.seat(ws);
+      if (now - (seat.since ?? 0) >= BOT_WAIT_MS) await this.startBot(ws, seat.name!, seat.queued!);
+    }
     for (const m of this.matches()) {
       const left = m.away.findIndex((t) => t && now - t >= AWAY_MS);
       if (left >= 0) {
         this.finish(m, left === 0 ? 1 : 0, 'left');
+        continue;
+      }
+      if (m.bot?.at && now >= m.bot.at) {
+        this.think(m.id);
         continue;
       }
       if (now < m.deadline) continue;

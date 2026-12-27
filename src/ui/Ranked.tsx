@@ -2,6 +2,7 @@
 import { IconArrowRight, IconBrandDiscord, IconBrandGoogle, IconLogout, IconSwords, IconX } from '@tabler/icons-react';
 import { useEffect, useMemo, useState } from 'react';
 import { connect, findMatch, finishSignIn, signIn, signOut, stopSearching, useNet } from '../net/client';
+import { BOT_WAIT_MS } from '../net/mmr';
 import { NAMES, PROVIDERS, startSignIn, type SignInReturn } from '../net/oauth';
 import { ONLINE_CTX, validDeck } from '../net/protocol';
 import { useApp } from '../store/app';
@@ -9,6 +10,7 @@ import { NAME_RULE } from './Account';
 import { AvatarButton } from './Avatar';
 import { Art } from './CardFace';
 import { Page } from './Pages';
+import { RankLine } from './Rank';
 
 export function Ranked() {
   const { me, searching, connected, notice, returned } = useNet();
@@ -44,10 +46,11 @@ export function Ranked() {
                 </small>
               </div>
               <div className="rating">
-                <b>{me.rating}</b>
-                <small>rating</small>
+                <b>{me.mmr}</b>
+                <small>MMR</small>
               </div>
             </header>
+            <RankLine mmr={me.mmr} played={me.wins + me.losses} />
 
             <div className="pills">
               <small>Your deck</small>
@@ -71,7 +74,7 @@ export function Ranked() {
                     <i />
                     <i />
                   </div>
-                  <p>Looking for an opponent…</p>
+                  <Looking />
                 </div>
                 <button className="btn" onClick={stopSearching}>
                   <IconX /> Cancel
@@ -87,7 +90,9 @@ export function Ranked() {
               </button>
             )}
             {notice && <p className="notice">{notice}</p>}
-            <p className="fine">Online matches use the published cards. You have 60 seconds a turn.</p>
+            <p className="fine">
+              Online matches use the published cards. You have 60 seconds a turn. If nobody is found in {BOT_WAIT_MS / 1000} seconds you play a bot, which counts for half.
+            </p>
             {!searching &&
               PROVIDERS.filter((p) => !me.linked?.includes(p)).map((p) => (
                 <button key={p} className="quiet" onClick={() => startSignIn(p, true)}>
@@ -101,6 +106,23 @@ export function Ranked() {
         )}
       </div>
     </Page>
+  );
+}
+
+/** How long until the computer steps in. */
+function Looking() {
+  const since = useNet((s) => s.since);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const tick = setInterval(() => setNow(Date.now()), 250);
+    return () => clearInterval(tick);
+  }, []);
+  const left = Math.ceil((since + BOT_WAIT_MS - now) / 1000);
+  return (
+    <p>
+      Looking for an opponent…
+      <small>{left > 0 ? `A bot steps in after ${left} s` : 'Bringing in a bot…'}</small>
+    </p>
   );
 }
 
@@ -169,7 +191,7 @@ function SignIn() {
       <header>
         <h2>{create ? 'Create account' : 'Sign in'}</h2>
       </header>
-      <p>Ranked keeps your name and rating, so it needs an account.</p>
+      <p>Ranked keeps your name and MMR, so it needs an account.</p>
       {PROVIDERS.map((p) => (
         <button key={p} type="button" className="btn" onClick={() => startSignIn(p, false)}>
           {p === 'google' ? <IconBrandGoogle /> : <IconBrandDiscord />} Continue with {NAMES[p]}

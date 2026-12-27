@@ -138,7 +138,7 @@ export class Token {
 export function makeFlyingCard(card: CardDef, owner: 0 | 1) {
   const front = canvasTexture(500, 700, (c) => paintCard(c, card, owner));
   const back = canvasTexture(500, 700, (c) => paintBack(c, owner));
-  const edge = new THREE.MeshBasicMaterial({ color: '#f4f0f6', toneMapped: false });
+  const edge = new THREE.MeshBasicMaterial({ color: '#0c0912', toneMapped: false });
   const materials = [
     edge, edge,
     new THREE.MeshBasicMaterial({ map: front, toneMapped: false, transparent: true }),

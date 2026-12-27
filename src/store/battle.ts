@@ -10,7 +10,7 @@ import {
 } from '../engine/query';
 import type { Action, Ctx, GameEvent, GameState, Side, Unit } from '../engine/types';
 import { listenToMatches, send } from '../net/client';
-import { ONLINE_CTX, type MatchSetup, type OverReason, type ServerMessage } from '../net/protocol';
+import { ONLINE_CTX, type ChatLine, type MatchSetup, type OverReason, type ServerMessage } from '../net/protocol';
 import type { Banner, DuelSide, Stage, Tile } from '../scene/stage';
 import type { MarkKind } from '../scene/meshes';
 import { currentCtx, deckProblem, useApp } from './app';
@@ -68,7 +68,8 @@ export interface OnlineMatch {
   match: string;
   side: Side | null; // the chair you sit in on the server; null when watching
   names: [string, string]; // bottom of the board, top
-  ratings: [number, number];
+  mmr: [number, number];
+  bot: boolean; // the other chair is a computer
   avatars: [string, string];
   ended: { reason: OverReason; delta: number } | null;
 }
@@ -88,6 +89,7 @@ interface BattleState {
   banner: (Banner & { key: number }) | null;
   duel: [DuelSide, DuelSide] | null;
   history: HistoryEntry[];
+  chat: ChatLine[]; // of an online match, with chairs as you see them
   swapping: boolean; // "Swap" was pressed and the next hand card is traded
   clock: number | null; // seconds left, only once your turn is nearly out of time
   drag: Drag | null;
@@ -111,6 +113,7 @@ const initial = (): BattleState => ({
   banner: null,
   duel: null,
   history: [],
+  chat: [],
   swapping: false,
   clock: null,
   drag: null,
@@ -176,8 +179,8 @@ const announce = (text: string, side: 0 | 1) => set({ banner: { text, side, kind
 /** Leaving a match against a person gives it up. */
 export function leaveBattle() {
   const { online } = get();
-  if (online && online.side === null) send({ t: 'leave' });
-  else if (online && !online.ended) send({ t: 'resign', match: online.match });
+  if (online && online.side !== null && !online.ended) send({ t: 'resign', match: online.match });
+  if (online) send({ t: 'leave' }); // and stop hearing its chat
   session++;
   lane = Promise.resolve();
   stopClock();
@@ -262,7 +265,8 @@ function startOnline(match: MatchSetup, side: Side | null) {
   stage.duels = app.duels;
   stage.turnText = side === null ? [`${names[0]}'s turn`, `${names[1]}'s turn`] : ['Your turn', `${names[1]}'s turn`];
   void stage.prepare();
-  set({ ...initial(), ctx: ONLINE_CTX, online: { match: match.match, side, names, ratings: pair(match.ratings), avatars: pair(match.avatars ?? ['', '']), ended: null } });
+  const online = { match: match.match, side, names, mmr: pair(match.mmr), bot: match.bot !== undefined, avatars: pair(match.avatars ?? ['', '']), ended: null };
+  set({ ...initial(), ctx: ONLINE_CTX, online, chat: (match.chat ?? []).map(viewed) });
   if (side === null) stopClock();
   else startClock();
   stage.setMode('battle');
@@ -274,15 +278,28 @@ function startOnline(match: MatchSetup, side: Side | null) {
   }
 }
 
-function fromServer(msg: Extract<ServerMessage, { t: 'start' | 'watching' | 'action' | 'resync' | 'over' }>) {
+/** A chat line with its chair turned to match the board. */
+const viewed = (line: ChatLine): ChatLine => (flipped() && line.side !== undefined ? { ...line, side: line.side === 0 ? 1 : 0 } : line);
+
+/** Say something to the other player and whoever is watching. */
+export function say(text: string) {
+  const { online } = get();
+  if (online && text.trim()) send({ t: 'chat', match: online.match, text });
+}
+
+function fromServer(msg: Extract<ServerMessage, { t: 'start' | 'watching' | 'action' | 'resync' | 'over' | 'chat' }>) {
   const { online } = get();
   if (msg.t === 'start' || msg.t === 'watching') {
     const side = msg.t === 'start' ? msg.side : null;
     // back after a dropped line: carry on where we are
-    if (online && online.match === msg.match) return void inLane(async () => rebuild(msg.actions));
+    if (online && online.match === msg.match) {
+      set({ chat: (msg.chat ?? []).map(viewed) });
+      return void inLane(async () => rebuild(msg.actions));
+    }
     return startOnline(msg, side);
   }
   if (!online || msg.match !== online.match) return;
+  if (msg.t === 'chat') return set({ chat: [...get().chat, viewed(msg.line)].slice(-60) }); // never waits for animations
   const mine = session;
   if (msg.t === 'resync')
     return void inLane(async () => {
@@ -313,7 +330,7 @@ function fromServer(msg: Extract<ServerMessage, { t: 'start' | 'watching' | 'act
     if (mine !== session || !now.online || !now.state) return;
     stopClock();
     const winner: Side = flipped() ? (msg.winner === 0 ? 1 : 0) : msg.winner;
-    const ratings: [number, number] = flipped() ? [msg.ratings[1], msg.ratings[0]] : msg.ratings;
+    const mmr: [number, number] = flipped() ? [msg.mmr[1], msg.mmr[0]] : msg.mmr;
     if (now.state.phase !== 'over' && !watching()) sfx(winner === 0 ? 'win' : 'lose');
     const state: GameState = { ...now.state, phase: 'over', winner };
     set({
@@ -323,7 +340,7 @@ function fromServer(msg: Extract<ServerMessage, { t: 'start' | 'watching' | 'act
       selection: null,
       clock: null,
       ending: false,
-      online: { ...now.online, ratings, ended: { reason: msg.reason, delta: ratings[0] - now.online.ratings[0] } },
+      online: { ...now.online, mmr, ended: { reason: msg.reason, delta: mmr[0] - now.online.mmr[0] } },
     });
     refresh();
   });

@@ -142,6 +142,7 @@ export class Stage {
         o.receiveShadow = true;
       }
       if (o.name.startsWith('crystal')) {
+        o.scale.y *= 0.55; // as tall as it is wide, so it reads as a square on its corner
         o.userData.y = o.position.y;
         this.crystals.push(o);
       }

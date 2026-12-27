@@ -144,8 +144,8 @@ export function paintToken(canvas: HTMLCanvasElement, card: CardDef, info: Token
   roundRect(g, 10 * u, 10 * u, S - 20 * u, S - 20 * u, 38 * u);
   g.stroke();
   g.lineWidth = 5 * u;
-  g.strokeStyle = 'rgba(255,255,255,.92)';
-  roundRect(g, 23 * u, 23 * u, S - 46 * u, S - 46 * u, 26 * u);
+  g.strokeStyle = '#0c0912';
+  roundRect(g, 22 * u, 22 * u, S - 44 * u, S - 44 * u, 27 * u);
   g.stroke();
 
   // life: one continuous skewed bar, never a number
@@ -170,10 +170,10 @@ export function paintToken(canvas: HTMLCanvasElement, card: CardDef, info: Token
 
   if (info.king) {
     g.fillStyle = '#ffffff';
-    rhombusPath(g, S / 2, 40 * u, 30 * u, 38 * u);
+    rhombusPath(g, S / 2, 40 * u, 34 * u, 34 * u);
     g.fill();
     g.fillStyle = TEAM[info.owner];
-    rhombusPath(g, S / 2, 40 * u, 17 * u, 23 * u);
+    rhombusPath(g, S / 2, 40 * u, 20 * u, 20 * u);
     g.fill();
   }
 
@@ -191,24 +191,35 @@ export function paintToken(canvas: HTMLCanvasElement, card: CardDef, info: Token
   });
 }
 
+/** The thin black edge every card has. */
+function outline(g: CanvasRenderingContext2D, w: number, h: number) {
+  const line = w * 0.012;
+  g.lineWidth = line;
+  g.strokeStyle = '#0c0912';
+  roundRect(g, line / 2, line / 2, w - line, h - line, w * 0.065);
+  g.stroke();
+}
+
 /** Poker-size face used while a card flies from the hand to the board. */
 export function paintCard(canvas: HTMLCanvasElement, card: CardDef, owner: 0 | 1) {
   const g = canvas.getContext('2d')!;
   const W = canvas.width;
   const H = canvas.height;
   g.clearRect(0, 0, W, H);
-  g.fillStyle = '#ffffff';
+  g.save();
   roundRect(g, 0, 0, W, H, W * 0.07);
-  g.fill();
+  g.clip();
   const plate = H * 0.745; // the picture stops here
-  drawArt(g, card.art, card.art.card, W * 0.045, W * 0.045, W * 0.91, plate - W * 0.045);
-  g.fillStyle = 'rgba(255,255,255,.95)';
+  drawArt(g, card.art, card.art.card, 0, 0, W, plate);
+  g.fillStyle = '#ffffff';
   g.beginPath();
-  g.moveTo(W * 0.045, plate);
-  g.lineTo(W * 0.955, plate - H * 0.022);
-  g.lineTo(W * 0.955, H - W * 0.045);
-  g.lineTo(W * 0.045, H - W * 0.045);
+  g.moveTo(0, plate);
+  g.lineTo(W, plate - H * 0.022);
+  g.lineTo(W, H);
+  g.lineTo(0, H);
   g.fill();
+  g.restore();
+  outline(g, W, H);
   g.fillStyle = '#17131f';
   g.textAlign = 'center';
   g.textBaseline = 'middle';
@@ -219,7 +230,7 @@ export function paintCard(canvas: HTMLCanvasElement, card: CardDef, owner: 0 | 1
   } while (g.measureText(card.name).width > W * 0.82 && size > 8);
   g.fillText(card.name, W / 2, H * 0.86);
   g.fillStyle = TEAM[owner];
-  rhombusPath(g, W * 0.15, W * 0.16, W * 0.1, W * 0.12);
+  rhombusPath(g, W * 0.15, W * 0.16, W * 0.11, W * 0.11);
   g.fill();
   g.fillStyle = '#ffffff';
   g.font = `600 ${W * 0.11}px Lexend, sans-serif`;
@@ -230,20 +241,18 @@ export function paintBack(canvas: HTMLCanvasElement, owner: 0 | 1) {
   const g = canvas.getContext('2d')!;
   const W = canvas.width;
   const H = canvas.height;
-  g.fillStyle = '#ffffff';
+  g.fillStyle = owner === 0 ? '#1d2c5e' : '#4a1d30';
   roundRect(g, 0, 0, W, H, W * 0.07);
   g.fill();
-  g.fillStyle = owner === 0 ? '#1d2c5e' : '#4a1d30';
-  roundRect(g, W * 0.05, W * 0.05, W * 0.9, H - W * 0.1, W * 0.04);
-  g.fill();
+  outline(g, W, H);
   g.strokeStyle = 'rgba(255,255,255,.7)';
   g.lineWidth = W * 0.012;
   for (const k of [0.36, 0.28]) {
-    rhombusPath(g, W / 2, H / 2, W * k, H * k);
+    rhombusPath(g, W / 2, H / 2, W * k, W * k);
     g.stroke();
   }
   g.fillStyle = TEAM[owner];
-  rhombusPath(g, W / 2, H / 2, W * 0.14, H * 0.14);
+  rhombusPath(g, W / 2, H / 2, W * 0.14, W * 0.14);
   g.fill();
 }
 

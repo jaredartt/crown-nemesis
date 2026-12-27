@@ -7,6 +7,7 @@ import { describeAbility } from '../engine/describe';
 import { cardOf, maxLife, stat, statusesOf, unitById } from '../engine/query';
 import type { Side } from '../engine/types';
 import type { Stage } from '../scene/stage';
+import { useNet } from '../net/client';
 import { useApp } from '../store/app';
 import {
   cancel, canSwap, chooseMenu, clearPinned, clickHand, confirm, endDrag, endTurn, holdCard, hoverHand, leaveBattle, menuOptions, moveDrag, pressSwap,
@@ -14,8 +15,10 @@ import {
 } from '../store/battle';
 import { Avatar } from './Avatar';
 import { Art, CardFace } from './CardFace';
+import { Chat, ChatButton } from './Chat';
 import { rich } from './marks';
 import { History } from './History';
+import { RankLine } from './Rank';
 import { Zooms } from './Zoom';
 
 function useWindowSize() {
@@ -142,6 +145,7 @@ export function Battle({ stage }: { stage: Stage }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (useApp.getState().settingsOpen || useApp.getState().tutorialOpen) return;
+      if (e.target instanceof HTMLInputElement) return; // typing in the chat
       if (e.key === 'Escape') cancel();
       if (e.key.toLowerCase() === 'e') endTurn();
     };
@@ -194,10 +198,14 @@ export function Battle({ stage }: { stage: Stage }) {
             </div>
           )}
         </div>
-        <button className="icon-btn" onClick={() => openSettings(true)} title="Settings">
-          <IconSettings />
-        </button>
+        <div className="corner">
+          {online && <ChatButton />}
+          <button className="icon-btn" onClick={() => openSettings(true)} title="Settings">
+            <IconSettings />
+          </button>
+        </div>
       </header>
+      {online && <Chat />}
 
       <History />
       <Zooms stage={stage} wide={wide} />
@@ -311,6 +319,20 @@ export function Battle({ stage }: { stage: Stage }) {
   );
 }
 
+/** What the match did to your MMR. */
+function Change({ mmr, delta, bot }: { mmr: number; delta: number; bot: boolean }) {
+  const me = useNet((s) => s.me);
+  return (
+    <>
+      <p className="change">
+        MMR {mmr} <b className={delta >= 0 ? 'up' : 'down'}>{delta >= 0 ? '+' : ''}{delta}</b>
+      </p>
+      {me && <RankLine mmr={mmr} played={me.wins + me.losses} />}
+      {bot && <p className="fine">Against a bot, so it counts for half.</p>}
+    </>
+  );
+}
+
 /** Back to the menu. Against a person that gives the match up, so it takes a second press. */
 function LeaveButton() {
   const { online } = useBattle();
@@ -341,11 +363,7 @@ function Result() {
       <div>
         <h1>{title}</h1>
         <p>{line}</p>
-        {online?.ended && !watching && (
-          <p className="change">
-            Rating {online.ratings[0]} <b className={online.ended.delta >= 0 ? 'up' : 'down'}>{online.ended.delta >= 0 ? '+' : ''}{online.ended.delta}</b>
-          </p>
-        )}
+        {online?.ended && !watching && <Change mmr={online.mmr[0]} delta={online.ended.delta} bot={online.bot} />}
         <div className="row">
           <button className="btn primary" onClick={online ? leaveBattle : startBattle}>
             {!online ? 'Play again' : watching ? 'More matches' : 'Play again'}
@@ -373,9 +391,17 @@ function KingBar({ side }: { side: Side }) {
     <div className={`king-bar side-${side}`}>
       <Avatar card={ctx.lib[online ? online.avatars[side] : side === 0 ? mine : ''] ?? kingCard} className="portrait" />
       <div>
-        <h3>
-          {online ? online.names[side] : side === 0 ? 'You' : 'Rival'} · {kingCard.name}
-        </h3>
+        {online ? (
+          <h3 className="versus">
+            <span>{online.names[side]}</span>
+            <span className="of">· {kingCard.name}</span>
+            <small>{online.mmr[side]}</small>
+          </h3>
+        ) : (
+          <h3>
+            {side === 0 ? 'You' : 'Rival'} · {kingCard.name}
+          </h3>
+        )}
         <LifeBar life={life} max={max} side={side} />
       </div>
     </div>

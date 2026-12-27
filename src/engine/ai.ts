@@ -18,6 +18,19 @@ function unitValue(ctx: Ctx, s: GameState, u: Unit) {
 
 export type Difficulty = 'easy' | 'normal' | 'hard';
 
+/** How well the computer plays. */
+export interface Style {
+  careless: boolean; // ignores what the other side could do back
+  noise: number; // how badly it misjudges each option
+  deep: boolean; // looks at the answer a move would get
+}
+
+const STYLES: Record<Difficulty, Style> = {
+  easy: { careless: true, noise: 14, deep: false },
+  normal: { careless: false, noise: 0, deep: false },
+  hard: { careless: false, noise: 0, deep: true },
+};
+
 /** `careless` ignores what the other side could do back. */
 export function evaluate(ctx: Ctx, s: GameState, side: Side, careless = false): number {
   if (s.winner !== null) return s.winner === side ? 1e6 : -1e6;
@@ -144,19 +157,20 @@ function answered(ctx: Ctx, s: GameState): GameState {
 }
 
 /** The next action(s) for the side to play. A move and its action come back together. */
-export function chooseActions(ctx: Ctx, s: GameState, level: Difficulty = 'normal', rand: () => number = Math.random): Action[] {
+export function chooseActions(ctx: Ctx, s: GameState, level: Difficulty | Style = 'normal', rand: () => number = Math.random): Action[] {
   if (s.phase === 'placeKing') return [{ type: 'placeKing', x: Math.floor(rand() * ctx.rules.width) }];
   ctx = withoutLuck(ctx); // it plans on averages, not on knowing the dice
   const side = s.active;
   const player = s.players[side];
-  const list = options(ctx, s, level === 'easy');
+  const style = typeof level === 'string' ? STYLES[level] : level;
+  const list = options(ctx, s, style.careless);
 
-  // easy plays by feel: every option is misjudged a little, so it often misses the best one
-  if (level === 'easy') for (const o of list.slice(1)) if (o.score < 1e5) o.score += (rand() - 0.5) * 14;
+  // a weak player plays by feel: every option is misjudged a little, so it often misses the best one
+  if (style.noise) for (const o of list.slice(1)) if (o.score < 1e5) o.score += (rand() - 0.5) * style.noise;
   let best = top(list);
 
-  // hard looks at the answer each promising move would get
-  if (level === 'hard' && best.score < 1e5) {
+  // a strong one looks at the answer each promising move would get
+  if (style.deep && best.score < 1e5) {
     const promising = [...list].sort((a, b) => b.score - a.score).slice(0, 8);
     if (!promising.includes(list[0])) promising.push(list[0]);
     best = top(promising.map((o) => {

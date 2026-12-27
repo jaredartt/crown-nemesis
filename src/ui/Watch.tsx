@@ -32,12 +32,12 @@ export function Watch() {
                 <div>
                   <span>
                     <Face id={m.avatars?.[0]} />
-                    <b>{m.names[0]}</b> <small>{m.ratings[0]}</small>
+                    <b>{m.names[0]}</b> <small>{m.mmr[0]}</small>
                   </span>
                   <i>vs</i>
                   <span>
                     <Face id={m.avatars?.[1]} />
-                    <b>{m.names[1]}</b> <small>{m.ratings[1]}</small>
+                    <b>{m.names[1]}</b> <small>{m.mmr[1]}</small>
                   </span>
                 </div>
                 <em>

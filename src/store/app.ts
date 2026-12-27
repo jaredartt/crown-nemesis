@@ -54,6 +54,7 @@ interface AppState {
   difficulty: Difficulty;
   fancy: boolean;
   halfRate: boolean; // draw at 30 frames a second to save battery
+  chatOff: boolean; // hide what others say in online matches
   setDifficulty: (difficulty: Difficulty) => void;
   storageFull: boolean;
   go: (screen: Screen) => void;
@@ -63,7 +64,7 @@ interface AppState {
   saveDeck: (deck: SavedDeck) => void;
   deleteDeck: (id: string) => void;
   selectDeck: (id: string) => void;
-  toggle: (key: 'duels' | 'danger' | 'fancy' | 'halfRate') => void;
+  toggle: (key: 'duels' | 'danger' | 'fancy' | 'halfRate' | 'chatOff') => void;
   importData: (json: string) => boolean;
   exportData: () => string;
   resetAll: () => void;
@@ -82,6 +83,7 @@ export const useApp = create<AppState>()(
       difficulty: 'normal',
       fancy: true,
       halfRate: false,
+      chatOff: false,
       setDifficulty: (difficulty) => set({ difficulty }),
       storageFull: false,
       volumes: { menu: 0.7, battle: 0.6, sfx: 0.8 },
@@ -159,7 +161,7 @@ export const useApp = create<AppState>()(
           }
         },
       })),
-      partialize: ({ edits, rules, decks, activeDeck, duels, danger, difficulty, fancy, halfRate, volumes, player, avatar }) => ({ edits, rules, decks, activeDeck, duels, danger, difficulty, fancy, halfRate, volumes, player, avatar }),
+      partialize: ({ edits, rules, decks, activeDeck, duels, danger, difficulty, fancy, halfRate, chatOff, volumes, player, avatar }) => ({ edits, rules, decks, activeDeck, duels, danger, difficulty, fancy, halfRate, chatOff, volumes, player, avatar }),
       merge: (saved, current) => {
         const data = (saved ?? {}) as Partial<AppState>;
         return { ...current, ...data, rules: { ...DEFAULT_RULES, ...data.rules } };

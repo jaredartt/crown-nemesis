@@ -11,15 +11,16 @@ interface NetState {
   connected: boolean;
   me: Account | null;
   searching: boolean;
+  since: number; // when this search began
   matches: LiveMatch[];
   notice: string; // the last thing the server complained about
   returned: SignInReturn | null; // back from Google or Discord, and a player name is still needed
 }
 
-export const useNet = create<NetState>(() => ({ connected: false, me: null, searching: false, matches: [], notice: '', returned: null }));
+export const useNet = create<NetState>(() => ({ connected: false, me: null, searching: false, since: 0, matches: [], notice: '', returned: null }));
 const set = useNet.setState;
 
-type MatchMessage = Extract<ServerMessage, { t: 'start' | 'watching' | 'action' | 'resync' | 'over' }>;
+type MatchMessage = Extract<ServerMessage, { t: 'start' | 'watching' | 'action' | 'resync' | 'over' | 'chat' }>;
 let onMatch: (m: MatchMessage) => void = () => {};
 export const listenToMatches = (f: typeof onMatch) => {
   onMatch = f;
@@ -62,7 +63,7 @@ export function connect() {
         if (following && !waiting.some((m) => m.t === following!.t)) waiting.unshift(following);
         for (const m of waiting.splice(0)) ws.send(JSON.stringify(m));
       }
-    } else if (msg.t === 'queued') set({ searching: true, notice: '' });
+    } else if (msg.t === 'queued') set({ searching: true, since: Date.now(), notice: '' });
     else if (msg.t === 'matches') set({ matches: msg.list });
     else if (msg.t === 'error') set({ notice: msg.message, searching: false });
     else {

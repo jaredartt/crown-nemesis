@@ -133,8 +133,8 @@ async function main() {
   check(JSON.stringify(watched) === JSON.stringify(game), 'the watcher saw the same board');
   const over = [await p[0].next('over'), await p[1].next('over')];
   check(over[0].winner === game.winner && over[0].reason === 'king', `side ${over[0].winner} won by taking the king`);
-  const [w, l] = game.winner === 0 ? over[0].ratings : [over[0].ratings[1], over[0].ratings[0]];
-  check(w === 1016 && l === 984, `ratings moved to ${w} and ${l}`);
+  const [w, l] = game.winner === 0 ? over[0].mmr : [over[0].mmr[1], over[0].mmr[0]];
+  check(w === 674 && l === 526, `MMR moved to ${w} and ${l}`);
 
   // and a second match, to resign
   p[0].send({ t: 'queue', deck: randomDeck(ONLINE_CTX), version: CARDS_VERSION });
