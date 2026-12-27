@@ -21,7 +21,10 @@ export function describeAction(ctx: Ctx, before: GameState, action: Action, even
   for (const e of events) if (e.type === 'summon') units.set(e.uid, { cardId: e.cardId, side: e.side });
   const side = before.active;
   const card = (cardId: string) => ctx.lib[cardId]?.name ?? cardId;
-  const name = (uid: number) => card(units.get(uid)?.cardId ?? '');
+  const name = (uid: number) => {
+    const rock = before.obstacles.find((o) => o.uid === uid);
+    return rock ? `the ${rock.kind}` : card(units.get(uid)?.cardId ?? '');
+  };
   const status = (id: string) => ctx.rules.statuses.find((s) => s.id === id)?.name ?? id;
 
   const results = () => {
@@ -32,6 +35,7 @@ export function describeAction(ctx: Ctx, before: GameState, action: Action, even
       else if (e.type === 'status' && e.on) lines.push(`${name(e.to)}: ${status(e.status)}`);
       else if (e.type === 'buff') lines.push(`${name(e.to)} ${e.amount > 0 ? '+' : ''}${e.amount} ${e.stat}`);
       else if (e.type === 'death') lines.push(`${name(e.uid)} fell`);
+      else if (e.type === 'crumble') lines.push(`${name(e.uid).replace('the ', 'The ')} broke`);
     }
     return lines;
   };

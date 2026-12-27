@@ -4,7 +4,8 @@ import { chooseActions, randomDeck } from '../src/engine/ai';
 import { describeAbility } from '../src/engine/describe';
 import { drawOdds } from '../src/engine/draw';
 import { apply, newGame } from '../src/engine/game';
-import { itemTargets, summonTiles } from '../src/engine/query';
+import { layout, tilesOf } from '../src/engine/obstacles';
+import { itemTargets, obstacleTargets, reachable, summonTiles } from '../src/engine/query';
 import { DEFAULT_RULES, withoutLuck } from '../src/engine/rules';
 import type { Action, Ctx, GameState, Side, Unit } from '../src/engine/types';
 import { inLife, scaleCard, scaleRules, upgrade } from '../src/store/migrate';
@@ -302,6 +303,42 @@ describe('older saves', () => {
     expect(upgrade(1, edit(43, 2)).cards.marin).toMatchObject({ life: 45, strength: 5 });
     expect(upgrade(0, edit(4, 0)).cards.marin).toMatchObject({ life: 40, strength: 0 });
     expect(upgrade(2, edit(43, 2)).cards.marin).toMatchObject({ life: 43, strength: 2 });
+  });
+});
+
+describe('obstacles', () => {
+  const rules = { ...DEFAULT_RULES, width: 6, height: 8, obstacles: 20 };
+
+  it('are laid out the same from both chairs, never on a home row, with 50 life a tile', () => {
+    for (let seed = 1; seed < 40; seed++) {
+      const list = layout(rules, { seed, nextUid: 1 } as GameState);
+      const tiles = list.flatMap((o) => tilesOf(o).map(([x, y]) => `${x},${y}`));
+      expect(new Set(tiles).size).toBe(tiles.length);
+      expect(tiles.length).toBeGreaterThan(0);
+      for (const o of list) {
+        expect(o.life).toBe(50 * o.w * o.h);
+        expect(o.y).toBeGreaterThan(0);
+        expect(o.y + o.h).toBeLessThan(rules.height);
+      }
+      for (const [x, y] of list.flatMap(tilesOf)) expect(tiles).toContain(`${rules.width - 1 - x},${rules.height - 1 - y}`);
+    }
+  });
+
+  it('block the way and the summon, and can be broken down', () => {
+    let s = arena();
+    s.obstacles = [{ uid: 90, kind: 'rock', x: 0, y: 3, w: 2, h: 1, life: 100 }];
+    const king = s.units[0]; // at 0,4, right under it
+    expect([...reachable(ctx, s, king).keys()]).not.toContain('0,3');
+    expect(summonTiles(ctx, s, 0)).not.toContainEqual([0, 3]);
+    expect(obstacleTargets(ctx, s, king).map((o) => o.uid)).toEqual([90]);
+    s = run(s, { type: 'attack', uid: king.uid, target: 90 });
+    expect(s.obstacles[0].life).toBeLessThan(100);
+    expect(get(s, king.uid).acted).toBe(true);
+    s.obstacles[0].life = 1;
+    get(s, king.uid).acted = false;
+    const step = apply(ctx, s, { type: 'attack', uid: king.uid, target: 90 });
+    expect(step.state.obstacles).toHaveLength(0);
+    expect(step.events.map((e) => e.type)).toContain('crumble');
   });
 });
 

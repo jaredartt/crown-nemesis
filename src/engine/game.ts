@@ -1,7 +1,8 @@
 /** The rules engine: takes a state and an action, returns the next state plus the events to animate. */
 import { buildDeck, drawOne, random, returnToDeck, reweigh } from './draw';
+import { layout } from './obstacles';
 import {
-  abilityOptions, attackTargets, canAct, cardOf, dist, hasKeyword, homeRow, inside, itemTargets, maxLife, modifier, protectTargets, reachable, selectTargets, silenced, stat, statusDef, statusesOf, summonTiles, unitAt, unitById,
+  abilityOptions, attackTargets, canAct, cardOf, dist, hasKeyword, homeRow, inside, itemTargets, maxLife, modifier, obstacleById, obstacleTargets, protectTargets, reachable, selectTargets, silenced, stat, statusDef, statusesOf, summonTiles, taken, unitById,
 } from './query';
 import type { AbilityDef, Action, Ctx, Effect, GameEvent, GameState, HitKind, Luck, PlayerState, Side, Trigger, Unit } from './types';
 
@@ -26,6 +27,7 @@ export const cloneState = (s: GameState): GameState => ({
   ...s,
   players: s.players.map((p) => ({ ...p, hand: [...p.hand], deck: p.deck.map((c) => ({ ...c })) })) as [PlayerState, PlayerState],
   units: s.units.map((u) => ({ ...u, statuses: u.statuses.map((x) => ({ ...x })), buffs: u.buffs.map((b) => ({ ...b })) })),
+  obstacles: s.obstacles.map((o) => ({ ...o })),
 });
 
 export function newGame(ctx: Ctx, decks: [DeckList, DeckList], seed = Date.now() | 0, first?: Side): Step {
@@ -37,9 +39,11 @@ export function newGame(ctx: Ctx, decks: [DeckList, DeckList], seed = Date.now()
     winner: null,
     players: [] as unknown as [PlayerState, PlayerState],
     units: [],
+    obstacles: [],
     nextUid: 1,
     seed,
   };
+  s.obstacles = layout(ctx.rules, s);
   s.first = first ?? (random(s) < 0.5 ? 0 : 1);
   s.active = s.first; // who places a king, and later plays, first
   s.players = decks.map((d) => {
@@ -112,8 +116,16 @@ export function apply(ctx: Ctx, state: GameState, action: Action): Step {
     }
     case 'attack': {
       const u = unitById(s, action.uid);
+      if (!u || u.owner !== side || !canAct(ctx, u)) return illegal();
+      const rock = obstacleById(s, action.target);
+      if (rock) {
+        if (!obstacleTargets(ctx, s, u).some((o) => o.uid === rock.uid)) return illegal();
+        u.acted = u.moved = true;
+        batter(r, u, rock.uid);
+        break;
+      }
       const t = unitById(s, action.target);
-      if (!u || !t || u.owner !== side || !canAct(ctx, u)) return illegal();
+      if (!t) return illegal();
       if (!attackTargets(ctx, s, u).some((x) => x.uid === t.uid)) return illegal();
       u.acted = u.moved = true;
       fight(r, u, t);
@@ -304,6 +316,22 @@ export function canCounter(ctx: Ctx, s: GameState, defender: Unit, attacker: Uni
   );
 }
 
+/** A blow against something that cannot hit back. */
+function batter(r: Run, a: Unit, uid: number) {
+  const rock = obstacleById(r.s, uid)!;
+  r.events.push({ type: 'attack', uid: a.uid, target: uid });
+  const blows = hasKeyword(r.ctx, r.s, a, 'doubleStrike') ? 2 : 1;
+  for (let i = 0; i < blows && rock.life > 0; i++) {
+    const amount = rolled(r, stat(r.ctx, r.s, a, 'strength'), uid);
+    rock.life = Math.max(0, rock.life - amount);
+    r.events.push({ type: 'hit', from: a.uid, to: uid, amount, life: rock.life, kind: 'attack' });
+  }
+  if (rock.life <= 0) {
+    r.s.obstacles = r.s.obstacles.filter((o) => o.uid !== uid);
+    r.events.push({ type: 'crumble', uid });
+  }
+}
+
 function fight(r: Run, a: Unit, d: Unit) {
   const { ctx, s } = r;
   r.events.push({ type: 'attack', uid: a.uid, target: d.uid });
@@ -343,7 +371,7 @@ function runAbility(r: Run, u: Unit, ab: AbilityDef, picked: Unit | undefined, f
     if (e.type === 'coins' || e.type === 'draw') applyEffect(r, e, u, u.owner, null, 'ability');
     else if (e.type === 'summon') {
       const spot = tile ?? freeNeighbour(r, u);
-      if (spot && r.ctx.lib[e.cardId] && !unitAt(r.s, spot[0], spot[1])) spawn(r, e.cardId, u.owner, spot[0], spot[1], false, false);
+      if (spot && r.ctx.lib[e.cardId] && !taken(r.s, spot[0], spot[1])) spawn(r, e.cardId, u.owner, spot[0], spot[1], false, false);
     } else for (const t of targets) if (t.life > 0) applyEffect(r, e, u, u.owner, t, 'ability');
   }
 }
@@ -359,7 +387,7 @@ function freeNeighbour(r: Run, u: Unit): [number, number] | undefined {
   for (const [dx, dy] of [[0, u.owner === 0 ? -1 : 1], [-1, 0], [1, 0], [0, u.owner === 0 ? 1 : -1]]) {
     const x = u.x + dx;
     const y = u.y + dy;
-    if (inside(r.ctx, x, y) && !unitAt(r.s, x, y)) return [x, y];
+    if (inside(r.ctx, x, y) && !taken(r.s, x, y)) return [x, y];
   }
 }
 
@@ -422,7 +450,7 @@ function applyEffect(r: Run, e: Effect, source: Unit | null, side: Side, t: Unit
       for (let i = 0; i < e.distance; i++) {
         const x = t.x + sx;
         const y = t.y + dy;
-        if (!inside(ctx, x, y) || unitAt(s, x, y)) break;
+        if (!inside(ctx, x, y) || taken(s, x, y)) break;
         t.x = x;
         t.y = y;
         path.push([x, y]);

@@ -14,6 +14,7 @@ export function mirrorState(rules: Rules, s: GameState): GameState {
     winner: s.winner === null ? null : other(s.winner),
     players: [s.players[1], s.players[0]],
     units: s.units.map((u) => ({ ...u, owner: other(u.owner), y: rules.height - 1 - u.y })),
+    obstacles: s.obstacles.map((o) => ({ ...o, y: rules.height - o.y - o.h })),
   };
 }
 

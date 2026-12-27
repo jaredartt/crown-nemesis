@@ -1,16 +1,20 @@
 /** Drives a match: what is selected, what gets highlighted, when the computer plays. */
 import { create } from 'zustand';
+import type { Gain } from '../net/season';
+import { LESSONS, TUTORIAL_CTX, tutorialStart } from './tutorial';
+import { LIFE_PER_TILE, tilesOf } from '../engine/obstacles';
 import { sfx } from '../audio/audio';
 import { chooseActions, randomDeck } from '../engine/ai';
 import { apply, newGame } from '../engine/game';
 import { mirrorAction, mirrorEvent, mirrorState } from '../engine/mirror';
 import { withoutLuck } from '../engine/rules';
 import {
-  abilityOptions, attackTargets, canAct, cardOf, dist, itemTargets, protectTargets, reachable, stat, summonTiles, threatTiles, unitAt, unitById,
+  abilityOptions, attackTargets, canAct, cardOf, dist, distTo, itemTargets, obstacleAt, obstacleById, obstacleTargets, protectTargets, reachable, stat, summonTiles, threatTiles, unitAt, unitById,
 } from '../engine/query';
 import type { Action, Ctx, GameEvent, GameState, Side, Unit } from '../engine/types';
 import { listenToMatches, send } from '../net/client';
 import { ONLINE_CTX, type ChatLine, type MatchSetup, type OverReason, type ServerMessage } from '../net/protocol';
+import { onBoard } from '../net/settings';
 import type { Banner, DuelSide, Stage, Tile } from '../scene/stage';
 import type { MarkKind } from '../scene/meshes';
 import { currentCtx, deckProblem, useApp } from './app';
@@ -71,7 +75,7 @@ export interface OnlineMatch {
   mmr: [number, number];
   bot: boolean; // the other chair is a computer
   avatars: [string, string];
-  ended: { reason: OverReason; delta: number } | null;
+  ended: { reason: OverReason; delta: number; gain?: Gain } | null;
 }
 
 interface BattleState {
@@ -96,6 +100,7 @@ interface BattleState {
   ending: boolean; // nothing left to do, the turn is about to pass
   touch: boolean; // the last press was a finger, so cards open by holding them
   held: PreviewRef | null; // the card a finger is resting on
+  coach: { step: number; miss: number } | null; // in the training battle: the lesson, and wrong tries at it
 }
 
 const initial = (): BattleState => ({
@@ -120,6 +125,7 @@ const initial = (): BattleState => ({
   ending: false,
   touch: window.matchMedia?.('(pointer: coarse)').matches ?? false,
   held: null,
+  coach: null,
 });
 
 export const useBattle = create<BattleState>(initial);
@@ -155,23 +161,83 @@ export function startBattle() {
   session++;
   let rival = randomDeck(ctx);
   for (let i = 0; i < 8 && rival.kingId === deck.kingId; i++) rival = randomDeck(ctx);
-  const state = newGame(ctx, [deck, rival], (Math.random() * 2 ** 31) | 0).state;
+  const seed = (Math.random() * 2 ** 31) | 0;
+  const state = newGame(ctx, [deck, rival], seed).state;
   canon = null;
   stage.reset();
   stage.ctx = ctx;
+  stage.setBoard(ctx.rules.width, ctx.rules.height, seed);
   stage.duels = app.duels;
-  stage.turnText = ['Your turn', 'Enemy turn'];
+  stage.turnText = ['Your turn', "Rival's turn"];
+  stage.backs = [deck.back, undefined];
   void stage.prepare();
+  stage.sync(state);
   set({ ...initial(), ctx, state, shown: state });
   startClock();
   stage.setMode('battle');
   app.go('battle');
   refresh();
-  if (state.active === 0) announce('You go first', 0);
+  if (state.active === 0) announce('Your turn', 0);
   else {
-    announce('Rival goes first', 1);
+    announce("Rival's turn", 1);
     void enemyTurn(1100);
   }
+}
+
+/** The training battle: everything is set up in advance and the rival follows a script. */
+export function startTutorial() {
+  if (!stage) return;
+  const app = useApp.getState();
+  session++;
+  canon = null;
+  stopClock();
+  const state = tutorialStart();
+  const ctx = TUTORIAL_CTX;
+  stage.reset();
+  stage.ctx = ctx;
+  stage.setBoard(ctx.rules.width, ctx.rules.height, 7);
+  stage.duels = app.duels;
+  stage.turnText = ['Your turn', "Rival's turn"];
+  stage.backs = [];
+  void stage.prepare();
+  stage.sync(state);
+  set({ ...initial(), ctx, state, shown: state, coach: { step: 0, miss: 0 } });
+  stage.setMode('battle');
+  app.go('battle');
+  refresh();
+}
+
+export function nextLesson() {
+  const { coach } = get();
+  if (!coach || coach.step >= LESSONS.length - 1) return;
+  set({ coach: { step: coach.step + 1, miss: 0 } });
+  refresh();
+}
+
+/** In the training battle only the order being taught goes through; then the rival plays its part. */
+async function coached(actions: Action[]) {
+  const mine = session;
+  const { coach, state } = get();
+  const lesson = LESSONS[coach!.step];
+  const walked = !lesson.stand || actions.some((a) => a.type === 'move' && a.x === lesson.stand![0] && a.y === lesson.stand![1]);
+  if (!walked || !lesson.wants?.(actions[actions.length - 1], state!)) {
+    // not what was asked: put everything back and point again
+    stage!.setPath(null);
+    stage!.sync(state!);
+    sfx('back');
+    set({ selection: null, forecast: null, pinned: null, coach: { step: coach!.step, miss: coach!.miss + 1 } });
+    return refresh();
+  }
+  await perform(actions);
+  for (const action of lesson.rival ?? []) {
+    if (mine !== session) return;
+    set({ busy: true });
+    await wait(BEAT);
+    await perform([action]);
+  }
+  if (mine !== session || get().state?.phase === 'over') return;
+  set({ coach: { step: coach!.step + 1, miss: 0 } });
+  refresh();
 }
 
 const announce = (text: string, side: 0 | 1) => set({ banner: { text, side, kind: 'turn', key: ++bannerKey } });
@@ -187,6 +253,9 @@ export function leaveBattle() {
   canon = null;
   stage?.reset();
   stage?.setMode('menu');
+  // back to the everyday board, if the match had its own
+  const board = useApp.getState().config;
+  stage?.setBoard(board.width, board.height);
   set(initial());
   useApp.getState().go(online ? (online.side === null ? 'watch' : 'ranked') : 'menu');
 }
@@ -261,12 +330,15 @@ function startOnline(match: MatchSetup, side: Side | null) {
   lane = Promise.resolve(); // an animation cut short must not hold up this match
   setup = match;
   stage.reset();
-  stage.ctx = ONLINE_CTX;
+  const ctx = onBoard(ONLINE_CTX, match.board);
+  stage.ctx = ctx;
+  stage.setBoard(ctx.rules.width, ctx.rules.height, match.seed);
   stage.duels = app.duels;
-  stage.turnText = side === null ? [`${names[0]}'s turn`, `${names[1]}'s turn`] : ['Your turn', `${names[1]}'s turn`];
+  stage.backs = pair(match.decks).map((d) => d.back);
+  stage.turnText = side === null ? [`${names[0]}'s turn`, `${names[1]}'s turn`] : ['Your turn', "Rival's turn"];
   void stage.prepare();
   const online = { match: match.match, side, names, mmr: pair(match.mmr), bot: match.bot !== undefined, avatars: pair(match.avatars ?? ['', '']), ended: null };
-  set({ ...initial(), ctx: ONLINE_CTX, online, chat: (match.chat ?? []).map(viewed) });
+  set({ ...initial(), ctx, online, chat: (match.chat ?? []).map(viewed) });
   if (side === null) stopClock();
   else startClock();
   stage.setMode('battle');
@@ -274,7 +346,7 @@ function startOnline(match: MatchSetup, side: Side | null) {
   rebuild(match.actions);
   if (!match.actions.length) {
     const first = get().state!.active;
-    announce(side !== null && first === 0 ? 'You go first' : `${names[first]} goes first`, first);
+    announce(stage.turnText[first], first);
   }
 }
 
@@ -340,7 +412,7 @@ function fromServer(msg: Extract<ServerMessage, { t: 'start' | 'watching' | 'act
       selection: null,
       clock: null,
       ending: false,
-      online: { ...now.online, mmr, ended: { reason: msg.reason, delta: mmr[0] - now.online.mmr[0] } },
+      online: { ...now.online, mmr, ended: { reason: msg.reason, delta: mmr[0] - now.online.mmr[0], gain: msg.gain } },
     });
     refresh();
   });
@@ -418,6 +490,7 @@ async function perform(actions: Action[], gap = 0) {
 }
 
 async function runAction(actions: Action[]) {
+  if (get().coach) return coached(actions);
   const mine = session;
   if (get().online) await inLane(async () => void (mine === session && (await perform(actions))));
   else {
@@ -457,8 +530,8 @@ function somethingLeft(ctx: Ctx, state: GameState) {
 }
 
 function autoEnd() {
-  const { state, ctx } = get();
-  if (!myTurn() || somethingLeft(ctx, state!)) return;
+  const { state, ctx, coach } = get();
+  if (coach || !myTurn() || somethingLeft(ctx, state!)) return;
   const mine = session;
   set({ ending: true });
   setTimeout(() => {
@@ -491,14 +564,30 @@ export function menuOptions() {
   return {
     unit,
     protect: protectTargets(ctx, s, unit).length > 0,
-    attack: attackTargets(ctx, s, unit).length > 0,
+    attack: attackTargets(ctx, s, unit).length > 0 || obstacleTargets(ctx, s, unit).length > 0,
     ability: ab?.kind === 'ability' ? { name: ab.name, ready: !!opts, needsPick: !!opts?.needsPick } : null,
   };
 }
 
+const OBSTACLE_NAMES = { tree: 'Tree', rock: 'Rock', mountain: 'Mountain' };
+
 function forecastFor(sel: Extract<Selection, { kind: 'unit' }>, targetUid: number): Forecast | null {
   const ctx = withoutLuck(get().ctx);
   const { state: s, unit } = standing(sel);
+  const rock = obstacleById(s, targetUid);
+  if (rock) {
+    if (!obstacleTargets(ctx, s, unit).some((o) => o.uid === targetUid)) return null;
+    const v = ctx.rules.variance;
+    const lives = [0, v, -v].map(
+      (luck) => obstacleById(apply({ ...ctx, roll: () => luck }, s, { type: 'attack', uid: unit.uid, target: targetUid }).state, targetUid)?.life ?? 0,
+    );
+    const name = cardOf(ctx, unit).name;
+    return {
+      attacker: { uid: unit.uid, name, before: unit.life, after: unit.life, low: unit.life, high: unit.life, max: cardOf(ctx, unit).life },
+      defender: { uid: rock.uid, name: OBSTACLE_NAMES[rock.kind], before: rock.life, after: lives[0], low: Math.min(...lives), high: Math.max(...lives), max: LIFE_PER_TILE * rock.w * rock.h },
+      counter: false,
+    };
+  }
   const target = unitById(s, targetUid);
   if (!target || !attackTargets(ctx, s, unit).some((t) => t.uid === targetUid)) return null;
   const v = ctx.rules.variance;
@@ -517,11 +606,25 @@ function forecastFor(sel: Extract<Selection, { kind: 'unit' }>, targetUid: numbe
   };
 }
 
+/** What stands on a tile that this card could strike: an enemy, or an obstacle in the way. */
+function targetAt(s: GameState, x: number, y: number): number | null {
+  const at = unitAt(s, x, y);
+  if (at) return at.owner === 1 ? at.uid : null;
+  return obstacleAt(s, x, y)?.uid ?? null;
+}
+
+const canStrike = (ctx: Ctx, s: GameState, u: Unit, uid: number) =>
+  attackTargets(ctx, s, u).some((t) => t.uid === uid) || obstacleTargets(ctx, s, u).some((o) => o.uid === uid);
+
 /** Pick where to strike from: stay put if possible, otherwise the closest safe tile that reaches. */
-function approach(u: Unit, target: Unit): Tile | null {
+function approach(u: Unit, targetUid: number): Tile | null {
   const { ctx, state } = get();
   const reach = stat(ctx, state!, u, 'reach');
-  if (dist(u, target) <= reach) return tileOf(u);
+  const enemy = unitById(state!, targetUid);
+  const rock = obstacleById(state!, targetUid);
+  const away = (from: { x: number; y: number }) => (rock ? distTo(from, rock) : dist(from, enemy!));
+  const answers = (from: { x: number; y: number }) => !!enemy && dist(from, enemy) <= stat(ctx, state!, enemy, 'reach');
+  if (away(u) <= reach) return tileOf(u);
   if (u.moved) return null;
   const danger = threatTiles(ctx, state!, 1);
   const spots = [...reachable(ctx, state!, u).entries()]
@@ -529,8 +632,8 @@ function approach(u: Unit, target: Unit): Tile | null {
       const [x, y] = key.split(',').map(Number);
       return { x, y, steps: path.length - 1 };
     })
-    .filter((p) => dist(p, target) <= reach)
-    .sort((a, b) => Number(dist(a, target) <= stat(ctx, state!, target, 'reach')) - Number(dist(b, target) <= stat(ctx, state!, target, 'reach'))
+    .filter((p) => away(p) <= reach)
+    .sort((a, b) => Number(answers(a)) - Number(answers(b))
       || Number(danger.has(`${a.x},${a.y}`)) - Number(danger.has(`${b.x},${b.y}`))
       || a.steps - b.steps);
   return spots[0] ? { x: spots[0].x, y: spots[0].y } : null;
@@ -662,25 +765,23 @@ async function clickTile(tile: Tile | null) {
       if (opts && !opts.needsPick && opts.affected.some((t) => t.x === tile.x && t.y === tile.y)) return confirm();
     }
 
-    if ((sel.mode === 'attack' || sel.mode === 'menu') && at && at.owner === 1) {
-      if (attackTargets(ctx, s, unit).some((t) => t.uid === at.uid)) {
-        if (sel.mode === 'attack' && sel.target === at.uid) return confirm();
-        set({ selection: { ...sel, mode: 'attack', target: at.uid }, forecast: forecastFor(sel, at.uid) });
-        return refresh();
-      }
+    const aim = targetAt(s, tile.x, tile.y);
+    if ((sel.mode === 'attack' || sel.mode === 'menu') && aim !== null && canStrike(ctx, s, unit, aim)) {
+      if (sel.mode === 'attack' && sel.target === aim) return confirm();
+      set({ selection: { ...sel, mode: 'attack', target: aim }, forecast: forecastFor(sel, aim) });
+      return refresh();
     }
 
     if (sel.mode === 'move') {
       const real = unitById(state, sel.uid)!;
-      // an enemy: walk into range and show the forecast
-      if (u && u.owner === 1) {
-        const from = approach(real, u);
-        if (from && stat(ctx, state, real, 'strength') > 0) {
-          await goTo(sel, from);
-          const next = { ...sel, mode: 'attack' as const, to: from, target: u.uid };
-          set({ selection: next, forecast: forecastFor(next, u.uid), pinned: { cardId: u.cardId, uid: u.uid } });
-          return refresh();
-        }
+      // an enemy or an obstacle: walk into range and show the forecast
+      const prey = targetAt(state, tile.x, tile.y);
+      const from = prey !== null && stat(ctx, state, real, 'strength') > 0 ? approach(real, prey) : null;
+      if (prey !== null && from) {
+        await goTo(sel, from);
+        const next = { ...sel, mode: 'attack' as const, to: from, target: prey };
+        set({ selection: next, forecast: forecastFor(next, prey), pinned: u ? { cardId: u.cardId, uid: u.uid } : null });
+        return refresh();
       } else if (!u || u.uid === sel.uid) {
         const reach = real.moved ? null : reachable(ctx, state, real).has(`${tile.x},${tile.y}`);
         if (reach || same(tile, real)) {
@@ -774,8 +875,8 @@ function hoverTile(tile: Tile | null) {
   const u = tile && state ? unitAt(state, tile.x, tile.y) : undefined;
   set({ hover: tile, hoverCard: u ? { cardId: u.cardId, uid: u.uid } : null });
   if (!busy && sel?.kind === 'unit' && sel.target === null) {
-    const at = tile ? unitAt(standing(sel).state, tile.x, tile.y) : undefined;
-    set({ forecast: sel.mode === 'attack' && at && at.owner === 1 ? forecastFor(sel, at.uid) : null });
+    const aim = tile ? targetAt(standing(sel).state, tile.x, tile.y) : null;
+    set({ forecast: sel.mode === 'attack' && aim !== null ? forecastFor(sel, aim) : null });
   }
   refresh();
 }
@@ -932,6 +1033,7 @@ export function refresh() {
         mark(sel.to.x, sel.to.y, 'selected');
         if (sel.mode === 'attack' || sel.mode === 'menu') {
           for (const t of attackTargets(ctx, s, unit)) mark(t.x, t.y, 'attack');
+          for (const o of obstacleTargets(ctx, s, unit)) tileMarks(tilesOf(o), 'attack');
         }
         if (sel.mode === 'protect') for (const t of protectTargets(ctx, s, unit)) mark(t.x, t.y, 'heal');
         if (sel.mode === 'ability') {
@@ -967,6 +1069,9 @@ export function refresh() {
       }
     }
   }
+  const { coach } = get();
+  const point = coach && !busy ? LESSONS[coach.step].tile : undefined;
+  if (point) pointed.set(`${point[0]},${point[1]}`, 'summon');
   stage.setMarks(marks, pointed);
   stage.setPath(path);
   stage.setCursor(state && !busy ? hover : null);

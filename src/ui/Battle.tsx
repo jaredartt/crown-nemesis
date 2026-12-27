@@ -1,7 +1,9 @@
 /** The 2D heads-up display over the 3D battlefield. */
 import {
-  IconArrowBackUp, IconCards, IconCheck, IconCoinFilled, IconEye, IconFlag, IconHourglass, IconRefresh, IconSettings, IconShield, IconSparkles, IconSwords, IconX,
+  IconArrowBackUp, IconCards, IconCheck, IconCoinFilled, IconEye, IconFlag, IconHourglass, IconRefresh, IconSettings, IconShield, IconSparkles, IconSwords, IconX, IconZoomIn, IconZoomOut,
+  IconCrown, IconArrowRight,
 } from '@tabler/icons-react';
+import { LESSONS } from '../store/tutorial';
 import { useEffect, useRef, useState } from 'react';
 import { describeAbility } from '../engine/describe';
 import { cardOf, maxLife, stat, statusesOf, unitById } from '../engine/query';
@@ -10,7 +12,7 @@ import type { Stage } from '../scene/stage';
 import { useNet } from '../net/client';
 import { useApp } from '../store/app';
 import {
-  cancel, canSwap, chooseMenu, clearPinned, clickHand, confirm, endDrag, endTurn, holdCard, hoverHand, leaveBattle, menuOptions, moveDrag, pressSwap,
+  cancel, canSwap, chooseMenu, clearPinned, clickHand, confirm, endDrag, endTurn, holdCard, hoverHand, leaveBattle, menuOptions, moveDrag, pressSwap, nextLesson,
   refresh, releaseHold, startBattle, startDrag, TURN_WARNING, useBattle,
 } from '../store/battle';
 import { Avatar } from './Avatar';
@@ -97,8 +99,10 @@ function useCardDrag() {
 }
 
 export function Battle({ stage }: { stage: Stage }) {
-  const { state, shown, ctx, busy, selection, banner, duel, swapping, clock, drag, ending, online } = useBattle();
+  const { state, shown, ctx, busy, selection, banner, duel, swapping, clock, drag, ending, online, coach } = useBattle();
   const { duels, danger, openSettings } = useApp();
+  const lesson = coach ? LESSONS[coach.step] : null;
+  const teaching = !!coach;
   const dragging = useCardDrag();
   const [w, h] = useWindowSize();
   const cardW = handCardWidth(w, h);
@@ -119,9 +123,9 @@ export function Battle({ stage }: { stage: Stage }) {
   useEffect(() => {
     // Wide screens keep room for the log on the left and the card on the right; phones lay the log out in
     // a row under the top bar. 40 is the line of instructions. Nothing in a turn moves the view.
-    stage.setInsets({ top: bars[0] + (wide ? 6 : 52), bottom: bars[1] + 40, left: wide ? 250 : 6, right: wide ? 250 : 6 });
+    stage.setInsets({ top: bars[0] + (wide ? 6 : 52), bottom: bars[1] + (teaching ? 96 : 40), left: wide ? 250 : 6, right: wide ? 250 : 6 });
     return () => stage.setInsets({ top: 0, bottom: 0, left: 0, right: 0 });
-  }, [stage, bars, wide]);
+  }, [stage, bars, wide, teaching]);
 
   // fingers and mice read cards differently
   useEffect(() => {
@@ -178,7 +182,7 @@ export function Battle({ stage }: { stage: Stage }) {
 
   return (
     <div
-      className={`battle ${watching ? 'spectating' : ''}`}
+      className={`battle ${watching ? 'spectating' : ''} ${lesson?.button && !busy ? `teach-${lesson.button}` : ''}`}
       style={{ ['--hand-w' as string]: `${cardW}px`, ['--top-h' as string]: `${bars[0]}px`, ['--dock-h' as string]: `${bars[1]}px` }}
       onContextMenu={(e) => e.preventDefault()}
     >
@@ -207,6 +211,16 @@ export function Battle({ stage }: { stage: Stage }) {
       </header>
       {online && <Chat />}
 
+      {/* the wheel and a pinch do the same; these are for finding it */}
+      <div className="zoom-buttons">
+        <button className="icon-btn" onClick={() => stage.zoom(1.3)} title="Zoom in">
+          <IconZoomIn />
+        </button>
+        <button className="icon-btn" onClick={() => stage.zoom(1 / 1.3)} title="Zoom out">
+          <IconZoomOut />
+        </button>
+      </div>
+
       <History />
       <Zooms stage={stage} wide={wide} />
       {drag && (
@@ -230,7 +244,22 @@ export function Battle({ stage }: { stage: Stage }) {
 
       {/* one place for what to do next and how long is left */}
       <div className="status">
-        {hint && !busy && <div className="hint">{hint}</div>}
+        {hint && !busy && !coach && <div className="hint">{hint}</div>}
+        {lesson && !busy && !over && (
+          <div key={`${coach!.step}-${coach!.miss}`} className={`coach ${coach!.miss ? 'again' : ''}`} role="status">
+            <p>{lesson.text}</p>
+            <div>
+              <small>
+                {coach!.step + 1}/{LESSONS.length}
+              </small>
+              {!lesson.wants && (
+                <button className="btn small primary" onClick={nextLesson}>
+                  Next <IconArrowRight />
+                </button>
+              )}
+            </div>
+          </div>
+        )}
         {clock !== null && !over && (
           <div className={`turn-clock ${clock <= 5 ? 'urgent' : ''}`} role="timer" aria-label="Time left in your turn">
             <div>
@@ -254,7 +283,7 @@ export function Battle({ stage }: { stage: Stage }) {
         <div className="hand" hidden={watching}>
           {placing && (
             <button
-              className={`slot king ${drag?.king ? 'lifted' : ''}`}
+              className={`slot king ${drag?.king ? 'lifted' : ''} ${lesson ? 'coach-card' : ''}`}
               data-hand={me.kingId}
               {...dragging.handlers(me.kingId, true)}
               onClick={(e) => dragging.click(() => clickHand(me.kingId, e.currentTarget))}
@@ -270,7 +299,7 @@ export function Battle({ stage }: { stage: Stage }) {
             return (
               <button
                 key={id}
-                className={`slot ${picked ? 'picked' : ''} ${card.cost > me.coins ? 'poor' : ''} ${drag?.cardId === id ? 'lifted' : ''}`}
+                className={`slot ${picked ? 'picked' : ''} ${card.cost > me.coins ? 'poor' : ''} ${drag?.cardId === id ? 'lifted' : ''} ${lesson?.card === id && !busy ? 'coach-card' : ''}`}
                 data-hand={id}
                 {...dragging.handlers(id, false)}
                 onClick={(e) => dragging.click(() => clickHand(id, e.currentTarget))}
@@ -335,12 +364,12 @@ function Change({ mmr, delta, bot }: { mmr: number; delta: number; bot: boolean 
 
 /** Back to the menu. Against a person that gives the match up, so it takes a second press. */
 function LeaveButton() {
-  const { online } = useBattle();
+  const { online, coach } = useBattle();
   const [sure, setSure] = useState(false);
   const resigns = !!online && online.side !== null && !online.ended;
   return (
     <button className={`btn ghost small leave ${sure ? 'sure' : ''}`} onClick={() => (resigns && !sure ? setSure(true) : leaveBattle())} onBlur={() => setSure(false)} title={resigns ? 'Resign' : 'Leave'}>
-      {resigns ? <IconFlag /> : <IconArrowBackUp />} {sure ? 'Resign?' : resigns ? 'Resign' : online ? 'Leave' : 'Menu'}
+      {resigns ? <IconFlag /> : <IconArrowBackUp />} {sure ? 'Resign?' : resigns ? 'Resign' : online ? 'Leave' : coach ? 'Skip' : 'Menu'}
     </button>
   );
 }
@@ -348,7 +377,21 @@ function LeaveButton() {
 const ENDINGS = { resign: 'resigned', left: 'left the match', timeout: 'ran out of time' };
 
 function Result() {
-  const { shown, online } = useBattle();
+  const { shown, online, coach } = useBattle();
+  if (coach)
+    return (
+      <div className="result side-0">
+        <div>
+          <h1>Victory</h1>
+          <p>You're ready.</p>
+          <div className="row">
+            <button className="btn primary" onClick={leaveBattle}>
+              Play
+            </button>
+          </div>
+        </div>
+      </div>
+    );
   const winner = shown!.winner!;
   const watching = online?.side === null;
   const won = winner === 0;
@@ -364,6 +407,17 @@ function Result() {
         <h1>{title}</h1>
         <p>{line}</p>
         {online?.ended && !watching && <Change mmr={online.mmr[0]} delta={online.ended.delta} bot={online.bot} />}
+        {online?.ended?.gain && (
+          <p className="gain">
+            +{online.ended.gain.xp} XP
+            {online.ended.gain.crowns > 0 && (
+              <b>
+                <IconCrown /> +{online.ended.gain.crowns}
+              </b>
+            )}
+            {online.ended.gain.levelUp && <em>Level {online.ended.gain.level}!</em>}
+          </p>
+        )}
         <div className="row">
           <button className="btn primary" onClick={online ? leaveBattle : startBattle}>
             {!online ? 'Play again' : watching ? 'More matches' : 'Play again'}
@@ -473,12 +527,12 @@ function ActionMenu({ stage }: { stage: Stage }) {
               </button>
             )}
             {options.ability && (
-              <button disabled={!options.ability.ready} onClick={() => chooseMenu('ability')}>
+              <button className="o-ability" disabled={!options.ability.ready} onClick={() => chooseMenu('ability')}>
                 <IconSparkles /> {options.ability.name}
               </button>
             )}
             {options.protect && (
-              <button onClick={() => chooseMenu('defend')} title="An ally next to this card takes less damage until your next turn">
+              <button className="o-defend" onClick={() => chooseMenu('defend')} title="An ally next to this card takes less damage until your next turn">
                 <IconShield /> Protect
               </button>
             )}

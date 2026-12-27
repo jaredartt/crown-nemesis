@@ -1,10 +1,17 @@
 /** Read-only questions about a game: stats after auras, who can move where, who can target what. */
-import type { AbilityDef, CardDef, Condition, Ctx, GameState, Keyword, ModName, Side, StatName, StatusDef, Unit } from './types';
+import { tilesOf } from './obstacles';
+import type { AbilityDef, CardDef, Condition, Ctx, GameState, Keyword, ModName, Obstacle, Side, StatName, StatusDef, Unit } from './types';
 
 export const dist = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
 export const cardOf = (ctx: Ctx, u: Unit): CardDef => ctx.lib[u.cardId];
 export const unitAt = (s: GameState, x: number, y: number) => s.units.find((u) => u.x === x && u.y === y && u.life > 0);
 export const unitById = (s: GameState, uid: number) => s.units.find((u) => u.uid === uid);
+export const obstacleAt = (s: GameState, x: number, y: number) => s.obstacles.find((o) => x >= o.x && y >= o.y && x < o.x + o.w && y < o.y + o.h);
+export const obstacleById = (s: GameState, uid: number) => s.obstacles.find((o) => o.uid === uid);
+/** Nothing may be set down here: a card or an obstacle has the tile. */
+export const taken = (s: GameState, x: number, y: number) => !!unitAt(s, x, y) || !!obstacleAt(s, x, y);
+/** Steps to the nearest tile an obstacle covers. */
+export const distTo = (from: { x: number; y: number }, o: Obstacle) => Math.min(...tilesOf(o).map(([x, y]) => dist(from, { x, y })));
 export const inside = (ctx: Ctx, x: number, y: number) => x >= 0 && y >= 0 && x < ctx.rules.width && y < ctx.rules.height;
 export const homeRow = (ctx: Ctx, side: Side) => (side === 0 ? ctx.rules.height - 1 : 0);
 export const statusDef = (ctx: Ctx, id: string): StatusDef | undefined => ctx.rules.statuses.find((s) => s.id === id);
@@ -141,6 +148,7 @@ export function reachable(ctx: Ctx, s: GameState, u: Unit): Map<string, [number,
         if (!inside(ctx, nx, ny) || seen.has(key)) continue;
         const occupant = unitAt(s, nx, ny);
         if (occupant && occupant.owner !== u.owner && !flying) continue;
+        if (!flying && obstacleAt(s, nx, ny)) continue;
         seen.set(key, [...seen.get(`${x},${y}`)!, [nx, ny]]);
         next.push([nx, ny]);
       }
@@ -150,9 +158,16 @@ export function reachable(ctx: Ctx, s: GameState, u: Unit): Map<string, [number,
   for (const key of [...seen.keys()]) {
     const [x, y] = key.split(',').map(Number);
     const occupant = unitAt(s, x, y);
-    if (occupant && occupant.uid !== u.uid) seen.delete(key);
+    if ((occupant && occupant.uid !== u.uid) || obstacleAt(s, x, y)) seen.delete(key);
   }
   return seen;
+}
+
+/** Obstacles within reach, which may be struck to break them down. */
+export function obstacleTargets(ctx: Ctx, s: GameState, u: Unit, from: { x: number; y: number } = u): Obstacle[] {
+  if (stat(ctx, s, u, 'strength') <= 0) return [];
+  const reach = stat(ctx, s, u, 'reach');
+  return s.obstacles.filter((o) => distTo(from, o) <= reach);
 }
 
 export function attackTargets(ctx: Ctx, s: GameState, u: Unit, from: { x: number; y: number } = u): Unit[] {
@@ -185,7 +200,7 @@ export function abilityOptions(ctx: Ctx, s: GameState, u: Unit): AbilityOptions 
     // one summoned copy at a time
     if (summons.some((id) => s.units.some((o) => o.cardId === id && o.owner === u.owner && o.life > 0))) return null;
     for (let y = 0; y < ctx.rules.height; y++)
-      for (let x = 0; x < ctx.rules.width; x++) if (dist(u, { x, y }) <= radius && !unitAt(s, x, y)) tiles.push([x, y]);
+      for (let x = 0; x < ctx.rules.width; x++) if (dist(u, { x, y }) <= radius && !taken(s, x, y)) tiles.push([x, y]);
     return tiles.length ? { units: [], tiles, affected: [], needsPick: true } : null;
   }
   if (ab.who === 'chosen') {
@@ -216,7 +231,7 @@ export function summonTiles(ctx: Ctx, s: GameState, side: Side): [number, number
   const out: [number, number][] = [];
   for (let y = 0; y < ctx.rules.height; y++)
     for (let x = 0; x < ctx.rules.width; x++) {
-      if (unitAt(s, x, y)) continue;
+      if (taken(s, x, y)) continue;
       if (s.units.some((u) => u.life > 0 && u.owner === side && dist(u, { x, y }) === 1)) out.push([x, y]);
     }
   return out;
@@ -244,7 +259,7 @@ export function threatTiles(ctx: Ctx, s: GameState, side: Side): Set<string> {
     for (const key of reachable(ctx, s, u).keys()) {
       const [fx, fy] = key.split(',').map(Number);
       for (let y = 0; y < ctx.rules.height; y++)
-        for (let x = 0; x < ctx.rules.width; x++) if (dist({ x: fx, y: fy }, { x, y }) <= reach) out.add(`${x},${y}`);
+        for (let x = 0; x < ctx.rules.width; x++) if (dist({ x: fx, y: fy }, { x, y }) <= reach && !obstacleAt(s, x, y)) out.add(`${x},${y}`);
     }
   }
   return out;

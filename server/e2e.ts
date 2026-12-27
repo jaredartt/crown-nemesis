@@ -8,6 +8,7 @@ import { apply, newGame } from '../src/engine/game';
 import type { GameState, Side } from '../src/engine/types';
 import { CARDS_VERSION, ONLINE_CTX, type ClientMessage, type ServerMessage } from '../src/net/protocol';
 import { randomDeck } from '../src/engine/ai';
+import { onBoard } from '../src/net/settings';
 
 const URL_ = process.env.SERVER ?? 'http://127.0.0.1:8787';
 const ORIGIN = 'http://localhost:5173';
@@ -88,8 +89,10 @@ async function main() {
   const starts = [await p[0].next('start'), await p[1].next('start')];
   check(starts[0].match === starts[1].match && starts[0].side === 0 && starts[1].side === 1, 'the two are matched');
 
-  let game: GameState = newGame(ONLINE_CTX, starts[0].decks, starts[0].seed).state;
+  const ctx = onBoard(ONLINE_CTX, starts[0].board);
+  let game: GameState = newGame(ctx, starts[0].decks, starts[0].seed).state;
   const match = starts[0].match;
+  check(game.obstacles.length > 0 && game.units.length === 0, `the board starts with ${game.obstacles.length} obstacles`);
 
   // out of turn: the server answers with the true story
   const idle = (game.active === 0 ? 1 : 0) as Side;
@@ -104,20 +107,20 @@ async function main() {
   check(listed.list.some((m) => m.id === match), 'the match is listed to watch');
   watcher.send({ t: 'watch', match });
   const seen = await watcher.next('watching');
-  let watched: GameState = newGame(ONLINE_CTX, seen.decks, seen.seed).state;
+  let watched: GameState = newGame(ctx, seen.decks, seen.seed).state;
 
   let n = 0;
   let dropped = false;
   while (game.phase !== 'over' && n < 900) {
     const side = game.active;
-    for (const action of chooseActions(ONLINE_CTX, game, 'normal')) {
+    for (const action of chooseActions(ctx, game, 'normal')) {
       if (game.phase === 'over' || game.active !== side) break;
       p[side].send({ t: 'action', match, n, action });
-      game = apply(ONLINE_CTX, game, action).state;
+      game = apply(ctx, game, action).state;
       const other = await p[side === 0 ? 1 : 0].next('action');
       const forWatcher = await watcher.next('action');
       if (other.n !== n || forWatcher.n !== n) check(false, `action ${n} relayed in order`);
-      watched = apply(ONLINE_CTX, watched, forWatcher.action).state;
+      watched = apply(ctx, watched, forWatcher.action).state;
       n++;
     }
     if (!dropped && n > 6 && game.phase === 'play') {
@@ -135,6 +138,34 @@ async function main() {
   check(over[0].winner === game.winner && over[0].reason === 'king', `side ${over[0].winner} won by taking the king`);
   const [w, l] = game.winner === 0 ? over[0].mmr : [over[0].mmr[1], over[0].mmr[0]];
   check(w === 674 && l === 526, `MMR moved to ${w} and ${l}`);
+  const gains = [over[0].gain!, over[1].gain!];
+  check(gains[game.winner!].xp === 100 && gains[game.winner!].crowns === 1, `the winner got ${gains[game.winner!].xp} XP and ${gains[game.winner!].crowns} Crown`);
+  check(gains[1 - game.winner!].xp === 40 && gains[1 - game.winner!].crowns === 0, 'the loser got 40 XP and no Crown');
+
+  // shared settings and the shop
+  p[0].send({ t: 'config', config: { width: 8, height: 9, obstacles: 20, rewards: [] } });
+  p[0].inbox.length = 0;
+  p[0].send({ t: 'buy', back: 'regal' });
+  const after = (await p[0].next('welcome')).me!;
+  check(!after.backs.includes('regal'), `a card back you cannot afford is refused (${after.purse.crowns} Crowns)`);
+  check(!p[1].inbox.some((m) => m.t === 'config'), 'only the admin can change the board');
+  const boss = await account('register', 'jaredartt', 'local test only');
+  const token = boss.body.token ?? (await account('login', 'jaredartt', 'local test only')).body.token!;
+  const admin = await signedIn(token);
+  admin.send({ t: 'config', config: { width: 8, height: 9, obstacles: 20, rewards: [{ level: 2, crowns: 2 }] } });
+  const shared = await p[1].next('config');
+  check(shared.config.width === 8 && shared.config.height === 9, 'the admin changes the board for everyone');
+  const big = [];
+  for (const c of p) c.send({ t: 'queue', deck: randomDeck(ONLINE_CTX), version: CARDS_VERSION });
+  big.push(await p[0].next('start'), await p[1].next('start'));
+  check(JSON.stringify(big[0].board) === JSON.stringify(big[1].board) && big[0].board.width === 8, 'the next match uses the new board');
+  p[0].send({ t: 'resign', match: big[0].match });
+  await p[0].next('over');
+  await p[1].next('over');
+  admin.send({ t: 'config', config: { width: 4, height: 5, obstacles: 12, rewards: shared.config.rewards } });
+  await p[1].next('config');
+  p[0].inbox.length = 0;
+  admin.ws.close();
 
   // and a second match, to resign
   p[0].send({ t: 'queue', deck: randomDeck(ONLINE_CTX), version: CARDS_VERSION });

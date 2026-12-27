@@ -40,7 +40,7 @@ describe('MMR', () => {
     expect(rankOf(600)).toMatchObject({ name: 'Gold III', division: 'II' });
     expect(rankOf(994).name).toBe('Diamond III');
     expect(rankOf(995)).toMatchObject({ name: 'Champion I', division: 'I' });
-    expect(rankOf(2000)).toMatchObject({ name: 'Supersonic Legend', division: '' });
+    expect(rankOf(2000)).toMatchObject({ name: 'Legend', division: '' });
   });
 
   it('gives stronger bots at higher MMR', () => {

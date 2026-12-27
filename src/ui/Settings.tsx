@@ -72,9 +72,11 @@ export function Settings() {
           ))}
         </div>
         <div className="row links">
-          <button className="btn small" onClick={() => openTutorial(true)}>
-            <IconSchool /> Tutorial
-          </button>
+          {screen !== 'battle' && (
+            <button className="btn small" onClick={() => openTutorial(true)}>
+              <IconSchool /> Tutorial
+            </button>
+          )}
           {screen !== 'battle' && (
             <button className="btn small ghost" onClick={() => openAccount(true)}>
               <IconUser /> {player || 'Create account'}

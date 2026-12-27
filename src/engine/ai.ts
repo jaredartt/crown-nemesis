@@ -3,7 +3,7 @@
  * leaves the best position, so any ability built in the Workshop works without special code.
  */
 import { apply, type DeckList } from './game';
-import { abilityOptions, attackTargets, canAct, cardOf, dist, itemTargets, protectTargets, reachable, stat, statusesOf, summonTiles } from './query';
+import { abilityOptions, attackTargets, canAct, cardOf, dist, itemTargets, obstacleAt, obstacleTargets, protectTargets, reachable, stat, statusesOf, summonTiles } from './query';
 import { withoutLuck } from './rules';
 import type { Action, Ctx, GameState, Side, Unit } from './types';
 
@@ -43,6 +43,9 @@ export function evaluate(ctx: Ctx, s: GameState, side: Side, careless = false): 
   if (myKing) score += myKing.life * 7 * POINT;
   if (theirKing) score -= theirKing.life * 7 * POINT;
 
+  // the walk to each king, round whatever is in the way
+  const fields = s.obstacles.length ? [myKing, theirKing].map((k) => (k ? walk(ctx, s, k) : null)) : null;
+
   for (const u of s.units) {
     const mine = u.owner === side;
     score += (mine ? 1 : -1) * unitValue(ctx, s, u);
@@ -50,7 +53,8 @@ export function evaluate(ctx: Ctx, s: GameState, side: Side, careless = false): 
     const card = cardOf(ctx, u);
     // fighters press toward the other king; kings hang back
     if (target && card.type === 'unit') {
-      const gap = Math.max(0, dist(u, target) - stat(ctx, s, u, 'reach'));
+      const steps = fields?.[mine ? 1 : 0]?.[u.y * ctx.rules.width + u.x] ?? dist(u, target);
+      const gap = Math.max(0, steps - stat(ctx, s, u, 'reach'));
       score += (mine ? -1 : 1) * gap * 0.55;
     }
   }
@@ -75,6 +79,26 @@ export function evaluate(ctx: Ctx, s: GameState, side: Side, careless = false): 
   if (!careless) score -= danger(side);
   score += danger(foe) * 0.15;
   return score;
+}
+
+/** How many steps every tile is from `to`, walking round obstacles. */
+function walk(ctx: Ctx, s: GameState, to: { x: number; y: number }): number[] {
+  const { width, height } = ctx.rules;
+  const steps = new Array<number>(width * height).fill(width + height);
+  steps[to.y * width + to.x] = 0;
+  const queue: [number, number][] = [[to.x, to.y]];
+  for (let i = 0; i < queue.length; i++) {
+    const [x, y] = queue[i];
+    for (const [dx, dy] of [[0, -1], [1, 0], [-1, 0], [0, 1]]) {
+      const nx = x + dx;
+      const ny = y + dy;
+      if (nx < 0 || ny < 0 || nx >= width || ny >= height || obstacleAt(s, nx, ny)) continue;
+      if (steps[ny * width + nx] <= steps[y * width + x] + 1) continue;
+      steps[ny * width + nx] = steps[y * width + x] + 1;
+      queue.push([nx, ny]);
+    }
+  }
+  return steps;
 }
 
 interface Plan {
@@ -126,6 +150,8 @@ function options(ctx: Ctx, s: GameState, careless: boolean): Option[] {
       consider([...prefix, { type: 'wait', uid: u.uid }]);
       for (const t of protectTargets(ctx, after, moved)) consider([...prefix, { type: 'defend', uid: u.uid, target: t.uid }]);
       for (const t of attackTargets(ctx, after, moved)) consider([...prefix, { type: 'attack', uid: u.uid, target: t.uid }], 0.4);
+      // clearing the way is worth a little, when there is nothing better to hit
+      for (const o of obstacleTargets(ctx, after, moved)) consider([...prefix, { type: 'attack', uid: u.uid, target: o.uid }], 0.12);
       const opts = abilityOptions(ctx, after, moved);
       if (!opts) continue;
       if (opts.units.length) for (const t of opts.units) consider([...prefix, { type: 'ability', uid: u.uid, target: t.uid }], 0.2);

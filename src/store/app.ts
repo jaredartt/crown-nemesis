@@ -4,16 +4,18 @@ import { createJSONStorage, persist } from 'zustand/middleware';
 import { DEFAULT_LIBRARY } from '../data/cards';
 import { randomDeck, type Difficulty } from '../engine/ai';
 import { DEFAULT_RULES } from '../engine/rules';
+import { DEFAULT_CONFIG, cleanConfig, onBoard, type GameConfig } from '../net/settings';
 import type { CardDef, Ctx, Library, Rules } from '../engine/types';
 import { DATA_VERSION, upgrade } from './migrate';
 
-export type Screen = 'loading' | 'menu' | 'decks' | 'workshop' | 'shop' | 'watch' | 'ranked' | 'battle';
+export type Screen = 'loading' | 'menu' | 'decks' | 'workshop' | 'shop' | 'season' | 'watch' | 'ranked' | 'battle';
 
 export interface SavedDeck {
   id: string;
   name: string;
   kingId: string;
   cards: string[];
+  back?: string; // card back, the plain crest when unset
 }
 
 const STARTER: SavedDeck = {
@@ -47,6 +49,7 @@ interface AppState {
   screen: Screen;
   edits: Record<string, CardDef>;
   rules: Rules;
+  config: GameConfig; // the board and season settings everyone shares, as the server last told them
   decks: SavedDeck[];
   activeDeck: string;
   duels: boolean;
@@ -76,6 +79,7 @@ export const useApp = create<AppState>()(
       screen: 'loading',
       edits: {},
       rules: DEFAULT_RULES,
+      config: DEFAULT_CONFIG,
       decks: [STARTER],
       activeDeck: STARTER.id,
       duels: true,
@@ -161,10 +165,10 @@ export const useApp = create<AppState>()(
           }
         },
       })),
-      partialize: ({ edits, rules, decks, activeDeck, duels, danger, difficulty, fancy, halfRate, chatOff, volumes, player, avatar }) => ({ edits, rules, decks, activeDeck, duels, danger, difficulty, fancy, halfRate, chatOff, volumes, player, avatar }),
+      partialize: ({ config, edits, rules, decks, activeDeck, duels, danger, difficulty, fancy, halfRate, chatOff, volumes, player, avatar }) => ({ config, edits, rules, decks, activeDeck, duels, danger, difficulty, fancy, halfRate, chatOff, volumes, player, avatar }),
       merge: (saved, current) => {
         const data = (saved ?? {}) as Partial<AppState>;
-        return { ...current, ...data, rules: { ...DEFAULT_RULES, ...data.rules } };
+        return { ...current, ...data, rules: { ...DEFAULT_RULES, ...data.rules }, config: cleanConfig(data.config ?? DEFAULT_CONFIG) };
       },
     },
   ),
@@ -178,8 +182,8 @@ export const isAdmin = (name: string) => name.toLowerCase() === 'jaredartt';
 export const libraryWith = (edits: Record<string, CardDef>): Library => ({ ...DEFAULT_LIBRARY, ...edits });
 
 export function currentCtx(): Ctx {
-  const { edits, rules } = useApp.getState();
-  return { lib: libraryWith(edits), rules };
+  const { edits, rules, config } = useApp.getState();
+  return onBoard({ lib: libraryWith(edits), rules }, config);
 }
 
 /** Why a deck can't be played, or null when it is ready. */

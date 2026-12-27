@@ -167,15 +167,11 @@ function texture(kind: Surface) {
   return tex;
 }
 
-/** Which texture a scenery material wears, by the names build_environment.py gives them. */
+/** Which texture a scenery material wears, by the names build_kit.py and island.ts give them. */
 export function surfaceOf(material: string): Surface | undefined {
   if (material.startsWith('kit_leafs')) return 'leaves';
   if (material.startsWith('kit_wood')) return 'bark';
   if (/^kit_(stone|dirt|_defaultMat)/.test(material)) return 'stone';
-  if (material.startsWith('#93a886')) return 'grass';
-  if (/^#(8c6d66|6f555a|54424d)/.test(material)) return 'earth';
-  if (/^#(8f8795|cfc7c4|b6aeb8|bdb3b4)/.test(material)) return 'stone';
-  if (/^#(a94f5c|3f6fc4|f4efe8)/.test(material)) return 'fabric';
 }
 
 export function detailUniforms(kind: Surface) {
@@ -221,8 +217,14 @@ export function addDetail(vertex: string, fragment: string) {
     vertex: `varying vec3 vDetailPos;\nvarying vec3 vDetailNormal;\n${vertex.replace(
       '#include <begin_vertex>',
       `#include <begin_vertex>
-  vDetailPos = (modelMatrix * vec4(position, 1.0)).xyz;
-  vDetailNormal = mat3(modelMatrix) * normal;`,
+  vec4 detailAt = vec4(position, 1.0);
+  vec3 detailNormal = normal;
+  #ifdef USE_INSTANCING
+    detailAt = instanceMatrix * detailAt;
+    detailNormal = mat3(instanceMatrix) * detailNormal;
+  #endif
+  vDetailPos = (modelMatrix * detailAt).xyz;
+  vDetailNormal = mat3(modelMatrix) * detailNormal;`,
     )}`,
     fragment:
       HEADER +

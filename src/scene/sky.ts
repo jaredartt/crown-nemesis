@@ -129,6 +129,7 @@ export class Sky {
   private env: THREE.WebGLRenderTarget | null = null;
   private envAt = { key: '', mix: 0, time: 0 };
   private fancy = true;
+  private spread = 1; // how much wider than usual the island is
   /** 0 in daylight, 1 in the dead of night: the torches follow it. */
   night = 0;
   /** The direction and colour of the sun or moon, for materials that light themselves. */
@@ -176,6 +177,14 @@ export class Sky {
     this.sun.shadow.radius = 3.5;
     this.rim.position.set(5, 4, -6);
     scene.add(this.mesh, this.hemi, this.sun, this.rim);
+  }
+
+  /** Make the shadows cover an island this far across from its middle. */
+  setReach(reach: number) {
+    this.spread = Math.max(1, reach / 8);
+    const r = 8 * this.spread;
+    Object.assign(this.sun.shadow.camera, { left: -r, right: r, top: r, bottom: -r, far: 36 * this.spread });
+    this.sun.shadow.camera.updateProjectionMatrix();
   }
 
   setFancy(on: boolean) {
@@ -250,7 +259,7 @@ export class Sky {
     this.scene.environmentIntensity = env;
     colour(this.sun.color, from.sun, to.sun);
     this.sun.intensity = n(from.power, to.power) * arc.up;
-    this.sun.position.set(arc.x, arc.y, arc.z);
+    this.sun.position.set(arc.x, arc.y, arc.z).multiplyScalar(this.spread);
     this.sunDirection.copy(this.sun.position).normalize();
     this.sunColour.copy(this.sun.color).multiplyScalar(this.sun.intensity);
     colour(this.rim.color, from.rim, to.rim);

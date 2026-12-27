@@ -1,5 +1,6 @@
 /** Loads artwork and paints card faces onto canvases for the 3D board. */
 import * as THREE from 'three';
+import { backOf, type CardBack } from '../net/backs';
 import type { CardArt, CardDef, Ctx, Crop, Unit } from '../engine/types';
 import { maxLife, stat, statusesOf } from '../engine/query';
 import type { GameState } from '../engine/types';
@@ -139,14 +140,17 @@ export function paintToken(canvas: HTMLCanvasElement, card: CardDef, info: Token
   g.fillRect(0, S * 0.68, S, S * 0.32);
   g.restore();
 
-  g.lineWidth = 20 * u;
-  g.strokeStyle = TEAM[info.owner];
-  roundRect(g, 10 * u, 10 * u, S - 20 * u, S - 20 * u, 38 * u);
+  // the team's colour, with a hair of black inside and out so it reads on any stone
+  g.lineWidth = 12 * u;
+  g.strokeStyle = info.spent ? '#6d6577' : TEAM[info.owner];
+  roundRect(g, 8 * u, 8 * u, S - 16 * u, S - 16 * u, 39 * u);
   g.stroke();
-  g.lineWidth = 5 * u;
+  g.lineWidth = 4 * u;
   g.strokeStyle = '#0c0912';
-  roundRect(g, 22 * u, 22 * u, S - 44 * u, S - 44 * u, 27 * u);
-  g.stroke();
+  for (const [inset, radius] of [[2, 45], [16, 31]]) {
+    roundRect(g, inset * u, inset * u, S - 2 * inset * u, S - 2 * inset * u, radius * u);
+    g.stroke();
+  }
 
   // life: one continuous skewed bar, never a number
   const x0 = 46 * u;
@@ -237,21 +241,97 @@ export function paintCard(canvas: HTMLCanvasElement, card: CardDef, owner: 0 | 1
   g.fillText(String(card.cost), W * 0.15, W * 0.165);
 }
 
-export function paintBack(canvas: HTMLCanvasElement, owner: 0 | 1) {
+/** Lines across the field, behind the emblem. */
+function pattern(g: CanvasRenderingContext2D, back: CardBack, W: number, H: number) {
+  const cx = W / 2;
+  const cy = H / 2;
+  const u = W / 100;
+  g.lineWidth = u * 0.8;
+  const line = (points: [number, number][]) => {
+    g.beginPath();
+    points.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
+    g.stroke();
+  };
+  if (back.pattern === 'lattice') {
+    for (let d = -H; d < W + H; d += u * 13) {
+      line([[d, 0], [d + H, H]]);
+      line([[d, 0], [d - H, H]]);
+    }
+  } else if (back.pattern === 'rays') {
+    for (let i = 0; i < 28; i += 2) {
+      const a = (i / 28) * Math.PI * 2;
+      const b = ((i + 1) / 28) * Math.PI * 2;
+      g.beginPath();
+      g.moveTo(cx, cy);
+      g.lineTo(cx + Math.cos(a) * H, cy + Math.sin(a) * H);
+      g.lineTo(cx + Math.cos(b) * H, cy + Math.sin(b) * H);
+      g.closePath();
+      g.fill();
+    }
+  } else if (back.pattern === 'waves') {
+    for (let y = u * 6; y < H; y += u * 10) line(Array.from({ length: 41 }, (_, i) => [i * u * 2.5, y + Math.sin(i * 0.63 + y) * u * 3] as [number, number]));
+  } else if (back.pattern === 'scales') {
+    const r = u * 9;
+    for (let row = 0, y = 0; y < H + r; y += r * 0.72, row++)
+      for (let x = row % 2 ? r : 0; x < W + r; x += r * 2) {
+        g.beginPath();
+        g.arc(x, y, r, 0, Math.PI);
+        g.stroke();
+      }
+  } else if (back.pattern === 'stars') {
+    for (let i = 0; i < 70; i++) {
+      const x = ((i * 61.8) % 100) * u;
+      const y = ((i * 38.7 + i * i * 0.7) % 140) * u;
+      const size = u * (i % 9 === 0 ? 2.6 : i % 3 === 0 ? 1.3 : 0.8);
+      rhombusPath(g, x, y, size, size);
+      g.fill();
+    }
+  } else if (back.pattern === 'crown') {
+    for (let y = u * 10; y < H; y += u * 20)
+      for (let x = (y / (u * 20)) % 2 < 1 ? u * 10 : u * 20; x < W; x += u * 20) line([[x - 5 * u, y + 3 * u], [x - 5 * u, y - 3 * u], [x - 2 * u, y], [x, y - 4 * u], [x + 2 * u, y], [x + 5 * u, y - 3 * u], [x + 5 * u, y + 3 * u], [x - 5 * u, y + 3 * u]]);
+  }
+}
+
+export function paintBack(canvas: HTMLCanvasElement, owner: 0 | 1, id?: string) {
   const g = canvas.getContext('2d')!;
   const W = canvas.width;
   const H = canvas.height;
-  g.fillStyle = owner === 0 ? '#1d2c5e' : '#4a1d30';
+  const back = backOf(id);
+  const plain = back.pattern === 'crest';
+  g.clearRect(0, 0, W, H);
+  g.fillStyle = plain ? (owner === 0 ? '#1d2c5e' : '#4a1d30') : back.ink;
   roundRect(g, 0, 0, W, H, W * 0.07);
   g.fill();
+  if (!plain) {
+    g.save();
+    roundRect(g, W * 0.07, W * 0.07, W * 0.86, H - W * 0.14, W * 0.04);
+    g.clip();
+    g.strokeStyle = g.fillStyle = back.trim;
+    g.globalAlpha = back.pattern === 'rays' ? 0.14 : 0.34;
+    pattern(g, back, W, H);
+    g.restore();
+    g.strokeStyle = back.trim;
+    g.lineWidth = W * 0.014;
+    roundRect(g, W * 0.07, W * 0.07, W * 0.86, H - W * 0.14, W * 0.04);
+    g.stroke();
+    // a clear field for the emblem
+    g.fillStyle = back.ink;
+    rhombusPath(g, W / 2, H / 2, W * 0.3, W * 0.3);
+    g.fill();
+  }
   outline(g, W, H);
-  g.strokeStyle = 'rgba(255,255,255,.7)';
+  g.strokeStyle = plain ? 'rgba(255,255,255,.7)' : back.trim;
   g.lineWidth = W * 0.012;
   for (const k of [0.36, 0.28]) {
+    if (!plain && k > 0.3) continue;
     rhombusPath(g, W / 2, H / 2, W * k, W * k);
     g.stroke();
   }
-  g.fillStyle = TEAM[owner];
+  if (plain) {
+    rhombusPath(g, W / 2, H / 2, W * 0.36, W * 0.36);
+    g.stroke();
+  }
+  g.fillStyle = plain ? TEAM[owner] : back.trim;
   rhombusPath(g, W / 2, H / 2, W * 0.14, W * 0.14);
   g.fill();
 }

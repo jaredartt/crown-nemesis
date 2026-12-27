@@ -2,7 +2,7 @@
 
 **Play it at [crownnemesis.com](https://crownnemesis.com).**
 
-A card tactics game on a 4×5 battlefield, played in the browser, against the computer or (once the server is up) another player. Cards are summoned onto a 3D board, then move and fight turn by turn. Bring down the enemy king or queen to win.
+A card tactics game on a floating-island battlefield (4×5 unless the board is changed), played in the browser, against the computer or (once the server is up) another player. Cards are summoned onto a 3D board, then move and fight turn by turn. Bring down the enemy king or queen to win.
 
 ## Run it
 
@@ -17,6 +17,7 @@ npm run build    # static site in dist/
 
 ## How it plays
 
+- A short tutorial, a practice battle against a scripted rival, opens for a new player. It is also in Settings.
 - Who goes first is random. Drag cards from your hand onto the board, or click a card and then a tile. On a phone, press and hold a card to read it.
 - **Play → Vs bots** has Easy, Normal and Hard. **Play → Ranked** and **Watch** need the server below.
 - A deck is 1 king or queen plus 15 units, structures and items, with no repeats. You hold 4 cards.
@@ -28,11 +29,13 @@ npm run build    # static site in dist/
 - Life and strength go in fives. Every hit and heal lands up to 2 above or below its number.
 - Any blow has a 5% chance to be a critical hit (+50% strength), and any attack a 5% chance to be parried: it does nothing, and the target strikes back if its reach allows.
 - Defeated cards and used items return to the deck.
+- Some tiles start with a tree, a rock or a small mountain, placed evenly for both sides. They block the way (flyers pass over) and can be broken down: 50 life per tile.
+- Zoom with the buttons, the wheel or a pinch, and drag to look around.
 - Statuses: Poisoned, Burned, Broken, Protected, Stunned.
 
 ## Editing cards
 
-**Workshop** (the hammer beside Settings, shown only to the player named `jaredartt`) edits every card: name, type, stats, art, traits, and its ability or passive, built from *when / who / if / does* pills. Nothing about a card is hard-coded, down to the effect it shows in battle; `src/data/cards.ts` is plain data. The **Rules** tab holds the rule numbers and status effects.
+**Workshop** (the hammer beside Settings, shown only to the player named `jaredartt`) edits every card: name, type, stats, art, traits, and its ability or passive, built from *when / who / if / does* pills. Nothing about a card is hard-coded, down to the effect it shows in battle; `src/data/cards.ts` is plain data. The **Rules** tab holds the rule numbers and status effects, **Board** the battlefield's size and how many tiles are blocked, and **Season** the level rewards. Board and Season apply to everyone when saved while signed in as `jaredartt`.
 
 Edits are saved in your browser only. Use **Export** and **Import** to move them between devices, or copy them into `src/data/cards.ts` to change the game for everyone.
 
@@ -50,6 +53,8 @@ npx vite-node server/bot.ts        # from the root: an opponent to try the scree
 ```
 
 **MMR** (`src/net/mmr.ts`) follows the system Rocket League is understood to use: a TrueSkill-style skill and uncertainty per player, shown as `mu × 20 + 100`. Everyone starts at 600, the first 10 matches are placements, and settled equals win or lose 10. Psyonix has never published its formula, so this is a close copy, not the original. After 10 seconds without a player, a bot with a similar MMR steps in, and that match counts for half.
+
+**Seasons** (`src/net/season.ts`) last three months. A ranked win gives 100 XP and a loss 40, 200 XP is a level, and the top level is 50. Levels start again each season; Crowns are kept. A ranked win, bot included, also gives 1 Crown, up to 10 a day. Crowns buy card backs (`src/net/backs.ts`). Practice against the computer gives neither.
 
 **Deploy the server again whenever cards or rules change** (`npm run deploy` in `server/`, signed in to its Cloudflare account), or online matches will refuse to start. It waits for running matches to end first (`-- --now` skips the wait). Players with the game open are asked to update once they are not in a match.
 
@@ -84,7 +89,7 @@ The buttons appear once their public ids are set in both `.env.production` (`VIT
 The finished images and models are committed in `public/`, so none of this is needed to build the game.
 
 ```bash
-blender --background --factory-startup --python blender/build_environment.py
+blender --background --factory-startup --python blender/build_kit.py
 blender --background --factory-startup --python blender/render_cards.py
 node scripts/compose-renders.mjs
 ```
@@ -105,6 +110,7 @@ node scripts/compose-renders.mjs
 - Sound effects: [50 RPG sound effects](https://opengameart.org/content/50-rpg-sound-effects) and [Interface Sounds](https://opengameart.org/content/interface-sounds) by Kenney, CC0
 - Battle effects: sample effects from the [Effekseer](https://effekseer.github.io) community, CC0, by the Effekseer team, tktk, MAGICALxSPIRAL, AndrewFM and NextSoft, via [effekseer-sample-effects](https://github.com/mrxz/effekseer-sample-effects) (`public/effects/`)
 - Effect player: [EffekseerForWebGL](https://github.com/effekseer/EffekseerForWebGL), MIT (`public/effekseer/LICENSE.txt`)
+- Waterfalls are coloured after the Nature Kit's and moved by a shader
 - Torch flame: flipbook by Thomas Iché from [Brackeys' VFX Bundle](https://brackeysgames.itch.io/brackeys-vfx-bundle), CC0 (`public/vfx/flame.webp`)
 - Surface textures: [Poly Haven](https://polyhaven.com), CC0 (`public/surface/`)
 - Icons: [Tabler Icons](https://tabler.io/icons), MIT

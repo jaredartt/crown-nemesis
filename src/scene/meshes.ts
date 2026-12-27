@@ -1,38 +1,41 @@
 /** Board pieces: tiles, unit tokens, flying cards, highlight decals. */
 import * as THREE from 'three';
 import type { CardDef } from '../engine/types';
-import { canvasTexture, paintBack, paintCard, paintToken, TEAM, type TokenInfo } from './textures';
+import type { Dice } from './random';
+import { canvasTexture, paintBack, paintCard, paintToken, type TokenInfo } from './textures';
 
 export const TILE = 1.08;
 export const TOKEN = 0.9;
 export const REST_Y = 0.045;
 export const TILT = 0.11;
 
-function roundedSlab(size: number, depth: number, radius: number) {
-  const s = size / 2;
-  const shape = new THREE.Shape();
-  shape.moveTo(-s + radius, -s);
-  shape.lineTo(s - radius, -s);
-  shape.quadraticCurveTo(s, -s, s, -s + radius);
-  shape.lineTo(s, s - radius);
-  shape.quadraticCurveTo(s, s, s - radius, s);
-  shape.lineTo(-s + radius, s);
-  shape.quadraticCurveTo(-s, s, -s, s - radius);
-  shape.lineTo(-s, -s + radius);
-  shape.quadraticCurveTo(-s, -s, -s + radius, -s);
-  const geo = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false, curveSegments: 6 });
+/** A slab of rock the size of a tile: corners knocked off and nicks along the sides, no two alike. */
+function stoneSlab(rand: Dice) {
+  const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, y]) => new THREE.Vector2(x, y).multiplyScalar(0.485 - rand.range(0, 0.02)));
+  const cuts = corners.map(() => rand.range(0.05, 0.15));
+  const points: THREE.Vector2[] = [];
+  corners.forEach((a, i) => {
+    const b = corners[(i + 1) % 4];
+    const along = b.clone().sub(a).normalize();
+    const inward = new THREE.Vector2(-along.y, along.x);
+    const at = (k: number, depth: number) => a.clone().lerp(b, k).addScaledVector(inward, depth);
+    points.push(a.clone().addScaledVector(along, cuts[i]));
+    points.push(at(rand.range(0.28, 0.42), rand.range(-0.008, 0.04)));
+    points.push(at(rand.range(0.58, 0.74), rand.range(-0.008, 0.04)));
+    points.push(b.clone().addScaledVector(along, -cuts[(i + 1) % 4]));
+  });
+  const geo = new THREE.ExtrudeGeometry(new THREE.Shape(points), { depth: 0.05, bevelThickness: 0.015, bevelSize: 0.018, bevelSegments: 1 });
   geo.rotateX(-Math.PI / 2); // extrude upwards
   return geo;
 }
 
-const tileGeo = roundedSlab(1.0, 0.08, 0.1);
-const slabGeo = roundedSlab(TOKEN, 0.07, 0.085);
 const faceGeo = new THREE.PlaneGeometry(TOKEN, TOKEN).rotateX(-Math.PI / 2);
 const decalGeo = new THREE.PlaneGeometry(0.96, 0.96).rotateX(-Math.PI / 2);
 
-export function makeTile(color: string) {
-  const tile = new THREE.Mesh(tileGeo, new THREE.MeshStandardMaterial({ color, roughness: 0.95 }));
-  tile.position.y = -0.08;
+export function makeTile(color: string, rand: Dice) {
+  const shade = new THREE.Color(color).offsetHSL(rand.range(-0.01, 0.01), 0, rand.range(-0.028, 0.022));
+  const tile = new THREE.Mesh(stoneSlab(rand), new THREE.MeshStandardMaterial({ color: shade, roughness: 0.95, flatShading: true }));
+  tile.position.y = -0.065; // its top lands at 0
   tile.receiveShadow = true;
   return tile;
 }
@@ -97,7 +100,6 @@ export class Token {
   private canvas: HTMLCanvasElement;
   private texture: THREE.CanvasTexture;
   face: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
-  slab: THREE.Mesh<THREE.ExtrudeGeometry, THREE.MeshStandardMaterial>;
 
   constructor(
     public uid: number,
@@ -108,18 +110,17 @@ export class Token {
   ) {
     this.texture = canvasTexture(384, 384, (c) => paintToken(c, card, info));
     this.canvas = this.texture.image as HTMLCanvasElement;
-    this.slab = new THREE.Mesh(slabGeo, new THREE.MeshStandardMaterial({ color: TEAM[info.owner], roughness: 0.6 }));
-    this.slab.castShadow = true;
-    this.face = new THREE.Mesh(faceGeo, new THREE.MeshBasicMaterial({ map: this.texture, transparent: true, toneMapped: false }));
-    this.face.position.y = 0.074;
-    this.group.add(this.slab, this.face);
+    // a flat card: no thickness, but it still throws a shadow where its picture is
+    this.face = new THREE.Mesh(faceGeo, new THREE.MeshBasicMaterial({ map: this.texture, transparent: true, alphaTest: 0.5, toneMapped: false }));
+    this.face.position.y = 0.02;
+    this.face.castShadow = true;
+    this.group.add(this.face);
   }
 
   update(patch: Partial<TokenInfo>) {
     Object.assign(this.info, patch);
     paintToken(this.canvas, this.card, this.info);
     this.texture.needsUpdate = true;
-    this.slab.material.color.set(this.info.spent ? '#6d6577' : TEAM[this.info.owner]);
   }
 
   setOrder(order: number) {
@@ -130,29 +131,28 @@ export class Token {
     this.group.removeFromParent();
     this.texture.dispose();
     this.face.material.dispose();
-    this.slab.material.dispose();
   }
 }
 
 /** A poker-size card with a printed face and back, used for summoning and items. */
-export function makeFlyingCard(card: CardDef, owner: 0 | 1) {
+export function makeFlyingCard(card: CardDef, owner: 0 | 1, backId?: string) {
   const front = canvasTexture(500, 700, (c) => paintCard(c, card, owner));
-  const back = canvasTexture(500, 700, (c) => paintBack(c, owner));
-  const edge = new THREE.MeshBasicMaterial({ color: '#0c0912', toneMapped: false });
-  const materials = [
-    edge, edge,
-    new THREE.MeshBasicMaterial({ map: front, toneMapped: false, transparent: true }),
-    new THREE.MeshBasicMaterial({ map: back, toneMapped: false, transparent: true }),
-    edge, edge,
-  ];
-  const mesh = new THREE.Mesh(new THREE.BoxGeometry(TOKEN, 0.018, TOKEN * 1.4), materials);
-  mesh.castShadow = true;
+  const back = canvasTexture(500, 700, (c) => paintBack(c, owner, backId));
+  // two sheets back to back, with no edge between them
+  const mesh = new THREE.Group();
+  const geometry = new THREE.PlaneGeometry(TOKEN, TOKEN * 1.4).rotateX(-Math.PI / 2);
+  const materials = [front, back].map((map) => new THREE.MeshBasicMaterial({ map, toneMapped: false, transparent: true, alphaTest: 0.5 }));
+  const face = new THREE.Mesh(geometry, materials[0]);
+  const reverse = new THREE.Mesh(geometry, materials[1]);
+  reverse.rotation.z = Math.PI;
+  face.castShadow = reverse.castShadow = true;
+  mesh.add(face, reverse);
   return {
     mesh,
     front,
     dispose() {
       mesh.removeFromParent();
-      mesh.geometry.dispose();
+      geometry.dispose();
       front.dispose();
       back.dispose();
       materials.forEach((m) => m.dispose());

@@ -68,7 +68,7 @@ const RANKS: [string, number, string][] = [
   ['Grand Champion I', 1175, '#d0445c'],
   ['Grand Champion II', 1235, '#d0445c'],
   ['Grand Champion III', 1295, '#d0445c'],
-  ['Supersonic Legend', 1355, '#b0489c'],
+  ['Legend', 1355, '#b0489c'],
 ];
 
 export interface Rank {

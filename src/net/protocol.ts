@@ -5,11 +5,13 @@
 import { DEFAULT_LIBRARY } from '../data/cards';
 import { DEFAULT_RULES } from '../engine/rules';
 import type { Action, Ctx, Side } from '../engine/types';
+import type { Gain, Purse } from './season';
+import type { Board, GameConfig } from './settings';
 
 /** Online matches are always played with the published cards, never with Workshop edits. */
 export const ONLINE_CTX: Ctx = { lib: DEFAULT_LIBRARY, rules: DEFAULT_RULES };
 
-const PROTOCOL = 2; // raise when the messages below change shape
+const PROTOCOL = 4; // raise when the messages below change shape
 
 /** Changes whenever a card, a rule or a message does, so two different builds never play each other. */
 export const CARDS_VERSION = (() => {
@@ -21,6 +23,7 @@ export const CARDS_VERSION = (() => {
 export interface Deck {
   kingId: string;
   cards: string[];
+  back?: string; // the card back shown when its cards are played
 }
 
 export function validDeck(ctx: Ctx, d: unknown): d is Deck {
@@ -40,6 +43,8 @@ export interface Account {
   losses: number;
   linked?: Provider[]; // other ways this player can sign in
   avatar?: string; // a card id
+  purse: Purse; // season level, Crowns
+  backs: string[]; // card backs bought
 }
 
 export interface LiveMatch {
@@ -57,6 +62,7 @@ export interface MatchSetup {
   decks: [Deck, Deck];
   names: [string, string];
   mmr: [number, number];
+  board: Board; // as it was when the match began
   bot?: Side; // the chair a computer sits in
   chat?: ChatLine[]; // said so far, when joining late
   avatars?: [string, string]; // card ids, empty when never chosen
@@ -78,21 +84,24 @@ export type ClientMessage =
   | { t: 'queue'; deck: Deck; version: string }
   | { t: 'unqueue' }
   | { t: 'avatar'; card: string }
+  | { t: 'buy'; back: string }
   | { t: 'action'; match: string; n: number; action: Action }
   | { t: 'resign'; match: string }
   | { t: 'chat'; match: string; text: string }
+  | { t: 'config'; config: GameConfig } // the admin only
   | { t: 'list' }
   | { t: 'watch'; match: string }
   | { t: 'leave' }; // stop watching, leave a finished match's chat, or stop listening for the list
 
 export type ServerMessage =
-  | { t: 'welcome'; me: Account | null }
+  | { t: 'welcome'; me: Account | null; config: GameConfig }
+  | { t: 'config'; config: GameConfig }
   | { t: 'queued' }
   | ({ t: 'start'; side: Side } & MatchSetup)
   | ({ t: 'watching' } & MatchSetup)
   | { t: 'action'; match: string; n: number; action: Action }
   | { t: 'resync'; match: string; actions: Action[] }
-  | { t: 'over'; match: string; winner: Side; reason: OverReason; mmr: [number, number] }
+  | { t: 'over'; match: string; winner: Side; reason: OverReason; mmr: [number, number]; gain?: Gain } // gain: yours, if you played
   | { t: 'chat'; match: string; line: ChatLine }
   | { t: 'matches'; list: LiveMatch[] }
   | { t: 'error'; code: 'version' | 'deck' | 'signin' | 'gone'; message: string };

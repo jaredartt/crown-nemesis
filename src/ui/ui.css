@@ -34,6 +34,8 @@ svg { width: 1.1em; height: 1.1em; flex: none; }
 
 .stage { position: fixed; inset: 0; }
 .stage canvas { display: block; touch-action: none; }
+/* a soft fall-off towards the corners, to hold the eye on the board */
+.stage::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse 85% 80% at 50% 46%, transparent 60%, rgba(12, 7, 24, 0.4) 100%); }
 .stage.on-decks, .stage.on-workshop, .stage.on-shop, .stage.on-watch, .stage.on-ranked { filter: blur(10px) brightness(0.45); pointer-events: none; }
 
 /* ───────── rhomboid building blocks */
@@ -129,9 +131,8 @@ svg { width: 1.1em; height: 1.1em; flex: none; }
 .art { position: relative; overflow: hidden; background: #d9d2d6; }
 .art img { position: absolute; max-width: none; display: block; }
 .card > .art { position: absolute; left: 0; right: 0; top: 0; height: calc(100% - 36cqw); }
-.card .marks { position: absolute; top: 3cqw; right: 3cqw; display: flex; flex-direction: column; gap: 2cqw; }
-.card .marks i, .chip { display: grid; place-items: center; color: var(--white); clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); font-style: normal; }
-.card .marks i { width: 17cqw; height: 17cqw; font-size: 8.6cqw; }
+.chip { display: grid; place-items: center; color: var(--white); clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); font-style: normal; }
+.card.plain > .art { height: calc(100% - 20cqw); }
 .glyph { display: contents; }
 .card .cost {
   position: absolute; top: 3cqw; left: 3cqw; width: 24cqw; height: 24cqw; display: grid; place-items: center;
@@ -165,9 +166,7 @@ svg { width: 1.1em; height: 1.1em; flex: none; }
 .statline dd.up { color: var(--blue); }
 .statline dd.down { color: var(--red); }
 .power { background: var(--white); padding: 3cqw 3.5cqw 3.4cqw; box-shadow: 0 1px 4px rgba(23, 19, 31, 0.08); }
-.power header { display: flex; align-items: center; justify-content: center; gap: 1.8cqw; flex-wrap: wrap; margin-bottom: 1.6cqw; }
-.power em { font-style: normal; font-family: var(--title); font-size: 5.6cqw; line-height: 1.2; }
-.power small { font-size: 3cqw; text-transform: uppercase; letter-spacing: 0.12em; color: var(--blue); border: 1px solid currentColor; padding: 0.4cqw 1.6cqw; }
+.power small { display: inline-block; margin-right: 1.8cqw; font-size: 3cqw; line-height: 1.4; vertical-align: 0.14em; text-transform: uppercase; letter-spacing: 0.1em; color: var(--blue); border: 1px solid currentColor; padding: 0 1.4cqw; }
 .power p { font-size: 4.8cqw; line-height: 1.55; text-wrap: balance; color: var(--ink-2); }
 .chip { width: 7.4cqw; height: 7.4cqw; font-size: 4cqw; flex: none; }
 .key { font-weight: 500; white-space: nowrap; }
@@ -182,6 +181,9 @@ svg { width: 1.1em; height: 1.1em; flex: none; }
 /* ───────── battle HUD */
 .battle { position: fixed; inset: 0; pointer-events: none; }
 .battle button, .battle .preview, .result { pointer-events: auto; }
+.zoom-buttons { position: absolute; right: max(6px, env(safe-area-inset-right)); top: 44%; display: flex; flex-direction: column; gap: 8px; }
+.zoom-buttons .icon-btn { opacity: 0.6; }
+.zoom-buttons .icon-btn:hover, .zoom-buttons .icon-btn:active { opacity: 1; }
 /* the two bars frame the board: the rival above, you below */
 .topbar, .dock { pointer-events: auto; background: rgba(13, 9, 23, 0.84); }
 .topbar {
@@ -268,14 +270,14 @@ svg { width: 1.1em; height: 1.1em; flex: none; }
 .hand .slot:hover .card { transform: translateY(-10px); }
 .hand .slot.picked .card { transform: translateY(-20px); }
 .hand .slot.lifted .card { opacity: 0.25; }
-.hand .slot.king .card { box-shadow: 0 0 0 3px var(--blue), 0 0 26px rgba(47, 107, 255, 0.75); }
+.hand .slot.king .card { box-shadow: 0 0 0 2px var(--blue), 0 0 26px rgba(47, 107, 255, 0.75); }
 .ghost-card { position: fixed; z-index: 9; width: calc(var(--hand-w) * 1.1); pointer-events: none; transform: translate(-50%, -55%) rotate(var(--lean)); transition: transform 0.18s var(--ease), opacity 0.2s; }
 .ghost-card.touch { transform: translate(-50%, -108%) rotate(var(--lean)); }
 .ghost-card .card { box-shadow: 0 22px 36px rgba(8, 5, 16, 0.55); }
 /* over a place it may land, it shrinks so the tile shows */
 .ghost-card.over { opacity: 0.88; transform: translate(-50%, -105%) rotate(var(--lean)) scale(0.72); }
 .ghost-card.swap { opacity: 0.85; transform: translate(-50%, -112%) rotate(var(--lean)) scale(0.6); }
-.hand .slot.picked .card { box-shadow: 0 0 0 3px var(--blue), 0 16px 30px rgba(8, 5, 16, 0.55); }
+.hand .slot.picked .card { box-shadow: 0 0 0 2px var(--blue), 0 16px 30px rgba(8, 5, 16, 0.55); }
 .hand .slot.poor { filter: grayscale(0.75) brightness(0.7); }
 .hand .slot.empty { aspect-ratio: 5 / 7; border: 1px dashed rgba(255, 255, 255, 0.3); border-radius: 8px; animation: none; }
 @keyframes deal { from { opacity: 0; transform: translateY(46px) rotate(4deg); } }
@@ -418,7 +420,7 @@ ul { list-style: none; }
 .card-grid h3:first-child { margin-top: 0; }
 .card-grid .card { transition: transform 0.35s var(--ease), box-shadow 0.25s, filter 0.25s; box-shadow: 0 8px 18px rgba(8, 5, 16, 0.4); }
 .card-grid .slot:hover .card { transform: translateY(-5px); }
-.card-grid .slot.in-deck .card { box-shadow: 0 0 0 3px var(--blue), 0 8px 18px rgba(8, 5, 16, 0.4); }
+.card-grid .slot.in-deck .card { box-shadow: 0 0 0 1.5px var(--blue), 0 8px 18px rgba(8, 5, 16, 0.4); }
 .card-grid .slot.no-room .card { filter: grayscale(0.45) brightness(0.72); }
 .card-grid .ribbon { position: absolute; left: 50%; top: -8px; translate: -50% 0; display: flex; align-items: center; gap: 4px; padding: 3px 12px; font-size: 0.66rem; letter-spacing: 0.04em; white-space: nowrap; background: var(--blue); clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%); animation: sheet-in 0.3s var(--ease); pointer-events: none; }
 .card-grid .ribbon svg { width: 12px; height: 12px; }
@@ -458,7 +460,7 @@ ul { list-style: none; }
 .deck-panel li.group small { font-size: 0.68rem; opacity: 0.55; }
 .deck-panel li.group:first-child { padding-top: 0; }
 .deck-panel li button { position: relative; display: flex; align-items: center; gap: 9px; width: 100%; height: 36px; padding: 0 8px 0 3px; overflow: hidden; border-radius: 6px; background: rgba(255, 255, 255, 0.09); font-size: 0.82rem; text-align: left; animation: lesson-in 0.3s var(--ease); transition: background 0.2s; }
-.deck-panel li button:hover { background: rgba(208, 68, 92, 0.5); }
+.deck-panel li button:hover { background: rgba(255, 255, 255, 0.18); }
 .deck-panel li .gem { background: var(--blue); }
 .deck-panel li .name { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .deck-panel li .art { flex: none; width: 38%; height: 100%; -webkit-mask-image: linear-gradient(90deg, transparent, #000 45%); mask-image: linear-gradient(90deg, transparent, #000 45%); }
@@ -476,6 +478,9 @@ ul { list-style: none; }
 .rhomb { width: 24px; height: 24px; display: grid; place-items: center; flex: none; background: var(--white); color: var(--ink); clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); font-size: 0.72rem; font-style: normal; }
 
 .workshop-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 230px minmax(0, 1fr) clamp(220px, 22vw, 300px); gap: 14px; padding: 0 16px 14px; }
+.shared { font-size: 0.8rem; opacity: 0.65; margin-bottom: 8px; }
+.mini-board { display: grid; gap: 3px; margin: 14px auto 2px; }
+.mini-board i { aspect-ratio: 1; background: currentColor; opacity: 0.18; border-radius: 3px; }
 .card-index { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
 .card-index ul { overflow: auto; flex: 1; }
 .card-index li button { width: 100%; display: flex; align-items: center; gap: 9px; padding: 4px 6px; text-align: left; font-size: 0.82rem; }
@@ -615,7 +620,6 @@ ul { list-style: none; }
 .dots { display: flex; justify-content: center; gap: 6px; }
 .dots i { width: 18px; height: 5px; background: rgba(23, 19, 31, 0.14); transform: skewX(-30deg); transition: background 0.3s, width 0.3s var(--ease); }
 .dots i.on { width: 30px; background: var(--blue); }
-.tutorial .steps { display: flex; justify-content: space-between; }
 .settings .links { justify-content: space-between; }
 
 /* ───────── narrow screens */
@@ -790,3 +794,62 @@ ul { list-style: none; }
 .menu nav .profile b { font-weight: 400; font-size: 0.9rem; }
 .menu nav .profile small { padding-left: 0; }
 .live li .avatar { display: inline-block; width: 28px; height: 28px; margin-right: 6px; vertical-align: middle; align-self: center; }
+
+/* ───────── season pass and Crowns */
+.season { gap: 18px; }
+.purse { display: flex; align-items: center; gap: 8px; }
+.purse svg { width: 26px; height: 26px; color: #f1c04a; }
+.purse b { font-family: var(--title); font-weight: 500; font-size: 1.9rem; }
+.purse small { opacity: 0.7; font-size: 0.74rem; }
+.level { width: min(420px, 100%); display: flex; flex-direction: column; gap: 8px; }
+.level h3 { font-family: var(--title); font-weight: 500; font-size: 1.3rem; }
+.level .xp { height: 10px; background: rgba(255, 255, 255, 0.16); transform: skewX(-20deg); overflow: hidden; }
+.level .xp i { display: block; height: 100%; background: var(--blue); transition: width 0.6s var(--ease); }
+.level small { opacity: 0.7; font-size: 0.74rem; }
+.track { flex: none; position: relative; display: flex; gap: 8px; width: min(760px, 100%); overflow-x: auto; padding: 4px 2px 12px; list-style: none; -webkit-overflow-scrolling: touch; }
+.track li { flex: none; position: relative; width: 92px; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 14px 6px 12px; background: rgba(20, 15, 32, 0.76); border-top: 3px solid rgba(255, 255, 255, 0.2); }
+.track li.next { border-top-color: var(--blue); }
+.track li.got { border-top-color: #f1c04a; }
+.track li small { font-size: 0.66rem; opacity: 0.7; }
+.track li span { display: flex; align-items: center; gap: 5px; font-size: 1.1rem; }
+.track li span svg { width: 18px; height: 18px; color: #f1c04a; }
+.track li .tick { position: absolute; top: 4px; right: 4px; width: 14px; height: 14px; color: #f1c04a; }
+.season .fine { max-width: 420px; font-size: 0.76rem; opacity: 0.7; text-wrap: balance; }
+.result .gain { display: flex; justify-content: center; align-items: center; gap: 14px; margin-bottom: 10px; font-size: 0.95rem; }
+.result .gain b { display: flex; align-items: center; gap: 4px; font-weight: 400; color: #b8860b; }
+.result .gain svg { width: 18px; height: 18px; }
+.result .gain em { font-style: normal; color: var(--blue); }
+
+/* ───────── card backs */
+.card-back { display: block; width: 100%; height: auto; }
+.shop { gap: 18px; }
+.backs { flex: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 150px)); justify-content: center; gap: 14px; width: min(720px, 100%); list-style: none; }
+.backs li { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 12px 10px; background: rgba(20, 15, 32, 0.76); }
+.backs h3 { font-family: var(--title); font-weight: 500; font-size: 0.86rem; }
+.backs em { display: flex; align-items: center; gap: 5px; min-height: 36px; font-style: normal; font-size: 0.76rem; opacity: 0.7; }
+.backs em svg { width: 15px; height: 15px; }
+.backs .btn { gap: 6px; }
+.backs .btn svg { width: 16px; height: 16px; color: #f1c04a; }
+.shop .fine { max-width: 420px; font-size: 0.76rem; opacity: 0.7; text-wrap: balance; }
+.deck-backs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.deck-backs small { width: 100%; font-size: 0.66rem; color: #bdb6cc; }
+.deck-backs button { width: 40px; padding: 2px; border-radius: 6px; transition: transform 0.25s var(--ease); }
+.deck-backs button.on { box-shadow: 0 0 0 2px var(--blue); }
+.deck-backs button:hover { transform: translateY(-2px); }
+.deck-backs .more { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; height: 56px; font-size: 0.62rem; opacity: 0.7; background: rgba(255, 255, 255, 0.08); }
+.deck-backs .more svg { width: 16px; height: 16px; }
+.page:has(> .season), .page:has(> .shop) { background: rgba(14, 10, 24, 0.74); }
+
+/* ───────── the training battle */
+.coach { pointer-events: auto; width: min(340px, calc(100vw - 24px)); display: flex; flex-direction: column; gap: 8px; padding: 10px 16px; background: var(--white); color: var(--ink); border-left: 4px solid var(--blue); border-radius: 8px; box-shadow: 0 14px 30px rgba(8, 5, 16, 0.45); text-align: left; animation: coach-in 0.35s var(--ease); }
+.coach.again { animation: coach-no 0.4s var(--ease); }
+.coach p { font-size: 0.9rem; line-height: 1.35; text-wrap: balance; }
+.coach > div { display: flex; justify-content: space-between; align-items: center; min-height: 18px; }
+.coach small { font-size: 0.66rem; color: var(--mute); }
+.coach .btn { min-height: 32px; padding: 0.3em 1.2em; }
+@keyframes coach-in { from { opacity: 0; transform: translateY(10px); } }
+@keyframes coach-no { 20%, 60% { transform: translateX(-7px); } 40%, 80% { transform: translateX(7px); } }
+@keyframes beckon { 50% { box-shadow: 0 0 0 4px #ffd874, 0 0 22px 6px rgba(255, 216, 116, 0.65); } }
+.hand .slot.coach-card, .teach-end .commands .btn.primary, .teach-swap .commands .swap, .teach-ability .action-menu .o-ability, .teach-defend .action-menu .o-defend { border-radius: 8px; animation: beckon 1.3s ease-in-out infinite; }
+
+.steppers.reward { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; align-items: end; gap: 8px; max-width: 420px; }

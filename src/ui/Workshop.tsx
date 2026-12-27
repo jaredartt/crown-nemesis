@@ -7,7 +7,9 @@ import { DEFAULT_RULES } from '../engine/rules';
 import {
   type AbilityDef, type CardDef, type CardType, type Condition, type Crop, type Ctx, type Effect, type Keyword, type Rules, type StatusDef, type Trigger, type Who, type VfxName, VFX_NAMES,
 } from '../engine/types';
-import { libraryWith, useApp } from '../store/app';
+import { saveConfig, useNet } from '../net/client';
+import { DEFAULT_CONFIG, LIMITS, MAX_LEVEL, cleanConfig, type GameConfig, type Reward } from '../net/settings';
+import { isAdmin, libraryWith, useApp } from '../store/app';
 import { inLife, STEP } from '../store/migrate';
 import { Art, CardFace } from './CardFace';
 import { STATUS_ICONS } from './icons';
@@ -17,7 +19,7 @@ const TYPES: CardType[] = ['king', 'unit', 'structure', 'item'];
 export function Workshop() {
   const app = useApp();
   const ctx: Ctx = useMemo(() => ({ lib: libraryWith(app.edits), rules: app.rules }), [app.edits, app.rules]);
-  const [tab, setTab] = useState<'cards' | 'rules'>('cards');
+  const [tab, setTab] = useState<'cards' | 'rules' | 'board' | 'season'>('cards');
   const [id, setId] = useState('keidos');
   const [query, setQuery] = useState('');
   // on a phone the list and the editor each take the whole screen
@@ -66,6 +68,12 @@ export function Workshop() {
           <button className={`pill ${tab === 'rules' ? 'on' : ''}`} onClick={() => setTab('rules')}>
             Rules
           </button>
+          <button className={`pill ${tab === 'board' ? 'on' : ''}`} onClick={() => setTab('board')}>
+            Board
+          </button>
+          <button className={`pill ${tab === 'season' ? 'on' : ''}`} onClick={() => setTab('season')}>
+            Season
+          </button>
         </nav>
         <div className="row end">
           <button className="btn small" onClick={download} title="Save your cards, rules and decks to a file">
@@ -91,6 +99,10 @@ export function Workshop() {
 
       {tab === 'rules' ? (
         <RulesEditor rules={app.rules} onChange={app.setRules} />
+      ) : tab === 'board' ? (
+        <BoardEditor />
+      ) : tab === 'season' ? (
+        <SeasonEditor />
       ) : (
         <div className={`workshop-body ${open ? 'editing' : ''}`}>
           <div className="phone-bar">
@@ -537,6 +549,90 @@ function Conditions({ ctx, list, onChange }: { ctx: Ctx; list: Condition[]; onCh
       <button className="pill add" onClick={() => onChange([...list, { type: 'damaged' }])}>
         <IconPlus /> condition
       </button>
+    </div>
+  );
+}
+
+// ───────────────────────── the board, shared by everyone
+
+/** A word on who sees a change made here. */
+function Shared() {
+  const me = useNet((s) => s.me);
+  return (
+    <p className="shared">
+      {me && isAdmin(me.name) ? 'Changes here apply to everyone, from their next match.' : 'Sign in as jaredartt to apply these to everyone. For now they stay on this device.'}
+    </p>
+  );
+}
+
+function BoardEditor() {
+  const config = useApp((s) => s.config);
+  const set = (patch: Partial<GameConfig>) => saveConfig(cleanConfig({ ...config, ...patch }));
+  const tiles = config.width * config.height;
+  return (
+    <div className="editor rules">
+      <Block title="Battlefield">
+        <Shared />
+        <div className="steppers">
+          <Stepper label="Tiles across" value={config.width} min={LIMITS.width[0]} max={LIMITS.width[1]} onChange={(width) => set({ width })} />
+          <Stepper label="Tiles deep" value={config.height} min={LIMITS.height[0]} max={LIMITS.height[1]} onChange={(height) => set({ height })} />
+          <Stepper label="Obstacles, % of tiles" value={config.obstacles} min={LIMITS.obstacles[0]} max={LIMITS.obstacles[1]} onChange={(obstacles) => set({ obstacles })} />
+        </div>
+        <div className="mini-board" style={{ gridTemplateColumns: `repeat(${config.width}, 1fr)`, width: `min(100%, ${config.width * 30}px)` }} aria-label={`${tiles} tiles`}>
+          {Array.from({ length: tiles }, (_, i) => (
+            <i key={i} />
+          ))}
+        </div>
+      </Block>
+      <div className="row">
+        <button className="btn small ghost" onClick={() => saveConfig(DEFAULT_CONFIG)}>
+          <IconRestore /> Default board
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** What each level of the season pass pays. */
+function SeasonEditor() {
+  const config = useApp((s) => s.config);
+  const set = (rewards: Reward[]) => saveConfig(cleanConfig({ ...config, rewards }));
+  const free = Array.from({ length: MAX_LEVEL - 1 }, (_, i) => i + 2).find((level) => !config.rewards.some((r) => r.level === level));
+  return (
+    <div className="editor rules">
+      <Block title="Season rewards">
+        <Shared />
+        <div className="rows">
+          {config.rewards.map((r) => (
+            <div key={r.level} className="steppers reward">
+              <Stepper
+                label="Level"
+                value={r.level}
+                min={2}
+                max={MAX_LEVEL}
+                onChange={(level) => {
+                  // a level can only pay once
+                  if (!config.rewards.some((o) => o !== r && o.level === level)) set(config.rewards.map((o) => (o === r ? { ...o, level } : o)));
+                }}
+              />
+              <Stepper label="Crowns" value={r.crowns} min={LIMITS.crowns[0]} max={LIMITS.crowns[1]} onChange={(crowns) => set(config.rewards.map((o) => (o === r ? { ...o, crowns } : o)))} />
+              <button className="icon-btn" onClick={() => set(config.rewards.filter((o) => o !== r))} title="Remove">
+                <IconX />
+              </button>
+            </div>
+          ))}
+        </div>
+        {free !== undefined && (
+          <button className="pill add" onClick={() => set([...config.rewards, { level: free, crowns: 1 }])}>
+            <IconPlus /> reward
+          </button>
+        )}
+      </Block>
+      <div className="row">
+        <button className="btn small ghost" onClick={() => set(DEFAULT_CONFIG.rewards)}>
+          <IconRestore /> Default rewards
+        </button>
+      </div>
     </div>
   );
 }

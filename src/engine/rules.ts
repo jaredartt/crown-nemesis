@@ -15,6 +15,7 @@ const status = (s: Partial<StatusDef> & Pick<StatusDef, 'id' | 'name' | 'icon' |
 export const DEFAULT_RULES: Rules = {
   width: 4,
   height: 5,
+  obstacles: 0, // the server's setting decides this for real matches
   handSize: 4,
   deckSize: 15,
   coinsPerTurn: 2,

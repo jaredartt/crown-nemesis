@@ -1,10 +1,12 @@
 /** The front door. The line under the title says what the thing under your pointer does. */
 import {
-  IconArrowLeft, IconBrandDiscord, IconBuildingStore, IconCards, IconEye, IconHammer, IconPlayerPlayFilled, IconRobot, IconSettings, IconTrophy,
+  IconArrowLeft, IconAward, IconBrandDiscord, IconBuildingStore, IconCards, IconEye, IconHammer, IconPlayerPlayFilled, IconRobot, IconSettings, IconTrophy,
 } from '@tabler/icons-react';
 import { useEffect, useState } from 'react';
 import type { Difficulty } from '../engine/ai';
+import { useNet } from '../net/client';
 import { online } from '../net/config';
+import { current, levelOf } from '../net/season';
 import { DISCORD_INVITE } from '../net/oauth';
 import { currentCtx, deckProblem, isAdmin, useApp } from '../store/app';
 import { startBattle } from '../store/battle';
@@ -28,6 +30,8 @@ export function Menu() {
   const ctx = currentCtx();
   const problem = deckProblem(ctx, deck);
   const picture = ctx.lib[avatar] ?? ctx.lib[deck.kingId];
+  const me = useNet((s) => s.me);
+  const purse = me ? current(me.purse, Date.now()) : null;
 
   const open = (next: Panel) => {
     setHint('');
@@ -81,6 +85,9 @@ export function Menu() {
               <button className="btn big" onClick={() => openSettings(true)} aria-label="Settings" {...tip('Settings: sound, graphics and the tutorial.')}>
                 <IconSettings />
               </button>
+              <button className="btn big" onClick={() => go('season')} aria-label="Season pass" {...tip('Season pass: your level and Crowns.')}>
+                <IconAward />
+              </button>
               {DISCORD_INVITE && (
                 <a className="btn big" href={DISCORD_INVITE} target="_blank" rel="noopener noreferrer" aria-label="Discord" {...tip('Join the Crown Nemesis Discord server.')}>
                   <IconBrandDiscord />
@@ -133,6 +140,11 @@ export function Menu() {
             {picture && <Avatar card={picture} />}
             <span>
               <b>{player}</b>
+              {purse && (
+                <small>
+                  Level {levelOf(purse.xp)} · {purse.crowns} {purse.crowns === 1 ? 'Crown' : 'Crowns'}
+                </small>
+              )}
               <small>{problem ? `${deck.name}: ${problem}` : `Playing with ${deck.name}`}</small>
             </span>
           </button>

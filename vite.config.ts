@@ -7,7 +7,7 @@ const BUILD = Date.now().toString(36);
 
 export default defineConfig({
   base: './',
-  define: { __BUILD__: JSON.stringify(BUILD), __MODEL_BYTES__: statSync('public/models/environment.glb').size },
+  define: { __BUILD__: JSON.stringify(BUILD), __MODEL_BYTES__: statSync('public/models/kit.glb').size },
   plugins: [
     react(),
     {

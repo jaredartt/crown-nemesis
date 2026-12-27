@@ -6,6 +6,7 @@ import type { SignInReturn } from './oauth';
 import {
   CARDS_VERSION, type Account, type ClientMessage, type Deck, type LiveMatch, type ServerMessage,
 } from './protocol';
+import type { GameConfig } from './settings';
 
 interface NetState {
   connected: boolean;
@@ -52,8 +53,10 @@ export function connect() {
   ws.onmessage = (e) => {
     if (socket !== ws) return;
     const msg = JSON.parse(e.data) as ServerMessage;
-    if (msg.t === 'welcome') {
+    if (msg.t === 'config') useApp.setState({ config: msg.config });
+    else if (msg.t === 'welcome') {
       set({ me: msg.me, connected: true });
+      useApp.setState({ config: msg.config });
       // the account's picture follows you to any device; a choice made before there was one is kept
       const mine = useApp.getState().avatar;
       if (msg.me?.avatar) useApp.setState({ avatar: msg.me.avatar });
@@ -85,7 +88,7 @@ export function send(msg: ClientMessage) {
   if (msg.t === 'list' || msg.t === 'watch') following = msg;
   if (msg.t === 'leave') following = null;
   if (socket && ready) return socket.send(JSON.stringify(msg));
-  if (msg.t === 'queue' || msg.t === 'list' || msg.t === 'watch' || msg.t === 'avatar') waiting.push(msg);
+  if (msg.t === 'queue' || msg.t === 'list' || msg.t === 'watch' || msg.t === 'avatar' || msg.t === 'buy' || msg.t === 'config') waiting.push(msg);
   connect();
 }
 
@@ -150,6 +153,12 @@ export function signOut() {
   reconnect();
 }
 
+/** The admin's change to the board or the season: kept here at once, and sent to everyone. */
+export function saveConfig(config: GameConfig) {
+  useApp.setState({ config });
+  if (online && hasSession()) send({ t: 'config', config });
+}
+
 /** Choose your profile picture, here and, when signed in, on your account. */
 export function chooseAvatar(card: string) {
   useApp.getState().setAvatar(card);
@@ -158,7 +167,7 @@ export function chooseAvatar(card: string) {
 
 export const findMatch = (deck: Deck) => {
   set({ notice: '' });
-  send({ t: 'queue', deck: { kingId: deck.kingId, cards: deck.cards }, version: CARDS_VERSION });
+  send({ t: 'queue', deck: { kingId: deck.kingId, cards: deck.cards, back: deck.back }, version: CARDS_VERSION });
 };
 
 export function stopSearching() {

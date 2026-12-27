@@ -10,7 +10,7 @@ export interface Insets {
 }
 
 export class CameraRig {
-  camera = new THREE.PerspectiveCamera(34, 1, 0.1, 120);
+  camera = new THREE.PerspectiveCamera(34, 1, 0.1, 500);
   mode: 'menu' | 'battle' = 'menu';
   insets: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
   frozen = false;
@@ -25,11 +25,72 @@ export class CameraRig {
   private target = new THREE.Vector3(0, 0, 0);
   private shakeAmount = 0;
   private time = 0;
+  private board = { width: 4, height: 5 };
+  private zoom = 1; // 1 shows the whole board
+  private pan = new THREE.Vector2(); // where a zoomed view has been dragged to (x, z)
+  private nimble = 0; // seconds left of following the fingers closely
 
   resize(width: number, height: number) {
     this.width = width;
     this.height = height;
     this.fit();
+  }
+
+  /** From a little further out than the whole board, to about three tiles across. */
+  private get limits(): [number, number] {
+    return [0.62, THREE.MathUtils.clamp(Math.max(this.board.width / 4, this.board.height / 5) * 2.2, 2.2, 6)];
+  }
+
+  /**
+   * Zoom by a factor, keeping the spot under (nx, ny) where it is; both run from -1 to 1 across the screen.
+   */
+  zoomBy(factor: number, nx?: number, ny?: number) {
+    const [min, max] = this.limits;
+    const next = THREE.MathUtils.clamp(this.zoom * factor, min, max);
+    if (next === this.zoom || this.frozen) return;
+    if (nx !== undefined && ny !== undefined) {
+      const ray = new THREE.Raycaster();
+      ray.setFromCamera(new THREE.Vector2(nx, ny), this.camera);
+      const at = ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), new THREE.Vector3());
+      if (at) {
+        const under = new THREE.Vector2(at.x - this.homeTarget.x, at.z - this.homeTarget.z);
+        this.pan.sub(under).multiplyScalar(this.zoom / next).add(under);
+      }
+    }
+    this.zoom = next;
+    this.nimble = 0.5;
+    this.clampPan();
+  }
+
+  /** Drag the view by this many screen pixels. */
+  panBy(dx: number, dy: number) {
+    if (this.frozen) return;
+    const distance = this.position.distanceTo(this.target);
+    const perPixel = (2 * distance * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2))) / this.height;
+    const lean = Math.sin(Math.atan2(this.home.y, this.home.z - this.homeTarget.z)); // ground runs away from the eye
+    this.pan.x -= dx * perPixel;
+    this.pan.y -= (dy * perPixel) / lean;
+    this.nimble = 0.5;
+    this.clampPan();
+  }
+
+  resetView() {
+    this.zoom = 1;
+    this.pan.set(0, 0);
+  }
+
+  /** Only as far as keeps the board in view. */
+  private clampPan() {
+    const room = (half: number) => (this.zoom > 1.02 ? half * (1 - 1 / this.zoom) + 0.25 : 0);
+    const x = room((this.board.width / 2) * TILE);
+    const z = room((this.board.height / 2) * TILE);
+    this.pan.set(THREE.MathUtils.clamp(this.pan.x, -x, x), THREE.MathUtils.clamp(this.pan.y, -z, z));
+  }
+
+  setBoard(width: number, height: number) {
+    this.board = { width, height };
+    this.resetView();
+    if (this.width > 1) this.fit();
   }
 
   setInsets(insets: Insets) {
@@ -39,6 +100,7 @@ export class CameraRig {
 
   /** Start far away so the camera swoops in. */
   intro() {
+    this.resetView();
     this.position.set(-7, 14, 13);
     this.target.set(0, 0, -1);
   }
@@ -54,8 +116,8 @@ export class CameraRig {
     camera.setViewOffset(W, H, W / 2 - cx, H / 2 - cy, W, H);
     camera.updateProjectionMatrix();
 
-    const hw = 2 * TILE + 0.12;
-    const hd = 2.5 * TILE + 0.08;
+    const hw = (this.board.width / 2) * TILE + 0.12;
+    const hd = (this.board.height / 2) * TILE + 0.08;
     const points = [-hw, hw].flatMap((x) => [new THREE.Vector3(x, 0, -hd), new THREE.Vector3(x, 0, hd), new THREE.Vector3(x, 0.45, -hd)]);
     const probe = new THREE.Vector3();
     const fits = (d: number, tz: number) => {
@@ -69,10 +131,10 @@ export class CameraRig {
         return px >= insets.left && px <= W - insets.right && py >= insets.top && py <= H - insets.bottom;
       });
     };
-    let best = { d: 60, tz: 0 };
+    let best = { d: 200, tz: 0 };
     for (let tz = -0.6; tz <= 1.2; tz += 0.1) {
       let lo = 4;
-      let hi = 60;
+      let hi = 200;
       for (let i = 0; i < 18; i++) {
         const mid = (lo + hi) / 2;
         if (fits(mid, tz)) hi = mid;
@@ -110,9 +172,16 @@ export class CameraRig {
     }
     // a slow glide out for the enemy's turn and back in for yours
     this.eased += (this.distance - this.eased) * (1 - Math.exp(-dt * 1.6));
-    if (this.mode === 'battle') goal.sub(target).multiplyScalar(this.eased).add(target);
-    // during a match the view holds still: a camera that drifts with the mouse is nauseating
-    const k = 1 - Math.exp(-dt * 3.2);
+    if (this.mode === 'battle') {
+      goal.sub(target).multiplyScalar(this.eased / this.zoom).add(target);
+      const slide = new THREE.Vector3(this.pan.x, 0, this.pan.y);
+      goal.add(slide);
+      target.add(slide);
+    }
+    // during a match the view holds still: a camera that drifts with the mouse is nauseating.
+    // It moves only when you zoom or drag it, and then it keeps up with your hand.
+    this.nimble = Math.max(0, this.nimble - dt);
+    const k = 1 - Math.exp(-dt * (this.nimble ? 14 : 3.2));
     if (!this.frozen) {
       this.position.lerp(goal, k);
       this.target.lerp(target, k);

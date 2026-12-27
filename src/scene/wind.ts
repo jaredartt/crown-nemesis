@@ -7,28 +7,33 @@ export type WindKind = 'trees' | 'grass' | 'flags';
 /** Seconds, shared by every swaying material. */
 export const windTime = { value: 0 };
 
-// the ground sits at y = -0.31; banner cloth hangs from y = 1.16 and is 0.82 long (see build_environment.py)
+// banner cloth hangs from y = 1.16 and is 0.82 long (see island.ts)
 const FLAG = `
   float hang = clamp((1.16 - position.y) / 0.82, 0.0, 1.0);
   float phase = uWindTime * 3.0 - hang * 4.2 + position.x * 5.5;`;
 
+// trees and grass are kit models, 1 unit tall on the origin; each copy sways by where it stands
+const AT = `
+    #ifdef USE_INSTANCING
+      vec3 at = instanceMatrix[3].xyz;
+    #else
+      vec3 at = vec3(0.0);
+    #endif
+    float h = max(0.0, position.y);`;
+
 const BEND: Record<WindKind, string> = {
-  trees: `
-    float h = max(0.0, position.y + 0.31);
-    float gust = sin(uWindTime * 1.25 + position.x * 0.55 + position.z * 0.4)
-      + 0.35 * sin(uWindTime * 2.9 + position.x * 1.8 + position.z * 1.3);
-    float bend = gust * 0.022 * h * smoothstep(0.2, 0.8, h);
+  trees: `${AT}
+    float gust = sin(uWindTime * 1.25 + at.x * 0.55 + at.z * 0.4) + 0.35 * sin(uWindTime * 2.9 + at.x * 1.8 + at.z * 1.3);
+    float bend = gust * 0.028 * h * smoothstep(0.2, 0.8, h);
     transformed.x += bend;
     transformed.z += bend * 0.45;`,
-  grass: `
-    float h = max(0.0, position.y + 0.31);
-    float gust = sin(uWindTime * 2.1 + position.x * 1.6 + position.z * 1.2)
-      + 0.4 * sin(uWindTime * 3.7 + position.x * 3.1);
-    transformed.x += gust * 0.13 * h;
-    transformed.z += gust * 0.05 * h;`,
+  grass: `${AT}
+    float gust = sin(uWindTime * 2.1 + at.x * 1.6 + at.z * 1.2 + position.x) + 0.4 * sin(uWindTime * 3.7 + at.x * 3.1);
+    transformed.x += gust * 0.11 * h * h;
+    transformed.z += gust * 0.045 * h * h;`,
   flags: `${FLAG}
     transformed.z += sin(phase) * 0.048 * hang;
-    transformed.x += sin(uWindTime * 1.7 + position.z) * 0.02 * hang;`,
+    transformed.x += sin(uWindTime * 1.7 + position.x) * 0.02 * hang;`,
 };
 
 // without this the cloth moves but its shading doesn't, and the ripple is invisible
@@ -44,7 +49,7 @@ export const sunLight = { direction: { value: new THREE.Vector3(0, 1, 0) }, colo
 /** How much light comes through each thin surface. */
 const THIN: Partial<Record<Surface, number>> = { leaves: 0.34, grass: 0.16, fabric: 0.3 };
 
-// occlusion baked into the vertex colours (see blender/build_environment.py)
+// occlusion baked into the vertex colours (see blender/build_kit.py)
 const OCCLUSION = `#if defined( USE_COLOR ) || defined( USE_COLOR_ALPHA )
   diffuseColor.rgb *= mix(vec3(1.0), vColor.rgb, uQuality);
 #endif`;

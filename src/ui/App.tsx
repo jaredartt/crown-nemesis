@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { preloadIcons, loadImage } from '../scene/textures';
 import { Stage } from '../scene/stage';
 import { currentCtx, useApp } from '../store/app';
-import { attachStage } from '../store/battle';
+import { attachStage, startTutorial } from '../store/battle';
 import { connect, finishSignIn, hasSession } from '../net/client';
 import { takeReturn } from '../net/oauth';
 import { Account } from './Account';
@@ -11,10 +11,10 @@ import { Battle } from './Battle';
 import { DeckBuilder } from './DeckBuilder';
 import { STATUS_ICONS } from './icons';
 import { Menu } from './Menu';
-import { Shop } from './Pages';
+import { Season } from './Season';
+import { Shop } from './Shop';
 import { Ranked } from './Ranked';
 import { Settings } from './Settings';
-import { Tutorial } from './Tutorial';
 import { Update } from './Update';
 import { Watch } from './Watch';
 import { Workshop } from './Workshop';
@@ -33,6 +33,21 @@ export function App() {
   useEffect(() => {
     if (stage) stage.frameCap = halfRate ? 30 : 0;
   }, [stage, halfRate]);
+
+  // the board behind the menus is the one matches are played on
+  const boardWidth = useApp((s) => s.config.width);
+  const boardHeight = useApp((s) => s.config.height);
+  useEffect(() => {
+    if (stage && useApp.getState().screen !== 'battle') stage.setBoard(boardWidth, boardHeight);
+  }, [stage, boardWidth, boardHeight]);
+
+  // asked for from the settings, or by a new player: it starts as soon as the menu is clear
+  const openTutorial = useApp((s) => s.openTutorial);
+  useEffect(() => {
+    if (!tutorialOpen || !stage || screen !== 'menu' || accountOpen || !player) return;
+    openTutorial(false);
+    startTutorial();
+  }, [tutorialOpen, stage, screen, accountOpen, player, openTutorial]);
 
   // on the menu, slide the diorama to the right of the title
   useEffect(() => {
@@ -107,12 +122,12 @@ export function App() {
       {screen === 'decks' && <DeckBuilder />}
       {screen === 'workshop' && <Workshop />}
       {screen === 'shop' && <Shop />}
+      {screen === 'season' && <Season />}
       {screen === 'watch' && <Watch />}
       {screen === 'ranked' && <Ranked />}
       {settingsOpen && <Settings />}
       {screen === 'menu' && (!player || accountOpen) && <Account />}
       {avatarOpen && <AvatarPicker />}
-      {tutorialOpen && <Tutorial />}
       <Update />
     </>
   );

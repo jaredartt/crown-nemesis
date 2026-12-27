@@ -111,6 +111,7 @@ export interface StatusDef {
 export interface Rules {
   width: number;
   height: number;
+  obstacles: number; // percent of the tiles with something standing on them
   handSize: number;
   deckSize: number; // cards besides the king
   coinsPerTurn: number;
@@ -146,6 +147,19 @@ export interface Unit {
   readyTurn: number; // turn from which the activated ability can be used again
 }
 
+export type ObstacleKind = 'tree' | 'rock' | 'mountain';
+
+/** Something standing on the board that belongs to nobody; (x, y) is its first tile. */
+export interface Obstacle {
+  uid: number;
+  kind: ObstacleKind;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  life: number;
+}
+
 export interface DeckEntry {
   id: string;
   w: number;
@@ -166,6 +180,7 @@ export interface GameState {
   winner: Side | null;
   players: [PlayerState, PlayerState];
   units: Unit[];
+  obstacles: Obstacle[];
   nextUid: number;
   seed: number;
 }
@@ -199,4 +214,5 @@ export type GameEvent =
   | { type: 'status'; to: number; status: string; on: boolean }
   | { type: 'buff'; to: number; stat: StatName; amount: number }
   | { type: 'death'; uid: number; cardId: string; side: Side }
+  | { type: 'crumble'; uid: number } // an obstacle breaks
   | { type: 'win'; side: Side };

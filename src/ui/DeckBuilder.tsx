@@ -3,10 +3,14 @@
  * building on the right; on a phone they are two tabs.
  */
 import { IconArrowLeft, IconCheck, IconCopyPlus, IconEraser, IconPlus, IconSearch, IconTrash, IconWand, IconX } from '@tabler/icons-react';
-import { Fragment, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import { randomDeck } from '../engine/ai';
+import { CARD_BACKS } from '../net/backs';
+import { connect, hasSession, useNet } from '../net/client';
+import { online } from '../net/config';
 import type { CardDef, CardType, Ctx } from '../engine/types';
 import { deckProblem, libraryWith, newDeck, useApp, type SavedDeck } from '../store/app';
+import { Back } from './Back';
 import { Art, CardFace } from './CardFace';
 
 const TYPES: [CardType | 'all', string][] = [['all', 'All'], ['king', 'Kings'], ['unit', 'Units'], ['structure', 'Structures'], ['item', 'Items']];
@@ -16,11 +20,6 @@ const costBand = (c: CardDef) => Math.min(6, Math.max(1, c.cost));
 const byCost = (a: CardDef, b: CardDef) => a.cost - b.cost || a.name.localeCompare(b.name);
 const thumb = (c: CardDef) => ({ ...c.art.token, zoom: 1 });
 
-interface Peek {
-  id: string;
-  rect: DOMRect;
-}
-
 export function DeckBuilder() {
   const { decks, activeDeck, edits, rules, go, saveDeck, deleteDeck, selectDeck } = useApp();
   const ctx = useMemo(() => ({ lib: libraryWith(edits), rules }), [edits, rules]);
@@ -29,10 +28,12 @@ export function DeckBuilder() {
   const [cost, setCost] = useState(0);
   const [query, setQuery] = useState('');
   const [view, setView] = useState<'collection' | 'deck'>('collection');
-  const [peek, setPeek] = useState<Peek | null>(null);
   const [inspect, setInspect] = useState<string | null>(null);
   const [sure, setSure] = useState(false);
-  const fingers = useMemo(() => !window.matchMedia('(hover: hover)').matches, []);
+  const me = useNet((s) => s.me);
+  useEffect(() => {
+    if (online && hasSession()) connect(); // to know which card backs are yours
+  }, []);
 
   const all = Object.values(ctx.lib).filter((c) => !c.token);
   const q = query.trim().toLowerCase();
@@ -60,15 +61,11 @@ export function DeckBuilder() {
     const extra = all.filter((c) => c.type !== 'king' && !deck.cards.includes(c.id)).sort(() => Math.random() - 0.5);
     save({ cards: [...chosen.map((c) => c.id), ...extra.slice(0, size - chosen.length).map((c) => c.id)] });
   };
-  const peekAt = (id: string) => ({
-    onPointerEnter: (e: React.PointerEvent<HTMLElement>) => e.pointerType === 'mouse' && setPeek({ id, rect: e.currentTarget.getBoundingClientRect() }),
-    onPointerLeave: () => setPeek(null),
-    onContextMenu: (e: React.MouseEvent) => {
-      e.preventDefault();
-      setPeek(null);
-      setInspect(id);
-    },
-  });
+  // a right click is the shortcut: in or out of the deck without opening the card
+  const quick = (c: CardDef) => (e: React.MouseEvent) => {
+    e.preventDefault();
+    toggle(c);
+  };
   const count = (t: CardType | 'all') => all.filter((c) => t === 'all' || c.type === t).length;
 
   return (
@@ -138,7 +135,7 @@ export function DeckBuilder() {
           </label>
         </div>
 
-        <main className="card-grid" onScroll={() => setPeek(null)}>
+        <main className="card-grid">
           {GROUPS.map(([t, label]) => {
             const group = cards.filter((c) => c.type === t);
             if (!group.length) return null;
@@ -151,11 +148,11 @@ export function DeckBuilder() {
                   <button
                     key={c.id}
                     className={`slot ${has(c) ? 'in-deck' : ''} ${!has(c) && full && c.type !== 'king' ? 'no-room' : ''}`}
-                    onClick={() => (fingers ? setInspect(c.id) : toggle(c))}
+                    onClick={() => setInspect(c.id)}
+                    onContextMenu={quick(c)}
                     aria-pressed={has(c)}
-                    {...peekAt(c.id)}
                   >
-                    <CardFace card={c} ctx={ctx} />
+                    <CardFace card={c} ctx={ctx} plain />
                     {has(c) && (
                       <span className="ribbon">
                         <IconCheck /> {c.type === 'king' ? 'Your king' : 'In deck'}
@@ -172,7 +169,7 @@ export function DeckBuilder() {
 
       <aside className="deck-panel">
         {king ? (
-          <button className="king-hero" onClick={() => { setType('king'); setCost(0); setView('collection'); }} {...peekAt(king.id)}>
+          <button className="king-hero" onClick={() => { setType('king'); setCost(0); setView('collection'); }}>
             <Art card={king} crop={thumb(king)} ratio={2.5} />
             <span>
               <small>Your king · tap to change</small>
@@ -197,6 +194,22 @@ export function DeckBuilder() {
             onBlur={() => setSure(false)}
           >
             <IconTrash /> {sure && 'Delete?'}
+          </button>
+        </div>
+
+        <div className="deck-backs" role="radiogroup" aria-label="Card back">
+          <small>Card back</small>
+          {CARD_BACKS.map((back) => {
+            if (back.price && !me?.backs.includes(back.id)) return null;
+            const on = (deck.back ?? CARD_BACKS[0].id) === back.id;
+            return (
+              <button key={back.id} role="radio" aria-checked={on} aria-label={back.name} title={back.name} className={on ? 'on' : ''} onClick={() => save({ back: back.id })}>
+                <Back id={back.id} />
+              </button>
+            );
+          })}
+          <button className="more" onClick={() => go('shop')}>
+            <IconPlus /> <span>Shop</span>
           </button>
         </div>
 
@@ -239,11 +252,10 @@ export function DeckBuilder() {
                 </li>
                 {group.map((c) => (
                   <li key={c.id}>
-                    <button onClick={() => toggle(c)} title={`Remove ${c.name}`} {...peekAt(c.id)}>
+                    <button onClick={() => setInspect(c.id)} onContextMenu={quick(c)} title={c.name}>
                       <span className="gem">{c.cost}</span>
                       <span className="name">{c.name}</span>
                       <Art card={c} crop={thumb(c)} ratio={2.4} />
-                      <IconX />
                     </button>
                   </li>
                 ))}
@@ -271,8 +283,6 @@ export function DeckBuilder() {
         </div>
       </aside>
 
-      {peek && !inspect && ctx.lib[peek.id] && <Floating peek={peek} ctx={ctx} />}
-
       {inspect && ctx.lib[inspect] && (
         <Inspect
           card={ctx.lib[inspect]}
@@ -290,27 +300,19 @@ export function DeckBuilder() {
   );
 }
 
-/** The reading card beside whatever the mouse is on. */
-function Floating({ peek, ctx }: { peek: Peek; ctx: Ctx }) {
-  const ref = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const el = ref.current!;
-    const { offsetWidth: w, offsetHeight: h } = el;
-    const { rect } = peek;
-    const x = rect.right + 14 + w <= window.innerWidth - 8 ? rect.right + 14 : Math.max(8, rect.left - 14 - w);
-    const y = Math.max(8, Math.min(rect.top + rect.height / 2 - h / 2, window.innerHeight - h - 8));
-    el.style.left = `${x}px`;
-    el.style.top = `${y}px`;
-  });
-  return (
-    <div className="floating" ref={ref} key={peek.id}>
-      <CardFace card={ctx.lib[peek.id]} ctx={ctx} detail />
-    </div>
-  );
-}
-
 function Inspect({ card, ctx, has, full, close, act }: { card: CardDef; ctx: Ctx; has: boolean; full: boolean; close: () => void; act: () => void }) {
   const king = card.type === 'king';
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') close();
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        if (king ? !has : has || !full) act();
+      }
+    };
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  });
   const label = king ? (has ? 'Your king' : 'Choose as king') : has ? 'Remove from deck' : full ? 'Deck is full' : 'Add to deck';
   return (
     <div className="modal inspect" onClick={close}>

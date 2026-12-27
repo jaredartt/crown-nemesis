@@ -8,6 +8,9 @@ import { chooseActions, randomDeck } from '../../src/engine/ai';
 import { apply, newGame } from '../../src/engine/game';
 import type { Action, GameEvent, GameState, Side } from '../../src/engine/types';
 import { BOT_SHARE, BOT_WAIT_MS, START, botName, botStyle, mmrOf, rate, type Skill } from '../../src/net/mmr';
+import { CARD_BACKS } from '../../src/net/backs';
+import { award, current, type Gain, type Purse } from '../../src/net/season';
+import { DEFAULT_CONFIG, cleanConfig, onBoard, type GameConfig } from '../../src/net/settings';
 import { identify, type ProviderIds } from './signin';
 import {
   CARDS_VERSION, CHAT_MAX, ONLINE_CTX, validDeck,
@@ -25,6 +28,7 @@ const TURN_MS = 75_000; // the client gives 60 s; the rest covers animations and
 const AWAY_MS = 45_000; // how long a player may be disconnected
 const NAME = /^[A-Za-z0-9_]{3,16}$/;
 const SEEKING_EVERY = 10 * 60_000; // how often one player's search is announced
+const ADMIN = 'jaredartt'; // the one account that may change the board and the season for everyone
 const CHAT_KEPT = 40; // lines shown to someone who joins late
 
 /** How long the computer takes over what just happened, so both ends can follow it. */
@@ -95,9 +99,20 @@ interface Match {
   away: [number, number]; // when each player vanished, 0 while connected
 }
 
-type PlayerRow = { key: string; name: string; salt: string; hash: string; mu: number; sigma: number; wins: number; losses: number; avatar: string | null };
+type PlayerRow = {
+  key: string; name: string; salt: string; hash: string; mu: number; sigma: number; wins: number; losses: number; avatar: string | null;
+  season: number | null; xp: number | null; crowns: number | null; day: string | null; today: number | null; backs: string | null;
+};
+
+const purseOf = (p: PlayerRow): Purse => ({ season: p.season ?? 0, xp: p.xp ?? 0, crowns: p.crowns ?? 0, day: p.day ?? '', today: p.today ?? 0 });
+const backsOf = (p: PlayerRow): string[] => (p.backs ? (JSON.parse(p.backs) as string[]) : []);
+/** Shorter than this and a match somebody walked out of earns the loser nothing. */
+const PLAYED = 8;
 
 const NEW_PLAYER = `INSERT INTO players (key, name, salt, hash, mu, sigma, wins, losses) VALUES (?, ?, ?, ?, ${START.mu}, ${START.sigma}, 0, 0)`;
+
+/** A match is played on the board it began with, whatever is changed later. */
+const rulesOf = (m: Match) => onBoard(ONLINE_CTX, m.setup.board ?? { ...DEFAULT_CONFIG, obstacles: 0 });
 
 const hex = (b: ArrayBuffer | Uint8Array) => [...new Uint8Array(b as ArrayBuffer)].map((x) => x.toString(16).padStart(2, '0')).join('');
 const random = (n: number) => hex(crypto.getRandomValues(new Uint8Array(n)));
@@ -121,15 +136,27 @@ export class Hub extends DurableObject<Env> {
     sql.exec(`CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, key TEXT, created INTEGER)`);
     sql.exec(`CREATE TABLE IF NOT EXISTS matches (id TEXT PRIMARY KEY, data TEXT)`);
     sql.exec(`CREATE TABLE IF NOT EXISTS identities (id TEXT PRIMARY KEY, key TEXT)`);
+    sql.exec(`CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT)`);
     // added after the first players signed up
     const has = (column: string) => sql.exec('SELECT * FROM players LIMIT 0').columnNames.includes(column);
     if (!has('avatar')) sql.exec('ALTER TABLE players ADD COLUMN avatar TEXT');
+    for (const [column, type] of [['season', 'INTEGER'], ['xp', 'INTEGER'], ['crowns', 'INTEGER'], ['day', 'TEXT'], ['today', 'INTEGER'], ['backs', 'TEXT']])
+      if (!has(column)) sql.exec(`ALTER TABLE players ADD COLUMN ${column} ${type}`);
     // MMR replaced a plain Elo rating that began at 1000; players keep their lead or deficit
     if (!has('mu')) {
       sql.exec('ALTER TABLE players ADD COLUMN mu REAL');
       sql.exec('ALTER TABLE players ADD COLUMN sigma REAL');
       sql.exec(`UPDATE players SET mu = ${START.mu} + (rating - 1000) / 20.0, sigma = ${START.sigma}`);
     }
+  }
+
+  private config(): GameConfig {
+    const row = this.ctx.storage.sql.exec<{ value: string }>("SELECT value FROM settings WHERE key = 'config'").toArray()[0];
+    return row ? cleanConfig(JSON.parse(row.value)) : DEFAULT_CONFIG;
+  }
+
+  private welcome(ws: WebSocket, me: Account | null) {
+    this.send(ws, { t: 'welcome', me, config: this.config() });
   }
 
   // ── accounts
@@ -145,7 +172,7 @@ export class Hub extends DurableObject<Env> {
       .exec<{ id: string }>('SELECT id FROM identities WHERE key = ?', key)
       .toArray()
       .map((r) => r.id.split(':')[0] as Provider);
-    return { name: p.name, mmr: mmrOf(p.mu), wins: p.wins, losses: p.losses, linked, avatar: p.avatar ?? '' };
+    return { name: p.name, mmr: mmrOf(p.mu), wins: p.wins, losses: p.losses, linked, avatar: p.avatar ?? '', purse: current(purseOf(p), Date.now()), backs: backsOf(p) };
   }
 
   private async open(key: string) {
@@ -266,7 +293,7 @@ export class Hub extends DurableObject<Env> {
       const row = msg.token ? this.ctx.storage.sql.exec<{ key: string }>('SELECT key FROM sessions WHERE token = ?', await sha(String(msg.token))).toArray()[0] : undefined;
       const me = row ? this.profile(row.key) : null;
       this.sit(ws, { name: me ? row!.key : undefined, room: seat.room });
-      this.send(ws, { t: 'welcome', me });
+      this.welcome(ws, me);
       // back after a dropped connection: hand over the match where it stands
       const match = me && this.matches().find((m) => m.players.includes(row!.key));
       if (match) {
@@ -302,7 +329,24 @@ export class Hub extends DurableObject<Env> {
       const card = String(msg.card);
       if (!Object.hasOwn(ONLINE_CTX.lib, card)) return;
       this.ctx.storage.sql.exec('UPDATE players SET avatar = ? WHERE key = ?', card, seat.name);
-      return this.send(ws, { t: 'welcome', me: this.profile(seat.name) });
+      return this.welcome(ws, this.profile(seat.name));
+    }
+
+    if (msg.t === 'buy') {
+      const back = CARD_BACKS.find((b) => b.id === msg.back);
+      const row = this.player(seat.name);
+      const owned = backsOf(row);
+      if (!back || !back.price || owned.includes(back.id) || (row.crowns ?? 0) < back.price) return this.welcome(ws, this.profile(seat.name));
+      this.ctx.storage.sql.exec('UPDATE players SET crowns = crowns - ?, backs = ? WHERE key = ?', back.price, JSON.stringify([...owned, back.id]), seat.name);
+      return this.welcome(ws, this.profile(seat.name));
+    }
+
+    if (msg.t === 'config') {
+      if (seat.name !== ADMIN) return;
+      const config = cleanConfig(msg.config);
+      this.ctx.storage.sql.exec("INSERT OR REPLACE INTO settings VALUES ('config', ?)", JSON.stringify(config));
+      for (const other of this.sockets(() => true)) this.send(other, { t: 'config', config });
+      return;
     }
 
     if (msg.t === 'queue') return this.queue(ws, seat.name, msg.deck, String(msg.version));
@@ -355,8 +399,9 @@ export class Hub extends DurableObject<Env> {
   private game(m: Match): GameState {
     let game = this.games.get(m.id);
     if (!game) {
-      game = newGame(ONLINE_CTX, m.setup.decks, m.setup.seed).state;
-      for (const a of m.setup.actions) game = apply(ONLINE_CTX, game, a).state;
+      const ctx = rulesOf(m);
+      game = newGame(ctx, m.setup.decks, m.setup.seed).state;
+      for (const a of m.setup.actions) game = apply(ctx, game, a).state;
       this.games.set(m.id, game);
     }
     return game;
@@ -366,7 +411,9 @@ export class Hub extends DurableObject<Env> {
     if (version !== CARDS_VERSION) return this.send(ws, { t: 'error', code: 'version', message: 'The game and its server are on different versions. Reload, or try again soon.' });
     if (!validDeck(ONLINE_CTX, deck)) return this.send(ws, { t: 'error', code: 'deck', message: 'This deck cannot be played online.' });
     if (this.matches().some((m) => m.players.includes(name))) return this.send(ws, { t: 'error', code: 'gone', message: 'You are already in a match.' });
-    const clean: Deck = { kingId: deck.kingId, cards: [...deck.cards] };
+    // a back that was never bought is left behind
+    const back = backsOf(this.player(name)).includes(String(deck.back)) ? deck.back : undefined;
+    const clean: Deck = { kingId: deck.kingId, cards: [...deck.cards], back };
     const rival = this.sockets((s) => !!s.queued && s.name !== name)[0];
     if (!rival) {
       this.sit(ws, { name, queued: clean, since: Date.now() });
@@ -416,12 +463,13 @@ export class Hub extends DurableObject<Env> {
     bot?: Match['bot'],
   ) {
     const id = random(6);
+    const { width, height, obstacles } = this.config();
     const match: Match = {
       id,
       players,
       bot,
       chat: [],
-      setup: { ...setup, match: id, seed: crypto.getRandomValues(new Uint32Array(1))[0] & 0x7fffffff, actions: [] },
+      setup: { ...setup, board: { width, height, obstacles }, match: id, seed: crypto.getRandomValues(new Uint32Array(1))[0] & 0x7fffffff, actions: [] },
       deadline: Date.now() + TURN_MS,
       away: [0, 0],
     };
@@ -448,7 +496,7 @@ export class Hub extends DurableObject<Env> {
     if (!m?.bot) return;
     const style = botStyle(mmrOf(m.bot.skill.mu));
     let wait = 0;
-    for (const action of chooseActions(ONLINE_CTX, this.game(m), style)) {
+    for (const action of chooseActions(rulesOf(m), this.game(m), style)) {
       const events = this.play(m, action);
       if (!events) {
         if (!wait && !this.play(m, { type: 'endTurn' })) this.finish(m, m.bot!.side === 0 ? 1 : 0, 'timeout');
@@ -487,7 +535,7 @@ export class Hub extends DurableObject<Env> {
     const game = this.game(m);
     let step;
     try {
-      step = apply(ONLINE_CTX, game, action);
+      step = apply(rulesOf(m), game, action);
     } catch {
       return null;
     }
@@ -516,10 +564,17 @@ export class Hub extends DurableObject<Env> {
     const rows = m.players.map((k) => this.player(k));
     const skills = rows.map((r, i) => (i === m.bot?.side ? m.bot.skill : { mu: r.mu, sigma: r.sigma }));
     const after = skills.map((s, i) => rate(s, skills[1 - i], i === winner, m.bot ? BOT_SHARE : 1));
-    rows.forEach((r, i) => {
-      if (!r) return;
+    const { rewards } = this.config();
+    const played = reason === 'king' || reason === 'timeout' || m.setup.actions.length >= PLAYED;
+    const gains: (Gain | undefined)[] = rows.map((r, i) => {
+      if (!r) return undefined;
       const [wins, losses] = i === winner ? [1, 0] : [0, 1];
-      sql.exec('UPDATE players SET mu = ?, sigma = ?, wins = wins + ?, losses = losses + ? WHERE key = ?', after[i].mu, after[i].sigma, wins, losses, r.key);
+      const { purse, gain } = award(purseOf(r), rewards, i === winner, played, Date.now());
+      sql.exec(
+        'UPDATE players SET mu = ?, sigma = ?, wins = wins + ?, losses = losses + ?, season = ?, xp = ?, crowns = ?, day = ?, today = ? WHERE key = ?',
+        after[i].mu, after[i].sigma, wins, losses, purse.season, purse.xp, purse.crowns, purse.day, purse.today, r.key,
+      );
+      return gain;
     });
     sql.exec('DELETE FROM matches WHERE id = ?', m.id);
     this.games.delete(m.id);
@@ -527,9 +582,9 @@ export class Hub extends DurableObject<Env> {
     if (!m.bot) this.tell(`🏆 **${this.shown(rows[winner].key)}** beat **${this.shown(rows[1 - winner].key)}** (+${mmr[winner] - (m.setup.mmr?.[winner] ?? mmr[winner])} MMR)`);
     for (const ws of this.sockets((s) => s.match === m.id)) {
       const seat = this.seat(ws);
-      this.send(ws, { t: 'over', match: m.id, winner, reason, mmr });
+      this.send(ws, { t: 'over', match: m.id, winner, reason, mmr, gain: seat.side === undefined ? undefined : gains[seat.side] });
       this.sit(ws, { name: seat.name, room: seat.room, was: seat.side });
-      if (seat.name) this.send(ws, { t: 'welcome', me: this.profile(seat.name) });
+      if (seat.name) this.welcome(ws, this.profile(seat.name));
     }
     this.publish();
   }
@@ -579,7 +634,7 @@ export class Hub extends DurableObject<Env> {
       }
       if (now < m.deadline) continue;
       const game = this.game(m);
-      const action: Action = game.phase === 'placeKing' ? { type: 'placeKing', x: 1 } : { type: 'endTurn' };
+      const action: Action = game.phase === 'placeKing' ? { type: 'placeKing', x: Math.floor(rulesOf(m).rules.width / 2) } : { type: 'endTurn' };
       if (!this.play(m, action)) this.finish(m, game.active === 0 ? 1 : 0, 'timeout');
     }
     await this.schedule();

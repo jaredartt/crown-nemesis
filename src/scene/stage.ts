@@ -1,22 +1,27 @@
 /** The 3D side of the game: draws the board and plays the engine's events as animation. */
 import * as THREE from 'three';
 import { sfx } from '../audio/audio';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { statusDef } from '../engine/query';
 import { DEFAULT_RULES } from '../engine/rules';
 import type { Ctx, GameEvent, GameState, Side, VfxName } from '../engine/types';
 import { arrowGeometry } from './arrow';
 import { Motes, Torches } from './atmosphere';
+import { Glow } from './glow';
 import { setGrade } from './grade';
+import { Leaves } from './leaves';
 import { quality, surfacesReady } from './surface';
 import { Birds } from './birds';
 import { CameraRig, type Insets } from './camera';
+import { buildIsland, type Island } from './island';
+import { Stone } from './stones';
 import { makeDecal, makeFlyingCard, makeTile, MARKS, TILE, TILT, REST_Y, Token, TOKEN, type MarkKind } from './meshes';
+import { loadModels } from './models';
+import { dice } from './random';
 import { Sky } from './sky';
 import { loadImage, tokenInfo } from './textures';
 import { easeBack, easeIn, easeInOut, easeOut, easeOutSoft, linear, Tweens } from './tween';
 import { Effects } from './vfx';
-import { dress, dressScenery, sunLight, windTime, type WindKind } from './wind';
+import { dress, sunLight, windTime } from './wind';
 
 export interface Tile {
   x: number;
@@ -57,15 +62,20 @@ export class Stage {
   private popups = document.createElement('div');
   private board = new THREE.Group();
   private tokens = new Map<number, Token>();
+  private stones = new Map<number, Stone>(); // the obstacles standing on the board
   private marks: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>[] = [];
   private diamonds: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>[] = [];
   private cursor = makeDecal('cursor') as THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
   private path = new THREE.Group();
   private dim: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
-  private crystals: THREE.Object3D[] = [];
+  private island?: Island;
+  private seed = (Math.random() * 2 ** 31) | 0; // how the island is laid out
   private birds = new Birds();
   private torches = new Torches();
   private motes = new Motes();
+  private leaves = new Leaves();
+  private glow = new Glow();
+  private fancy = true;
   private sky: Sky;
   private fx!: Effects;
   private casting?: VfxName; // the look chosen for the ability being played
@@ -76,6 +86,9 @@ export class Stage {
   private last = performance.now();
   private time = 0;
   private down: { x: number; y: number } | null = null;
+  private fingers = new Map<number, { x: number; y: number }>(); // pointers resting on the board
+  private dragging = false; // moving the view, so lifting is not a tap
+  private pinched = false; // two fingers took part in this gesture
   private holdTimer: ReturnType<typeof setTimeout> | undefined;
   private holding = false;
   private finger = false; // was the last press a touch?
@@ -86,7 +99,8 @@ export class Stage {
   ctx!: Ctx;
   duels = true;
   on: StageEvents = { hover: () => {}, click: () => {}, hold: () => false, release: () => {}, cancel: () => {}, banner: () => {}, duel: () => {} };
-  turnText: [string, string] = ['Your turn', 'Enemy turn']; // what the banner says for each side
+  turnText: [string, string] = ['Your turn', "Rival's turn"]; // what the banner says for each side
+  backs: (string | undefined)[] = []; // the card back of each side
 
   constructor(private container: HTMLElement) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
@@ -109,20 +123,37 @@ export class Stage {
     this.dim.renderOrder = 10;
     this.dim.visible = false;
     this.rig.camera.add(this.dim);
-    this.scene.add(this.rig.camera, this.board, this.path, this.cursor, this.birds.group, this.torches.group, this.motes.points);
-    this.buildBoard(4, 5);
+    this.scene.add(this.rig.camera, this.board, this.path, this.cursor, this.birds.group, this.torches.group, this.motes.points, this.leaves.mesh);
+    this.setBoard(4, 5, this.seed);
 
     const el = this.renderer.domElement;
     el.addEventListener('pointermove', this.pointerMove);
     el.addEventListener('pointerleave', () => this.on.hover(null));
     el.addEventListener('pointerdown', this.pointerDown);
     el.addEventListener('pointerup', this.pointerUp);
-    el.addEventListener('pointercancel', () => this.endHold());
+    el.addEventListener('pointercancel', (e) => {
+      this.fingers.delete(e.pointerId);
+      this.endHold();
+      this.down = null;
+      this.dragging = false;
+      if (!this.fingers.size) this.pinched = false;
+    });
+    // the wheel, and a trackpad's pinch, zoom about the pointer
+    el.addEventListener(
+      'wheel',
+      (e) => {
+        e.preventDefault();
+        const scale = e.deltaMode === 1 ? 30 : 1;
+        this.zoom(Math.exp(-e.deltaY * scale * (e.ctrlKey ? 0.01 : 0.0016)), e.clientX, e.clientY);
+      },
+      { passive: false },
+    );
     el.addEventListener('contextmenu', (e) => {
       e.preventDefault();
       // some phones raise this for a long press, which is how a card is read here
       if (!this.finger) this.on.cancel();
     });
+    if (import.meta.env.DEV) Object.assign(window, { stage: this }); // for looking around while building
     this.observer = new ResizeObserver(() => this.resize());
     this.observer.observe(container);
     this.resize();
@@ -135,24 +166,8 @@ export class Stage {
     const sky = this.sky.load();
     // effects arrive in their own time; nothing waits for them
     void this.fx.load();
-    const gltf = await new GLTFLoader().loadAsync('models/environment.glb', (e) => onProgress(Math.min(1, e.loaded / __MODEL_BYTES__)));
-    gltf.scene.traverse((o) => {
-      if (o instanceof THREE.Mesh) {
-        o.castShadow = true;
-        o.receiveShadow = true;
-      }
-      if (o.name.startsWith('crystal')) {
-        o.scale.y *= 0.55; // as tall as it is wide, so it reads as a square on its corner
-        o.userData.y = o.position.y;
-        this.crystals.push(o);
-      }
-    });
-    for (const part of [...gltf.scene.children]) {
-      if (part.name.startsWith('crystal')) continue;
-      const wind = part.name.startsWith('wind_') ? (part.name.slice(5) as WindKind) : undefined;
-      dressScenery(part, wind);
-    }
-    this.scene.add(gltf.scene);
+    await loadModels(onProgress);
+    this.setBoard(this.width, this.height, this.seed); // again, now there is something to plant
     await Promise.all([sky, surfacesReady()]);
     // compile shaders now so the first turn doesn't stutter
     this.renderer.compile(this.scene, this.rig.camera);
@@ -161,22 +176,46 @@ export class Stage {
 
   /** The settings switch: surface maps, occlusion, sky light, soft shadows, particles, scattering and grade. */
   setFancy(on: boolean) {
+    this.fancy = on;
+    this.leaves.mesh.visible = on;
     quality.value = on ? 1 : 0;
     this.sky.setFancy(on);
     setGrade(this.renderer, on);
     this.motes.points.visible = on;
   }
 
+  /** Lay out a board of this size, on an island grown from `seed`. */
+  setBoard(width: number, height: number, seed = (Math.random() * 2 ** 31) | 0) {
+    this.seed = seed;
+    this.buildBoard(width, height);
+    this.island?.dispose();
+    this.island = buildIsland(width, height, seed);
+    this.scene.add(this.island.group);
+    this.torches.place(this.island.poles);
+    this.rig.setBoard(width, height);
+    this.sky.setReach(this.island.reach);
+    this.birds.group.position.z = -((height * TILE) / 2 - 2.7);
+    this.leaves.cover((width * TILE) / 2 + 3.3, (height * TILE) / 2 + 2.2);
+    this.motes.points.scale.set((width * TILE + 6.6) / 10.92, 1, (height * TILE + 4.4) / 9.8);
+  }
+
   private buildBoard(width: number, height: number) {
     this.width = width;
     this.height = height;
+    for (const child of this.board.children as THREE.Mesh<THREE.BufferGeometry, THREE.Material>[]) {
+      // tiles are made anew each time; the decals share one shape
+      if (child.userData.tile) child.geometry.dispose();
+      child.material.dispose();
+    }
     this.board.clear();
+    const rand = dice(this.seed + 1);
     this.marks = [];
     this.diamonds = [];
     for (let y = 0; y < height; y++)
       for (let x = 0; x < width; x++) {
         const light = (x + y) % 2 === 0;
-        const tile = makeTile(light ? '#e4dcd2' : '#c9bfbd');
+        const tile = makeTile(light ? '#e4dcd2' : '#c9bfbd', rand);
+        tile.userData.tile = true;
         dress(tile.material, undefined, 'stone');
         tile.position.x = this.wx(x);
         tile.position.z = this.wz(y);
@@ -200,6 +239,8 @@ export class Stage {
     const { clientWidth: w, clientHeight: h } = this.container;
     if (!w || !h) return;
     this.renderer.setSize(w, h);
+    const ratio = this.renderer.getPixelRatio();
+    this.glow.setSize(w * ratio, h * ratio);
     this.rig.resize(w, h);
   }
 
@@ -207,6 +248,7 @@ export class Stage {
     cancelAnimationFrame(this.frame);
     this.observer.disconnect();
     this.fx.dispose();
+    this.glow.dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();
     this.popups.remove();
@@ -229,10 +271,7 @@ export class Stage {
     this.torches.update(this.time, this.sky.night);
     if (this.motes.points.visible) this.motes.update(this.time, this.sky.night);
     this.birds.update(this.time);
-    for (const [i, c] of this.crystals.entries()) {
-      c.position.y = c.userData.y + Math.sin(this.time * 0.8 + i * 1.7) * 0.14;
-      c.rotation.y += dt * 0.35;
-    }
+    this.island?.update(this.time, this.sky.night);
     const pulse = 0.86 + Math.sin(this.time * 3.4) * 0.14;
     this.marks.forEach((mark, i) => {
       if (!mark.visible) return;
@@ -243,6 +282,9 @@ export class Stage {
     for (const d of this.diamonds) if (d.visible) d.material.opacity = d.userData.opacity * pulse;
     this.cursor.scale.setScalar(1.02 + Math.sin(this.time * 4) * 0.035);
     this.renderer.render(this.scene, this.rig.camera);
+    // fire and crystals bloom more after dark, and not at all through the dimming of a close-up
+    if (this.fancy) this.glow.render(this.renderer, this.scene, this.rig.camera, (0.6 + this.sky.night * 0.55) * (this.dim.visible ? 1 - this.dim.material.opacity : 1));
+    if (this.leaves.mesh.visible) this.leaves.update(this.time);
     this.fx.draw(dt, this.rig.camera);
   };
 
@@ -272,12 +314,44 @@ export class Stage {
     if (!point) return null;
     const x = Math.round(point.x / TILE + (this.width - 1) / 2);
     const y = Math.round(point.z / TILE + (this.height - 1) / 2);
-    return x >= 0 && y >= 0 && x < this.width && y < this.height ? { x, y } : null;
+    const tile = x >= 0 && y >= 0 && x < this.width && y < this.height ? { x, y } : null;
+    // a tap on the top of a tree means the tree, unless a card stands on the tile behind it
+    if (tile && [...this.tokens.values()].some((t) => t.x === tile.x && t.y === tile.y)) return tile;
+    const box3 = new THREE.Box3();
+    const hit = new V();
+    for (const { o, group } of this.stones.values()) {
+      const half = new V((o.w * TILE) / 2 - 0.2, 0, (o.h * TILE) / 2 - 0.2);
+      box3.min.copy(group.position).sub(half);
+      box3.max.copy(group.position).add(half).setY(0.6);
+      if (!ray.ray.intersectBox(box3, hit)) continue;
+      const clamp = (v: number, from: number, size: number) => Math.max(from, Math.min(from + size - 1, v));
+      return { x: clamp(Math.round(hit.x / TILE + (this.width - 1) / 2), o.x, o.w), y: clamp(Math.round(hit.z / TILE + (this.height - 1) / 2), o.y, o.h) };
+    }
+    return tile;
+  }
+
+  /** Zoom the battlefield, about a point on screen if one is given. */
+  zoom(factor: number, clientX?: number, clientY?: number) {
+    if (this.rig.mode !== 'battle') return;
+    if (clientX === undefined || clientY === undefined) return this.rig.zoomBy(factor);
+    const box = this.renderer.domElement.getBoundingClientRect();
+    this.rig.zoomBy(factor, ((clientX - box.left) / box.width) * 2 - 1, -((clientY - box.top) / box.height) * 2 + 1);
   }
 
   private pointerDown = (e: PointerEvent) => {
+    this.fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    this.renderer.domElement.setPointerCapture(e.pointerId);
+    if (this.fingers.size > 1) {
+      // a second finger: this is a pinch, not a tap or a hold
+      this.endHold();
+      this.down = null;
+      this.pinched = true;
+      return;
+    }
     this.down = { x: e.clientX, y: e.clientY };
     this.finger = e.pointerType !== 'mouse';
+    this.dragging = false;
+    this.pinched = false;
     this.endHold();
     if (!this.finger) return;
     const at = { clientX: e.clientX, clientY: e.clientY };
@@ -294,12 +368,40 @@ export class Stage {
   }
 
   private pointerMove = (e: PointerEvent) => {
-    if (e.pointerType === 'mouse') {
-      this.on.hover(this.tileFromEvent(e));
-    } else if (this.down && Math.hypot(e.clientX - this.down.x, e.clientY - this.down.y) >= 12) clearTimeout(this.holdTimer);
+    const last = this.fingers.get(e.pointerId);
+    if (!last) {
+      if (e.pointerType === 'mouse') this.on.hover(this.tileFromEvent(e));
+      return;
+    }
+    const now = { x: e.clientX, y: e.clientY };
+    if (this.fingers.size > 1) {
+      // pinch: the spread zooms, the middle of the two fingers drags
+      const other = [...this.fingers].find(([id]) => id !== e.pointerId)![1];
+      const before = Math.hypot(last.x - other.x, last.y - other.y);
+      const after = Math.hypot(now.x - other.x, now.y - other.y);
+      if (before > 8) this.zoom(after / before, (now.x + other.x) / 2, (now.y + other.y) / 2);
+      this.rig.panBy((now.x - last.x) / 2, (now.y - last.y) / 2);
+    } else if (this.down && !this.holding) {
+      if (!this.dragging && Math.hypot(now.x - this.down.x, now.y - this.down.y) >= 12) {
+        this.dragging = true;
+        clearTimeout(this.holdTimer);
+      }
+      if (this.dragging && this.rig.mode === 'battle') this.rig.panBy(now.x - last.x, now.y - last.y);
+    }
+    this.fingers.set(e.pointerId, now);
   };
 
   private pointerUp = (e: PointerEvent) => {
+    this.fingers.delete(e.pointerId);
+    if (this.pinched) {
+      if (!this.fingers.size) this.pinched = false;
+      return;
+    }
+    if (this.dragging) {
+      this.dragging = false;
+      this.down = null;
+      return;
+    }
     // lifting after reading a card is not a tap on the board
     if (this.endHold()) return void (this.down = null);
     if (!this.down || e.button === 2) return;
@@ -385,6 +487,8 @@ export class Stage {
     this.watch(0);
     for (const t of this.tokens.values()) t.dispose();
     this.tokens.clear();
+    for (const stone of this.stones.values()) stone.dispose();
+    this.stones.clear();
     // a match left mid-summon must not leave its card hanging in the air
     for (const card of this.flying) card.dispose();
     this.flying.clear();
@@ -426,6 +530,7 @@ export class Stage {
 
   sync(s: GameState) {
     if (s.phase === 'play') this.watch(s.active);
+    this.syncStones(s);
     for (const u of s.units) {
       const token = this.tokens.get(u.uid) ?? this.makeToken(s, u.uid, u.cardId, u.owner, u.x, u.y);
       token.x = u.x;
@@ -439,6 +544,75 @@ export class Stage {
         this.tokens.delete(uid);
       }
     }
+  }
+
+  private syncStones(s: GameState) {
+    for (const o of s.obstacles) {
+      let stone = this.stones.get(o.uid);
+      if (!stone) {
+        stone = new Stone(o, this.seed);
+        stone.group.position.set(this.wx(o.x + (o.w - 1) / 2), 0, this.wz(o.y + (o.h - 1) / 2));
+        this.scene.add(stone.group);
+        this.stones.set(o.uid, stone);
+      }
+      stone.setLife(o.life);
+    }
+    for (const [uid, stone] of this.stones) {
+      if (s.obstacles.some((o) => o.uid === uid)) continue;
+      stone.dispose();
+      this.stones.delete(uid);
+    }
+  }
+
+  /** A blow lands on an obstacle. */
+  private async strikeStone(stone: Stone, e: Extract<GameEvent, { type: 'hit' }>) {
+    const at = stone.group.position;
+    stone.setLife(e.life);
+    this.popup(at.clone().setY(0.4), `-${e.amount}`, 'damage');
+    sfx('hit');
+    void this.fx.play('impact', at.clone().setY(0.5), { size: 1.4 });
+    this.rig.shake(0.03 + e.amount * 0.001);
+    await this.tweens.run(0.3, (_, t) => (stone.group.rotation.z = Math.sin(t * 34) * 0.07 * (1 - t)), linear);
+    stone.group.rotation.z = 0;
+  }
+
+  private async crumble(uid: number) {
+    const stone = this.stones.get(uid);
+    if (!stone) return;
+    this.stones.delete(uid);
+    sfx('death');
+    const at = stone.group.position.clone();
+    void this.fx.play('burst', at.clone().setY(0.35), { size: 1.8, color: '#d9c8a8' });
+    void this.fx.play('smoke', at.clone().setY(0.2), { size: 2.1, duration: 0.9 });
+    await this.tweens.run(0.42, (k) => {
+      stone.group.scale.set(1 - 0.4 * k, 1 - k, 1 - 0.4 * k);
+      stone.group.position.y = -0.15 * k;
+    });
+    stone.dispose();
+  }
+
+  /** A card goes up to an obstacle and hacks at it: there is nobody to duel. */
+  private async batter(events: GameEvent[], start: number): Promise<number> {
+    const attack = events[start] as Extract<GameEvent, { type: 'attack' }>;
+    const a = this.tokens.get(attack.uid);
+    const stone = this.stones.get(attack.target);
+    let i = start + 1;
+    if (!a || !stone) return i;
+    const home = a.group.position.clone();
+    a.setOrder(20);
+    for (; i < events.length; i++) {
+      const e = events[i];
+      if (e.type === 'hit' && e.to === attack.target) {
+        const impact = home.clone().lerp(stone.group.position, 0.55).setY(0.6);
+        sfx('swing');
+        const from = a.group.position.clone();
+        await this.tweens.run(0.18, (k) => a.group.position.lerpVectors(from, impact, k), easeIn);
+        await Promise.all([this.strikeStone(stone, e), this.tweens.run(0.22, (k) => a.group.position.lerpVectors(impact, home, k))]);
+      } else if (e.type === 'crumble' && e.uid === attack.target) await this.crumble(e.uid);
+      else break;
+    }
+    a.setOrder(0);
+    return i;
   }
 
   // ───────────────────────── effects
@@ -508,22 +682,28 @@ export class Stage {
     const rest = this.restPosition(e.x, e.y);
     const flat = new THREE.Quaternion().setFromEuler(new THREE.Euler(TILT, 0, 0));
     token.group.visible = false;
-    const flying = makeFlyingCard(token.card, e.side);
+    const flying = makeFlyingCard(token.card, e.side, this.backs[e.side]);
     this.flying.add(flying);
     this.scene.add(flying.mesh);
     const from = e.fromHand ? this.handPose(e.side) : { p: rest.clone().add(new V(0, 3.4, e.side === 0 ? 1.6 : -1.6)), q: flat, s: 1.1 };
     flying.mesh.position.copy(from.p);
     flying.mesh.quaternion.copy(from.q);
     flying.mesh.scale.setScalar(from.s);
-    if (e.side === 1) flying.mesh.rotateZ(Math.PI);
+    // the rival's card never shows its face on the way
+    if (e.side === 1 && e.fromHand) flying.mesh.rotateZ(Math.PI);
 
     const hover: Pose = {
       p: rest.clone().add(new V(0, 1.15, 0.25)),
       q: new THREE.Quaternion().setFromEuler(new THREE.Euler(0.62, 0, 0)),
       s: 1.22,
     };
-    if (e.side === 1 && e.fromHand) await this.carry(flying.mesh, hover);
-    else await this.fly(flying.mesh, hover, e.fromHand ? 0.28 : 0.5, e.fromHand ? 0.1 : 0.35, easeOutSoft);
+    if (e.fromHand) {
+      // played from a hand, it shows off its back first and then turns over
+      const turned = { ...hover, q: this.faceDown(hover.q, 1) };
+      if (e.side === 1) await this.carry(flying.mesh, turned);
+      else await this.fly(flying.mesh, turned, 0.4, 0.1, easeOutSoft);
+      await this.reveal(flying.mesh, hover);
+    } else await this.fly(flying.mesh, hover, 0.5, 0.35, easeOutSoft);
     await this.tweens.wait(0.16);
     // the tall card crops itself into a square as it comes down
     const start = flying.mesh.position.clone();
@@ -547,6 +727,25 @@ export class Stage {
     void this.fx.play('smoke', rest.clone().setY(0.15), { size: 1.5 });
     this.rig.shake(0.05);
     await this.tweens.run(0.22, (k) => token.group.scale.setScalar(1 + 0.12 * (1 - k)), easeBack);
+  }
+
+  /** A pose turned over about the card's long side: 1 shows the back, 0 the face. */
+  private faceDown(q: THREE.Quaternion, amount: number) {
+    return q.clone().multiply(new THREE.Quaternion().setFromAxisAngle(new V(0, 0, 1), Math.PI * amount));
+  }
+
+  /** Hold the back up for a moment, then turn the card over. */
+  private async reveal(mesh: THREE.Object3D, to: Pose) {
+    await this.tweens.wait(0.42);
+    sfx('draw');
+    await this.tweens.run(
+      0.36,
+      (k) => {
+        mesh.quaternion.copy(this.faceDown(to.q, 1 - k));
+        mesh.position.copy(to.p).y += Math.sin(k * Math.PI) * 0.3;
+      },
+      easeInOut,
+    );
   }
 
   /** The rival drags its card in from the top of the screen: slow enough to follow, leaning into the pull. */
@@ -575,7 +774,7 @@ export class Stage {
     const card = this.ctx.lib[e.cardId];
     const target = this.tokens.get(e.target);
     if (!target) return;
-    const flying = makeFlyingCard(card, e.side);
+    const flying = makeFlyingCard(card, e.side, this.backs[e.side]);
     this.flying.add(flying);
     this.scene.add(flying.mesh);
     const from = this.handPose(e.side);
@@ -587,9 +786,11 @@ export class Stage {
       q: new THREE.Quaternion().setFromEuler(new THREE.Euler(0.8, 0, 0)),
       s: 1.15,
     };
-    this.on.banner({ text: card.name, side: e.side, kind: 'ability' });
+    if (e.side === 1) flying.mesh.rotateZ(Math.PI);
     sfx('draw');
-    await this.fly(flying.mesh, over, 0.55, 0.3, easeOutSoft);
+    await this.fly(flying.mesh, { ...over, q: this.faceDown(over.q, 1) }, 0.55, 0.3, easeOutSoft);
+    await this.reveal(flying.mesh, over);
+    this.on.banner({ text: card.name, side: e.side, kind: 'ability' });
     await this.tweens.wait(0.35);
     await this.fly(flying.mesh, { p: target.group.position.clone().setY(0.3), q: over.q, s: 0.1 }, 0.22, 0, easeIn);
     flying.dispose();
@@ -921,7 +1122,7 @@ export class Stage {
     for (let i = 0; i < events.length && generation === this.generation; ) {
       const e = events[i];
       if (e.type === 'attack') {
-        i = await this.duel(events, i);
+        i = this.stones.has(e.target) ? await this.batter(events, i) : await this.duel(events, i);
         continue;
       }
       i++;
@@ -958,6 +1159,9 @@ export class Stage {
         }
         case 'death':
           await this.death(e.uid);
+          break;
+        case 'crumble':
+          await this.crumble(e.uid);
           break;
         case 'turnStart':
           this.watch(e.side);
