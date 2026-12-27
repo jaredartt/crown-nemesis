@@ -58,7 +58,7 @@ npx vite-node server/bot.ts        # from the root: an opponent to try the scree
 
 At a new season MMR moves a fifth of the way back to 600 and the 10 placement matches come round again (`src/net/ladder.ts`). Ten ranked wins in a season earn that season's card back and title, in the colour of the best league reached; they are never given again. Players sell them to each other for any number of Crowns in **Shop → Market**.
 
-**The server has to be deployed again whenever cards or rules change**, or online matches will refuse to start. A push to `main` does that by itself, before publishing the game, once the repository has a `CLOUDFLARE_API_TOKEN` secret (a Cloudflare token made from the "Edit Cloudflare Workers" template). By hand: `npm run deploy` in `server/`, signed in to its Cloudflare account. Either way it does nothing if the server's code is unchanged, and it waits for running matches to end first (`-- --now` skips the wait). Players with the game open are asked to update once they are not in a match.
+**The server has to be deployed again whenever cards or rules change**, or online matches will refuse to start. A push to `main` does that by itself, before publishing the game, once the repository has a `CLOUDFLARE_API_TOKEN` secret (a Cloudflare token allowed to edit Workers Scripts). By hand: `npm run deploy` in `server/`, signed in to its Cloudflare account. Either way it does nothing if the server's code is unchanged, and it waits for running matches to end first (`-- --now` skips the wait). Players with the game open are asked to update once they are not in a match.
 
 ### Sign in with Google or Discord
 

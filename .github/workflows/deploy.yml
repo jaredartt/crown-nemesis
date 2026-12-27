@@ -36,6 +36,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: 40c44b3d7a3db0e804c479cc708392fb # which account, not a key
     steps:
       - if: env.CLOUDFLARE_API_TOKEN == ''
         run: echo "::warning title=Online server not updated::Add a CLOUDFLARE_API_TOKEN secret to publish the server too."
