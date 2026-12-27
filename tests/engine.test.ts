@@ -315,6 +315,8 @@ describe('obstacles', () => {
       const tiles = list.flatMap((o) => tilesOf(o).map(([x, y]) => `${x},${y}`));
       expect(new Set(tiles).size).toBe(tiles.length);
       expect(tiles.length).toBeGreaterThan(0);
+      expect(list.length).toBeLessThanOrEqual(2);
+      expect(list.every((o) => o.w === 1 && o.h === 1)).toBe(true);
       for (const o of list) {
         expect(o.life).toBe(50 * o.w * o.h);
         expect(o.y).toBeGreaterThan(0);

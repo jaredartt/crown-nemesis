@@ -26,14 +26,14 @@ function mesh(geometry: THREE.BufferGeometry, material: THREE.Material, x = 0, y
 }
 
 /** The island's irregular edge: a squarish loop with a few lumps in it. */
-function outline(hw: number, hd: number, rand: Dice, points = 56) {
+function outline(hw: number, hd: number, rand: Dice, points = 56, square = 0.56, lumpy = 1) {
   const phase = [rand.range(0, 6), rand.range(0, 6)];
   return Array.from({ length: points }, (_, i) => {
     const a = (i / points) * Math.PI * 2;
     const c = Math.cos(a);
     const s = Math.sin(a);
-    const lump = 1 + Math.sin(a * 5 + phase[0]) * 0.025 + Math.sin(a * 11 + phase[1]) * 0.015 + rand.range(-0.022, 0.022);
-    return new THREE.Vector2(Math.sign(c) * Math.abs(c) ** 0.56 * hw * lump, Math.sign(s) * Math.abs(s) ** 0.56 * hd * lump);
+    const lump = 1 + (Math.sin(a * 5 + phase[0]) * 0.025 + Math.sin(a * 11 + phase[1]) * 0.015 + rand.range(-0.022, 0.022)) * lumpy;
+    return new THREE.Vector2(Math.sign(c) * Math.abs(c) ** square * hw * lump, Math.sign(s) * Math.abs(s) ** square * hd * lump);
   });
 }
 
@@ -66,8 +66,8 @@ function slab(edge: THREE.Vector2[], top: number, bottom: number, wide: number, 
 }
 
 /** Rock and earth in layers, hanging in the air. */
-function rock(hw: number, hd: number, rand: Dice) {
-  const edge = outline(hw, hd, rand);
+function rock(hw: number, hd: number, rand: Dice, square?: number, lumpy?: number) {
+  const edge = outline(hw, hd, rand, 56, square, lumpy);
   const group = new THREE.Group();
   const layer = (colour: string, surface: Surface, top: number, bottom: number, wide: number, narrow: number, rough = 0) =>
     group.add(mesh(slab(edge, top, bottom, wide, narrow, rand, rough), solid(colour, surface, { vertexColors: true, flatShading: true })));
@@ -136,45 +136,49 @@ export interface Island {
   dispose: () => void;
 }
 
-export function buildIsland(width: number, height: number, seed: number): Island {
+/** `snug`: little land beside the board, so a tall screen sees the water going over its sides. */
+export function buildIsland(width: number, height: number, seed: number, snug = false): Island {
   const rand = dice(seed);
   const bw = (width * TILE) / 2;
   const bh = (height * TILE) / 2;
-  const hw = bw + 3.3;
+  const hw = bw + (snug ? 0.52 : 1.9);
   const hd = bh + 2.2;
+  // how far out from the board the banners and pillars stand
+  const flank = snug ? 0.33 : 0.79;
+  const column = snug ? 0.3 : 1.29;
   const group = new THREE.Group();
   const moving: ((time: number) => void)[] = [];
 
-  const main = rock(hw, hd, rand);
+  const main = snug ? rock(hw, hd, rand, 0.36, 0.45) : rock(hw, hd, rand);
   group.add(main.group);
 
   // the two-step stone dais the tiles sit on, with a gem at each corner
   group.add(
-    mesh(new RoundedBoxGeometry(bw * 2 + 0.58, 0.16, bh * 2 + 0.5, 2, 0.05), solid('#8f8795', 'stone'), 0, -0.245, 0),
-    mesh(new RoundedBoxGeometry(bw * 2 + 0.18, 0.14, bh * 2 + 0.1, 2, 0.04), solid('#cfc7c4', 'stone'), 0, -0.105, 0),
+    mesh(new RoundedBoxGeometry(bw * 2 + 0.3, 0.16, bh * 2 + 0.5, 2, 0.05), solid('#8f8795', 'stone'), 0, -0.245, 0),
+    mesh(new RoundedBoxGeometry(bw * 2 + 0.1, 0.14, bh * 2 + 0.1, 2, 0.03), solid('#cfc7c4', 'stone'), 0, -0.105, 0),
   );
   const gemShape = new THREE.OctahedronGeometry(1).scale(0.1, 0.17, 0.1);
   for (const sx of [-1, 1])
     for (const sz of [-1, 1]) {
-      group.add(mesh(new RoundedBoxGeometry(0.34, 0.3, 0.34, 2, 0.05), solid('#8f8795', 'stone'), sx * (bw + 0.24), -0.14, sz * (bh + 0.2)));
+      group.add(mesh(new RoundedBoxGeometry(0.24, 0.3, 0.28, 2, 0.05), solid('#8f8795', 'stone'), sx * (bw + 0.13), -0.14, sz * (bh + 0.2)));
       const colour = sz > 0 ? '#5b86d6' : '#b85a62';
-      const stone = mesh(gemShape, solid(colour, undefined, { emissive: colour, emissiveIntensity: 0.5, roughness: 0.35, flatShading: true }), sx * (bw + 0.24), 0.2, sz * (bh + 0.2));
+      const stone = mesh(gemShape, solid(colour, undefined, { emissive: colour, emissiveIntensity: 0.5, roughness: 0.35, flatShading: true }), sx * (bw + 0.13), 0.2, sz * (bh + 0.2));
       group.add(glowing(stone, colour, 0.55));
     }
 
   const poles: THREE.Vector3[] = [];
   for (const sx of [-1, 1])
     for (const sz of [-1, 1]) {
-      const x = sx * (bw + 0.79);
-      const z = sz * bh;
+      const x = sx * (bw + flank);
+      const z = sz * (snug ? bh + 0.5 : bh);
       group.add(banner(x, z, sz > 0 ? '#3f6fc4' : '#a94f5c'));
       poles.push(new THREE.Vector3(x, 1.39, z));
     }
 
   // ruined pillars framing the far side
   for (const [sx, tall] of [[-1, rand.range(0.8, 1.1)], [1, rand.range(0.5, 0.8)]]) {
-    const x = sx * (bw + 1.29);
-    const z = -(bh + rand.range(0.45, 0.65));
+    const x = sx * (bw + column);
+    const z = -(bh + rand.range(0.45, 0.65) + (snug ? 0.45 : 0));
     const capital = mesh(new RoundedBoxGeometry(0.48, 0.12, 0.48, 2, 0.03), solid('#b6aeb8', 'stone'), x, -0.1 + tall, z);
     capital.rotation.y = rand.range(-0.2, 0.2);
     group.add(
@@ -184,14 +188,15 @@ export function buildIsland(width: number, height: number, seed: number): Island
     );
   }
 
-  // ───── water: two falls at the near corners, one beside them on the near edge
+  // ───── water: two falls at the near corners, one beside them on the near edge,
+  // and on a tall screen one over each side, where the screen ends
 
   const spray = glowTexture();
   const places: Placement[] = [];
   const stay: { x: number; z: number; r: number }[] = [
     ...poles.map((p) => ({ x: p.x, z: p.z, r: 0.45 })),
-    { x: -(bw + 1.29), z: -(bh + 0.55), r: 0.55 },
-    { x: bw + 1.29, z: -(bh + 0.55), r: 0.55 },
+    { x: -(bw + column), z: -(bh + 0.55), r: 0.55 },
+    { x: bw + column, z: -(bh + 0.55), r: 0.55 },
   ];
   const place = (name: string, x: number, z: number, tall: number, y = GROUND - 0.01) => places.push({ name, x, y, z, height: tall, turn: rand.range(0, Math.PI * 2) });
 
@@ -201,6 +206,13 @@ export function buildIsland(width: number, height: number, seed: number): Island
     { angle: Math.atan2(1, -flip * 1.5), stream: 1.15, width: 0.5 },
     { angle: Math.atan2(1, flip * rand.range(0.2, 0.4)), stream: Math.min(1.25, hd - bh - 0.75), width: 0.46 },
   ];
+  if (snug)
+    for (const side of [-1, 1]) {
+      // the place on the outline level with a spot a little up or down the board
+      const z = side * flip * rand.range(0.15, 0.42) * bh;
+      const a = Math.asin(Math.sign(z) * Math.abs(z / hd) ** (1 / 0.36));
+      falls.push({ angle: side > 0 ? a : Math.PI - a, stream: hw - bw - 0.1, width: rand.range(0.72, 0.9) });
+    }
   for (const f of falls) {
     const { point, out } = rim(main.edge, f.angle);
     const fall = waterfall(point, out, f.stream, f.width, GROUND, rand.range(-0.22, 0.22));
@@ -212,7 +224,7 @@ export function buildIsland(width: number, height: number, seed: number): Island
     const side = new THREE.Vector2(-out.y, out.x);
     for (let i = 0; i < 4; i++) {
       const a = (i / 4) * Math.PI * 2 + rand.range(0, 1);
-      place('rock_tallA', fall.spring.x + Math.cos(a) * 0.24, fall.spring.z + Math.sin(a) * 0.24, rand.range(0.11, 0.24));
+      if (f.stream > 0.6) place('rock_tallA', fall.spring.x + Math.cos(a) * 0.24, fall.spring.z + Math.sin(a) * 0.24, rand.range(0.11, 0.24));
     }
     for (const p of [fall.path[3], fall.path[6], fall.path[9]]) {
       const bank = (rand.next() < 0.5 ? -1 : 1) * (f.width * 0.5 + 0.09);
@@ -223,7 +235,7 @@ export function buildIsland(width: number, height: number, seed: number): Island
   // ───── growing things, scattered afresh every match
 
   const inside = (x: number, z: number, margin: number) =>
-    Math.abs(x / (hw - margin)) ** 3.6 + Math.abs(z / (hd - margin)) ** 3.6 < 1;
+    Math.abs(x / (hw - (snug ? margin * 0.3 : margin))) ** 3.6 + Math.abs(z / (hd - margin)) ** 3.6 < 1;
   const onDais = (x: number, z: number, margin: number) => Math.abs(x) < bw + margin && Math.abs(z) < bh + margin;
   const free = (x: number, z: number, r: number) => stay.every((s) => Math.hypot(x - s.x, z - s.z) > s.r + r);
   /** Try random spots until `count` are filled or the island is too crowded. */
@@ -237,7 +249,7 @@ export function buildIsland(width: number, height: number, seed: number): Island
       done++;
     }
   };
-  const size = (hw * hd) / (5.46 * 4.9); // a bigger island grows more
+  const size = ((bw + 3.3) * hd) / (5.46 * 4.9); // a bigger island grows more
 
   // tall things stay behind and beside the board, so they never hide a card
   const behind = (x: number, z: number) => !onDais(x, z, 1.35) && (z < -(bh + 0.55) || (Math.abs(x) > bw + 1.9 && z < bh * 0.35));
@@ -253,7 +265,7 @@ export function buildIsland(width: number, height: number, seed: number): Island
   });
   scatter(2, 0.5, (x, z) => !onDais(x, z, 1.2) && Math.abs(x) > bw + 1.3, (x, z) => place('log', x, z, 0.22));
   const small = ['grass', 'grass_leafs', 'grass_large', 'grass', 'grass_leafs', 'plant_bush', 'flower_redA', 'flower_yellowA', 'flower_purpleA', 'mushroom_tanGroup'];
-  scatter(Math.round(125 * size), 0.04, (x, z) => !onDais(x, z, 0.55), (x, z) => {
+  scatter(Math.round(125 * size), 0.04, (x, z) => !onDais(x, z, snug ? 0.24 : 0.55), (x, z) => {
     const kind = rand.pick(small);
     place(kind, x, z, kind === 'plant_bush' ? rand.range(0.22, 0.38) : rand.range(0.12, 0.22));
   }, false);
@@ -276,7 +288,7 @@ export function buildIsland(width: number, height: number, seed: number): Island
 
   for (const [sx, lift, back] of [[-1, rand.range(-0.5, 0.2), rand.range(0.55, 0.9)], [1, rand.range(-0.2, 0.6), rand.range(0.2, 0.6)]]) {
     const islet = new THREE.Group();
-    const at = new THREE.Vector3(sx * (hw + rand.range(1.5, 2.3)), lift, -hd * back);
+    const at = new THREE.Vector3(sx * (hw + (snug ? rand.range(0.7, 1.2) : rand.range(1.5, 2.3))), lift, -hd * (snug ? back + 0.45 : back));
     const r = rand.range(0.85, 1.15);
     const small_ = rock(r, r * 0.85, rand);
     small_.group.scale.set(1, 0.62, 1);
@@ -299,7 +311,7 @@ export function buildIsland(width: number, height: number, seed: number): Island
   const crystal = solid('#9fb8ee', undefined, { emissive: '#9fb8ee', emissiveIntensity: 0.55, roughness: 0.2, flatShading: true });
   const shape = new THREE.OctahedronGeometry(1).scale(0.2, 0.21, 0.2);
   [[-0.97, 0.9, -0.04, 1], [0.98, 1.3, -0.18, 1.25], [-0.86, 0.35, 0.73, 0.65], [0.9, 0.6, 0.69, 0.8], [0.04, 1.2, -1.14, 1.4]].forEach(([fx, y, fz, s], i) => {
-    const c = glowing(mesh(shape, crystal, fx * hw, y, fz * hd), '#7d9cf5', 0.32);
+    const c = glowing(mesh(shape, crystal, fx * (snug ? hw + 0.55 : hw), y, fz * hd), '#7d9cf5', 0.32);
     c.scale.setScalar(s);
     group.add(c);
     moving.push((time) => {

@@ -8,7 +8,7 @@ import type { Action, Ctx, GameState, Side, Unit } from '../engine/types';
 
 export const TUTORIAL_CTX: Ctx = withoutLuck({ lib: DEFAULT_LIBRARY, rules: { ...DEFAULT_RULES, width: 4, height: 5, obstacles: 0, variance: 0 } });
 
-const TREE = 90;
+const ROCK = 90;
 
 export function tutorialStart(): GameState {
   let uid = 1;
@@ -32,7 +32,7 @@ export function tutorialStart(): GameState {
       unit('himanta', 1, 1, 1),
       unit('marin', 0, 0, 4, 10), // hurt, so the potion has work to do
     ],
-    obstacles: [{ uid: TREE, kind: 'tree', x: 2, y: 4, w: 1, h: 1, life: 30 }],
+    obstacles: [{ uid: ROCK, kind: 'rock', x: 2, y: 4, w: 1, h: 1, life: 30 }],
     nextUid: 100,
     seed: 1,
   };
@@ -67,7 +67,7 @@ export const LESSONS: Lesson[] = [
     button: 'ability',
     tile: [0, 2],
   },
-  { text: 'Trees and rocks block the way. Break it with your king.', wants: attack('dereo', TREE), tile: [2, 4] },
+  { text: 'Rocks block the way. Break it with your king.', wants: attack('dereo', ROCK), tile: [2, 4] },
   { text: 'Finish Himanta with Mako.', wants: attack('mako', 'himanta'), tile: [1, 1] },
   { text: 'End your turn.', wants: (a) => a.type === 'endTurn', button: 'end', rival: [{ type: 'endTurn' }] },
   {

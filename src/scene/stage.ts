@@ -11,7 +11,7 @@ import { setGrade } from './grade';
 import { Leaves } from './leaves';
 import { quality, surfacesReady } from './surface';
 import { Birds } from './birds';
-import { CameraRig, type Insets } from './camera';
+import { CameraRig, PORTRAIT, type Insets } from './camera';
 import { buildIsland, type Island } from './island';
 import { Stone } from './stones';
 import { makeDecal, makeFlyingCard, makeTile, MARKS, TILE, TILT, REST_Y, Token, TOKEN, type MarkKind } from './meshes';
@@ -63,6 +63,7 @@ export class Stage {
   private board = new THREE.Group();
   private tokens = new Map<number, Token>();
   private stones = new Map<number, Stone>(); // the obstacles standing on the board
+  private focused = new Set<number>(); // those whose health is wanted
   private marks: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>[] = [];
   private diamonds: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>[] = [];
   private cursor = makeDecal('cursor') as THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
@@ -70,6 +71,7 @@ export class Stage {
   private dim: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
   private island?: Island;
   private seed = (Math.random() * 2 ** 31) | 0; // how the island is laid out
+  private snug = false; // built for a tall screen
   private birds = new Birds();
   private torches = new Torches();
   private motes = new Motes();
@@ -188,12 +190,8 @@ export class Stage {
   setBoard(width: number, height: number, seed = (Math.random() * 2 ** 31) | 0) {
     this.seed = seed;
     this.buildBoard(width, height);
-    this.island?.dispose();
-    this.island = buildIsland(width, height, seed);
-    this.scene.add(this.island.group);
-    this.torches.place(this.island.poles);
     this.rig.setBoard(width, height);
-    this.sky.setReach(this.island.reach);
+    this.buildLand();
     this.birds.group.position.z = -((height * TILE) / 2 - 2.7);
     this.leaves.cover((width * TILE) / 2 + 3.3, (height * TILE) / 2 + 2.2);
     this.motes.points.scale.set((width * TILE + 6.6) / 10.92, 1, (height * TILE + 4.4) / 9.8);
@@ -242,6 +240,8 @@ export class Stage {
     const ratio = this.renderer.getPixelRatio();
     this.glow.setSize(w * ratio, h * ratio);
     this.rig.resize(w, h);
+    // the phone was turned, or the window reshaped
+    if (this.island && this.tall() !== this.snug) this.buildLand();
   }
 
   dispose() {
@@ -263,6 +263,7 @@ export class Stage {
     this.last = now;
     this.time += dt;
     this.tweens.step(dt);
+    for (const [uid, stone] of this.stones) stone.tick(dt, this.focused.has(uid));
     this.rig.update(dt);
     this.sky.update(this.time, this.rig.camera);
     windTime.value = this.time;
@@ -287,6 +288,18 @@ export class Stage {
     if (this.leaves.mesh.visible) this.leaves.update(this.time);
     this.fx.draw(dt, this.rig.camera);
   };
+
+  private tall = () => this.container.clientWidth / this.container.clientHeight < PORTRAIT;
+
+  /** The island itself, shaped for the screen it is seen on. */
+  private buildLand() {
+    this.snug = this.tall();
+    this.island?.dispose();
+    this.island = buildIsland(this.width, this.height, this.seed, this.snug);
+    this.scene.add(this.island.group);
+    this.torches.place(this.island.poles);
+    this.sky.setReach(this.island.reach);
+  }
 
   // ───────────────────────── input and view
 
@@ -453,6 +466,11 @@ export class Stage {
     paint(this.diamonds, diamonds, 0.4); // small shapes need to be stronger to read
   }
 
+  /** Obstacles keep their health to themselves until one of these asks for it. */
+  focusStones(uids: Set<number>) {
+    this.focused = uids;
+  }
+
   setCursor(tile: Tile | null) {
     this.cursor.visible = !!tile;
     if (tile) this.cursor.position.set(this.wx(tile.x), 0.012, this.wz(tile.y));
@@ -568,6 +586,7 @@ export class Stage {
   private async strikeStone(stone: Stone, e: Extract<GameEvent, { type: 'hit' }>) {
     const at = stone.group.position;
     stone.setLife(e.life);
+    stone.reveal(1.6);
     this.popup(at.clone().setY(0.4), `-${e.amount}`, 'damage');
     sfx('hit');
     void this.fx.play('impact', at.clone().setY(0.5), { size: 1.4 });

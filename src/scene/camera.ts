@@ -2,6 +2,9 @@
 import * as THREE from 'three';
 import { TILE } from './meshes';
 
+/** Narrower than this, width to height, and a screen counts as standing upright. */
+export const PORTRAIT = 0.85;
+
 export interface Insets {
   top: number;
   right: number;
@@ -108,7 +111,7 @@ export class CameraRig {
   /** Find the closest viewpoint that keeps the whole board inside the area the HUD leaves free. */
   private fit() {
     const { width: W, height: H, insets, camera } = this;
-    const portrait = W / H < 0.85;
+    const portrait = W / H < PORTRAIT;
     const pitch = THREE.MathUtils.degToRad(portrait ? 62 : 52);
     camera.aspect = W / H;
     const cx = insets.left + (W - insets.left - insets.right) / 2;
@@ -116,7 +119,8 @@ export class CameraRig {
     camera.setViewOffset(W, H, W / 2 - cx, H / 2 - cy, W, H);
     camera.updateProjectionMatrix();
 
-    const hw = (this.board.width / 2) * TILE + 0.12;
+    // an upright screen keeps a little room beside the board for the water going over the edge
+    const hw = (this.board.width / 2) * TILE + (portrait ? 0.34 : 0.12);
     const hd = (this.board.height / 2) * TILE + 0.08;
     const points = [-hw, hw].flatMap((x) => [new THREE.Vector3(x, 0, -hd), new THREE.Vector3(x, 0, hd), new THREE.Vector3(x, 0.45, -hd)]);
     const probe = new THREE.Vector3();

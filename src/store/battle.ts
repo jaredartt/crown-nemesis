@@ -90,6 +90,7 @@ interface BattleState {
   hoverCard: PreviewRef | null;
   pinned: PreviewRef | null;
   tracked: number | null; // the unit last clicked: its tiles stay marked until something else is clicked
+  looked: number | null; // the obstacle last clicked: its health stays up
   forecast: Forecast | null;
   banner: (Banner & { key: number }) | null;
   duel: [DuelSide, DuelSide] | null;
@@ -115,6 +116,7 @@ const initial = (): BattleState => ({
   hoverCard: null,
   pinned: null,
   tracked: null,
+  looked: null,
   forecast: null,
   banner: null,
   duel: null,
@@ -317,7 +319,7 @@ function rebuild(actions: Action[]) {
   const view = seen(real);
   stage!.reset();
   stage!.sync(view);
-  set({ state: view, shown: view, history, busy: false, selection: null, forecast: null, pinned: null, tracked: null, swapping: false });
+  set({ state: view, shown: view, history, busy: false, selection: null, forecast: null, pinned: null, tracked: null, looked: null, swapping: false });
   refresh();
 }
 
@@ -570,7 +572,7 @@ export function menuOptions() {
   };
 }
 
-const OBSTACLE_NAMES = { tree: 'Tree', rock: 'Rock', mountain: 'Mountain' };
+const OBSTACLE_NAMES = { rock: 'Rock' };
 
 function forecastFor(sel: Extract<Selection, { kind: 'unit' }>, targetUid: number): Forecast | null {
   const ctx = withoutLuck(get().ctx);
@@ -693,7 +695,7 @@ export function cancel() {
   if (busy) return;
   if (sel || swapping) sfx('back');
   if (swapping) return set({ swapping: false });
-  set({ pinned: null, forecast: null });
+  set({ pinned: null, forecast: null, looked: null });
   if (!sel) {
     set({ tracked: null });
     return refresh();
@@ -726,6 +728,12 @@ function release() {
 async function clickTile(tile: Tile | null) {
   const { state, busy, ctx, selection: sel } = get();
   if (!state) return;
+  // whatever is clicked, an obstacle there keeps its health up until the next click
+  const looked = (tile && obstacleAt(state, tile.x, tile.y)?.uid) ?? null;
+  if (looked !== get().looked) {
+    set({ looked });
+    refresh();
+  }
   if (busy) return stage?.hurry();
   if (state.phase === 'placeKing') {
     if (tile && !watching() && canPlaceKing(state, tile)) void runAction([{ type: 'placeKing', x: tile.x }]);
@@ -828,7 +836,7 @@ export function startDrag(cardId: string, king: boolean, x: number, y: number, t
     release();
     set({ selection: myTurn() ? { kind: 'hand', cardId, target: null } : null });
   }
-  set({ drag: { cardId, king, x, y, lean: 0, touch, over: null, swap: false }, pinned: null, tracked: null, hoverCard: null, held: null, swapping: false });
+  set({ drag: { cardId, king, x, y, lean: 0, touch, over: null, swap: false }, pinned: null, tracked: null, looked: null, hoverCard: null, held: null, swapping: false });
   sfx('select');
   refresh();
 }
@@ -927,7 +935,7 @@ export const dismissZoom = () => set({ pinned: null, hoverCard: null });
 export function clearPinned() {
   if (get().busy) return;
   release();
-  set({ pinned: null, tracked: null });
+  set({ pinned: null, tracked: null, looked: null });
   refresh();
 }
 
@@ -996,7 +1004,14 @@ function area(ctx: Ctx, s: GameState, u: Unit) {
 
 export function refresh() {
   if (!stage) return;
-  const { state, ctx, selection: sel, busy, hover, tracked, drag } = get();
+  const { state, ctx, selection: sel, busy, hover, tracked, looked, drag } = get();
+  // an obstacle shows its health only while pointed at, clicked, or about to be struck
+  const wanted = new Set<number>();
+  const under_ = state && hover ? obstacleAt(state, hover.x, hover.y) : undefined;
+  if (under_) wanted.add(under_.uid);
+  if (looked !== null) wanted.add(looked);
+  if (sel?.kind === 'unit' && sel.target !== null) wanted.add(sel.target);
+  stage.focusStones(wanted);
   // squares: the card you clicked, or the order you are giving. Diamonds: the card you are pointing at.
   const marks = new Map<string, MarkKind>();
   const pointed = new Map<string, MarkKind>();

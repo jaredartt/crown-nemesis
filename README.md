@@ -29,7 +29,7 @@ npm run build    # static site in dist/
 - Life and strength go in fives. Every hit and heal lands up to 2 above or below its number.
 - Any blow has a 5% chance to be a critical hit (+50% strength), and any attack a 5% chance to be parried: it does nothing, and the target strikes back if its reach allows.
 - Defeated cards and used items return to the deck.
-- Some tiles start with a tree, a rock or a small mountain, placed evenly for both sides. They block the way (flyers pass over) and can be broken down: 50 life per tile.
+- A board starts with two rocks at most, placed at random but evenly for both sides. They block the way (flyers pass over) and can be broken down: 50 life each.
 - Zoom with the buttons, the wheel or a pinch, and drag to look around.
 - Statuses: Poisoned, Burned, Broken, Protected, Stunned.
 

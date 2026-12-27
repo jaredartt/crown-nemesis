@@ -7,7 +7,7 @@ import type { Ctx } from '../engine/types';
 export interface Board {
   width: number;
   height: number;
-  obstacles: number; // percent of the tiles that trees, rocks and mountains stand on
+  obstacles: number; // percent of the tiles with rocks on them, two rocks at most
 }
 
 export interface Reward {

@@ -576,7 +576,7 @@ function BoardEditor() {
         <div className="steppers">
           <Stepper label="Tiles across" value={config.width} min={LIMITS.width[0]} max={LIMITS.width[1]} onChange={(width) => set({ width })} />
           <Stepper label="Tiles deep" value={config.height} min={LIMITS.height[0]} max={LIMITS.height[1]} onChange={(height) => set({ height })} />
-          <Stepper label="Obstacles, % of tiles" value={config.obstacles} min={LIMITS.obstacles[0]} max={LIMITS.obstacles[1]} onChange={(obstacles) => set({ obstacles })} />
+          <Stepper label="Rocks, % of tiles (2 at most)" value={config.obstacles} min={LIMITS.obstacles[0]} max={LIMITS.obstacles[1]} onChange={(obstacles) => set({ obstacles })} />
         </div>
         <div className="mini-board" style={{ gridTemplateColumns: `repeat(${config.width}, 1fr)`, width: `min(100%, ${config.width * 30}px)` }} aria-label={`${tiles} tiles`}>
           {Array.from({ length: tiles }, (_, i) => (

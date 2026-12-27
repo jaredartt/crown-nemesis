@@ -1,4 +1,4 @@
-/** The obstacles standing on the board: trees, rocks and little mountains from the kit, with their health. */
+/** The rocks standing on the board, from the kit, with their health. */
 import * as THREE from 'three';
 import { LIFE_PER_TILE, tilesOf } from '../engine/obstacles';
 import type { Obstacle } from '../engine/types';
@@ -7,7 +7,6 @@ import { instanced, modelSize, type Placement } from './models';
 import { dice, type Dice } from './random';
 import { canvasTexture } from './textures';
 
-const TREES = ['tree_default', 'tree_oak', 'tree_detailed', 'tree_fat', 'tree_default_fall', 'tree_oak_fall'];
 const ROCKS = ['rock_largeA', 'rock_largeB', 'rock_largeC'];
 
 /** As tall as asked, unless that would spill out of its footprint. */
@@ -23,27 +22,15 @@ function build(o: Obstacle, rand: Dice): Placement[] {
   const my = o.y + (o.h - 1) / 2;
   const put = (name: string, x: number, z: number, height: number, across: number) =>
     out.push({ name, x, y: 0, z, height: fit(name, height, across), turn: rand.range(0, Math.PI * 2) });
-  tilesOf(o).forEach(([tx, ty], i) => {
+  for (const [tx, ty] of tilesOf(o)) {
     const x = (tx - mx) * TILE;
     const z = (ty - my) * TILE - 0.06;
-    if (o.kind === 'tree') {
-      put(rand.pick(TREES), x + rand.range(-0.08, 0.08), z - 0.04, rand.range(0.9, 1.0), 0.84);
-      put(rand.pick(TREES), x + (rand.next() < 0.5 ? -0.28 : 0.28), z + 0.16, rand.range(0.5, 0.6), 0.44);
-      put('rock_largeB', x + rand.range(-0.2, 0.2), z + 0.2, 0.12, 0.24);
-    } else if (o.kind === 'rock') {
-      // a standing boulder with a flat one slumped against it
-      const lean = rand.next() < 0.5 ? -1 : 1;
-      put('rock_tallA', x - 0.1 * lean, z - 0.05, rand.range(0.46, 0.56), 0.6);
-      put(rand.pick(ROCKS), x + 0.14 * lean, z + 0.14, rand.range(0.24, 0.3), 0.58);
-      put('rock_tallA', x + 0.27 * lean, z - 0.16, rand.range(0.22, 0.3), 0.3);
-    } else {
-      // a ridge: one peak per tile, the first the highest, with scree at its feet
-      put('rock_tallA', x, z - 0.04, i === 0 ? rand.range(0.72, 0.82) : rand.range(0.52, 0.64), 0.74);
-      put('rock_tallA', x + 0.24, z + 0.1, rand.range(0.34, 0.46), 0.4);
-      put('rock_tallA', x - 0.27, z + 0.04, rand.range(0.24, 0.36), 0.34);
-      put(rand.pick(ROCKS), x + rand.range(-0.15, 0.15), z + 0.2, 0.16, 0.5);
-    }
-  });
+    // a standing boulder with a flat one slumped against it
+    const lean = rand.next() < 0.5 ? -1 : 1;
+    put('rock_tallA', x - 0.1 * lean, z - 0.05, rand.range(0.46, 0.56), 0.6);
+    put(rand.pick(ROCKS), x + 0.14 * lean, z + 0.14, rand.range(0.24, 0.3), 0.58);
+    put('rock_tallA', x + 0.27 * lean, z - 0.16, rand.range(0.22, 0.3), 0.3);
+  }
   return out;
 }
 
@@ -54,6 +41,8 @@ export class Stone {
   private bar: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
   private canvas: HTMLCanvasElement;
   private texture: THREE.CanvasTexture;
+  private seen = 0; // how visible the health bar is
+  private hold = 0; // seconds it stays up after a blow
 
   constructor(
     public o: Obstacle,
@@ -66,10 +55,11 @@ export class Stone {
     const width = 0.62 + (o.w - 1) * TILE * 0.5;
     this.bar = new THREE.Mesh(
       new THREE.PlaneGeometry(width, 0.085).rotateX(-Math.PI / 2),
-      new THREE.MeshBasicMaterial({ map: this.texture, transparent: true, toneMapped: false, depthWrite: false }),
+      new THREE.MeshBasicMaterial({ map: this.texture, transparent: true, opacity: 0, toneMapped: false, depthWrite: false, depthTest: false }),
     );
     this.bar.position.set(0, 0.04, (o.h * TILE) / 2 - 0.12);
-    this.bar.renderOrder = 3;
+    this.bar.renderOrder = 7;
+    this.bar.visible = false; // only while it is pointed at, picked or struck
     this.group.add(this.body, this.bar);
   }
 
@@ -98,6 +88,18 @@ export class Stone {
     this.life = life;
     this.paint(this.canvas);
     this.texture.needsUpdate = true;
+  }
+
+  /** Keep the bar up for a moment, whatever is pointed at. */
+  reveal(seconds: number) {
+    this.hold = seconds;
+  }
+
+  tick(dt: number, focused: boolean) {
+    this.hold = Math.max(0, this.hold - dt);
+    this.seen += ((focused || this.hold ? 1 : 0) - this.seen) * (1 - Math.exp(-dt * 16));
+    this.bar.material.opacity = this.seen;
+    this.bar.visible = this.seen > 0.02;
   }
 
   dispose() {

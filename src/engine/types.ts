@@ -147,7 +147,7 @@ export interface Unit {
   readyTurn: number; // turn from which the activated ability can be used again
 }
 
-export type ObstacleKind = 'tree' | 'rock' | 'mountain';
+export type ObstacleKind = 'rock';
 
 /** Something standing on the board that belongs to nobody; (x, y) is its first tile. */
 export interface Obstacle {
