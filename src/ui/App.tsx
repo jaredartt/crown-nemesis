@@ -21,7 +21,7 @@ import { Workshop } from './Workshop';
 
 export function App() {
   const screen = useApp((s) => s.screen);
-  const { settingsOpen, tutorialOpen, accountOpen, avatarOpen, player } = useApp();
+  const { settingsOpen, tutorialOpen, accountOpen, avatarOpen } = useApp();
   const host = useRef<HTMLDivElement>(null);
   const [stage, setStage] = useState<Stage | null>(null);
   const [progress, setProgress] = useState(0);
@@ -41,13 +41,13 @@ export function App() {
     if (stage && useApp.getState().screen !== 'battle') stage.setBoard(boardWidth, boardHeight);
   }, [stage, boardWidth, boardHeight]);
 
-  // asked for from the settings, or by a new player: it starts as soon as the menu is clear
+  // asked for from the settings: it starts as soon as the menu is clear
   const openTutorial = useApp((s) => s.openTutorial);
   useEffect(() => {
-    if (!tutorialOpen || !stage || screen !== 'menu' || accountOpen || !player) return;
+    if (!tutorialOpen || !stage || screen !== 'menu' || accountOpen) return;
     openTutorial(false);
     startTutorial();
-  }, [tutorialOpen, stage, screen, accountOpen, player, openTutorial]);
+  }, [tutorialOpen, stage, screen, accountOpen, openTutorial]);
 
   // on the menu, slide the diorama to the right of the title
   useEffect(() => {
@@ -102,6 +102,9 @@ export function App() {
       setTimeout(() => {
         if (!live) return;
         const back = takeReturn(); // sent back by Google or Discord
+        const { player, welcomed } = useApp.getState();
+        // someone new goes straight into the tutorial; the account comes after it
+        if (!back && !player && !welcomed && !hasSession()) return startTutorial();
         useApp.getState().go(back ? 'ranked' : 'menu');
         if (back) void finishSignIn(back);
         else if (hasSession()) connect(); // a match left running is picked up again
@@ -126,7 +129,7 @@ export function App() {
       {screen === 'watch' && <Watch />}
       {screen === 'ranked' && <Ranked />}
       {settingsOpen && <Settings />}
-      {screen === 'menu' && (!player || accountOpen) && <Account />}
+      {screen === 'menu' && accountOpen && <Account />}
       {avatarOpen && <AvatarPicker />}
       <Update />
     </>

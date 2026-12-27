@@ -37,6 +37,7 @@ interface AppState {
   setVolume: (key: keyof Volumes, value: number) => void;
   openSettings: (open: boolean) => void;
   player: string; // this player's name, empty until they make an account
+  welcomed: boolean; // has been through the tutorial a new player starts in
   accountOpen: boolean;
   avatar: string; // the card whose art is your profile picture; empty shows your king
   avatarOpen: boolean;
@@ -95,14 +96,14 @@ export const useApp = create<AppState>()(
       setVolume: (key, value) => set((s) => ({ volumes: { ...s.volumes, [key]: value } })),
       openSettings: (settingsOpen) => set({ settingsOpen }),
       player: '',
+      welcomed: false,
       accountOpen: false,
       avatar: '',
       avatarOpen: false,
       setAvatar: (avatar) => set({ avatar, avatarOpen: false }),
       openAvatar: (avatarOpen) => set({ avatarOpen, settingsOpen: false }),
       tutorialOpen: false,
-      // whoever has just made an account is shown around
-      setPlayer: (player) => set((s) => ({ player, accountOpen: false, tutorialOpen: s.tutorialOpen || !s.player })),
+      setPlayer: (player) => set({ player, accountOpen: false }),
       openAccount: (accountOpen) => set({ accountOpen, settingsOpen: false }),
       openTutorial: (tutorialOpen) => set({ tutorialOpen, settingsOpen: false }),
       go: (screen) => set({ screen }),
@@ -165,7 +166,7 @@ export const useApp = create<AppState>()(
           }
         },
       })),
-      partialize: ({ config, edits, rules, decks, activeDeck, duels, danger, difficulty, fancy, halfRate, chatOff, volumes, player, avatar }) => ({ config, edits, rules, decks, activeDeck, duels, danger, difficulty, fancy, halfRate, chatOff, volumes, player, avatar }),
+      partialize: ({ config, edits, rules, decks, activeDeck, duels, danger, difficulty, fancy, halfRate, chatOff, volumes, player, avatar, welcomed }) => ({ config, edits, rules, decks, activeDeck, duels, danger, difficulty, fancy, halfRate, chatOff, volumes, player, avatar, welcomed }),
       merge: (saved, current) => {
         const data = (saved ?? {}) as Partial<AppState>;
         return { ...current, ...data, rules: { ...DEFAULT_RULES, ...data.rules }, config: cleanConfig(data.config ?? DEFAULT_CONFIG) };

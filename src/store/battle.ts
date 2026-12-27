@@ -12,7 +12,8 @@ import {
   abilityOptions, attackTargets, canAct, cardOf, dist, distTo, itemTargets, obstacleAt, obstacleById, obstacleTargets, protectTargets, reachable, stat, summonTiles, threatTiles, unitAt, unitById,
 } from '../engine/query';
 import type { Action, Ctx, GameEvent, GameState, Side, Unit } from '../engine/types';
-import { listenToMatches, send } from '../net/client';
+import { hasSession, listenToMatches, send } from '../net/client';
+import { online as serverUp } from '../net/config';
 import { ONLINE_CTX, type ChatLine, type MatchSetup, type OverReason, type ServerMessage } from '../net/protocol';
 import { onBoard } from '../net/settings';
 import type { Banner, DuelSide, Stage, Tile } from '../scene/stage';
@@ -247,7 +248,7 @@ const announce = (text: string, side: 0 | 1) => set({ banner: { text, side, kind
 
 /** Leaving a match against a person gives it up. */
 export function leaveBattle() {
-  const { online } = get();
+  const { online, coach } = get();
   if (online && online.side !== null && !online.ended) send({ t: 'resign', match: online.match });
   if (online) send({ t: 'leave' }); // and stop hearing its chat
   session++;
@@ -261,6 +262,11 @@ export function leaveBattle() {
   stage?.setBoard(board.width, board.height);
   set(initial());
   useApp.getState().go(online ? (online.side === null ? 'watch' : 'ranked') : 'menu');
+  // out of the tutorial, finished or skipped: someone with no account is asked to make one
+  if (coach) {
+    const { player } = useApp.getState();
+    useApp.setState({ welcomed: true, accountOpen: serverUp && !player && !hasSession() });
+  }
 }
 
 /** Watching: you may look at anything but touch nothing. */

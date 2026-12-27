@@ -115,6 +115,7 @@ export async function signIn(create: boolean, name: string, password: string): P
     if (!res.ok || !data.token) return data.error ?? 'Signing in did not work.';
     localStorage.setItem(KEY, data.token);
     set({ me: data.me ?? null, notice: '' });
+    if (data.me) useApp.getState().setPlayer(data.me.name);
     reconnect();
     return null;
   } catch {
@@ -142,6 +143,7 @@ export async function finishSignIn(returned: SignInReturn, name?: string): Promi
     }
     localStorage.setItem(KEY, data.token);
     set({ me: data.me ?? null, notice: '', returned: null });
+    if (data.me) useApp.getState().setPlayer(data.me.name);
     reconnect();
     return null;
   } catch {
