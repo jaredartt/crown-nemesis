@@ -38,6 +38,8 @@ export interface Banner {
 export interface StageEvents {
   hover: (tile: Tile | null) => void;
   click: (tile: Tile | null) => void;
+  hold: (tile: Tile | null) => boolean; // a finger resting; true if there was something to show
+  release: () => void;
   cancel: () => void;
   banner: (banner: Banner) => void;
   duel: (sides: [DuelSide, DuelSide] | null) => void;
@@ -73,12 +75,16 @@ export class Stage {
   private last = performance.now();
   private time = 0;
   private down: { x: number; y: number } | null = null;
+  private holdTimer: ReturnType<typeof setTimeout> | undefined;
+  private holding = false;
+  private finger = false; // was the last press a touch?
+  frameCap = 0; // frames per second, 0 = as many as the screen shows
   private handOrigin: DOMRect | null = null;
   private width = 4;
   private height = 5;
   ctx!: Ctx;
   duels = true;
-  on: StageEvents = { hover: () => {}, click: () => {}, cancel: () => {}, banner: () => {}, duel: () => {} };
+  on: StageEvents = { hover: () => {}, click: () => {}, hold: () => false, release: () => {}, cancel: () => {}, banner: () => {}, duel: () => {} };
   turnText: [string, string] = ['Your turn', 'Enemy turn']; // what the banner says for each side
 
   constructor(private container: HTMLElement) {
@@ -108,11 +114,13 @@ export class Stage {
     const el = this.renderer.domElement;
     el.addEventListener('pointermove', this.pointerMove);
     el.addEventListener('pointerleave', () => this.on.hover(null));
-    el.addEventListener('pointerdown', (e) => (this.down = { x: e.clientX, y: e.clientY }));
+    el.addEventListener('pointerdown', this.pointerDown);
     el.addEventListener('pointerup', this.pointerUp);
+    el.addEventListener('pointercancel', () => this.endHold());
     el.addEventListener('contextmenu', (e) => {
       e.preventDefault();
-      this.on.cancel();
+      // some phones raise this for a long press, which is how a card is read here
+      if (!this.finger) this.on.cancel();
     });
     this.observer = new ResizeObserver(() => this.resize());
     this.observer.observe(container);
@@ -199,6 +207,8 @@ export class Stage {
   private loop = () => {
     this.frame = requestAnimationFrame(this.loop);
     const now = performance.now();
+    // the margin lets a 60 or 120 Hz screen land on every second or fourth frame
+    if (this.frameCap && now - this.last < 1000 / this.frameCap - 3) return;
     const dt = Math.min(0.05, (now - this.last) / 1000);
     this.last = now;
     this.time += dt;
@@ -256,13 +266,33 @@ export class Stage {
     return x >= 0 && y >= 0 && x < this.width && y < this.height ? { x, y } : null;
   }
 
+  private pointerDown = (e: PointerEvent) => {
+    this.down = { x: e.clientX, y: e.clientY };
+    this.finger = e.pointerType !== 'mouse';
+    this.endHold();
+    if (!this.finger) return;
+    const at = { clientX: e.clientX, clientY: e.clientY };
+    this.holdTimer = setTimeout(() => (this.holding = this.on.hold(this.tileFromEvent(at))), 320);
+  };
+
+  /** Stop waiting for a hold, or end the one in progress. True if one was showing. */
+  private endHold() {
+    clearTimeout(this.holdTimer);
+    if (!this.holding) return false;
+    this.holding = false;
+    this.on.release();
+    return true;
+  }
+
   private pointerMove = (e: PointerEvent) => {
     if (e.pointerType === 'mouse') {
       this.on.hover(this.tileFromEvent(e));
-    }
+    } else if (this.down && Math.hypot(e.clientX - this.down.x, e.clientY - this.down.y) >= 12) clearTimeout(this.holdTimer);
   };
 
   private pointerUp = (e: PointerEvent) => {
+    // lifting after reading a card is not a tap on the board
+    if (this.endHold()) return void (this.down = null);
     if (!this.down || e.button === 2) return;
     const moved = Math.hypot(e.clientX - this.down.x, e.clientY - this.down.y);
     this.down = null;
@@ -339,6 +369,7 @@ export class Stage {
 
   reset() {
     this.generation++;
+    this.endHold();
     this.watch(0);
     for (const t of this.tokens.values()) t.dispose();
     this.tokens.clear();
@@ -620,15 +651,39 @@ export class Stage {
     if (this.casting) for (const t of others.length ? others : [source]) void this.fx.play(this.casting, this.over(t), { size: 1.5 });
   }
 
+  /** The word and fireworks of a critical hit, over whoever took it. */
+  private critical(at: THREE.Vector3, spot: THREE.Vector3, size: number) {
+    this.popup(at, 'Critical!', 'luck crit');
+    sfx('death');
+    void this.fx.play('burst', spot, { size: 0.9 * size, color: '#ffc247' });
+    void this.fx.play('stars', spot, { size: 0.8 * size, color: '#ffe08a' });
+  }
+
+  /** A shield flashes between the two cards. */
+  private parried(at: THREE.Vector3, spot: THREE.Vector3, size: number) {
+    this.popup(at, 'Parry!', 'luck parry');
+    sfx('defend');
+    void this.fx.play('ring', spot, { size: 1.3 * size, color: '#9fc4ff' });
+    void this.fx.play('impact', spot, { size: 0.9 * size, color: '#dbe8ff' });
+  }
+
   private async hit(e: Extract<GameEvent, { type: 'hit' }>) {
     const token = this.tokens.get(e.to);
     if (!token) return;
+    if (e.luck === 'parry') {
+      this.parried(token.group.position, this.over(token), 1);
+      // it stands its ground, swelling for a moment
+      await this.tweens.run(0.42, (k) => token.group.scale.setScalar(1 + Math.sin(k * Math.PI) * 0.18), linear);
+      token.group.scale.setScalar(1);
+      return;
+    }
     token.update({ life: e.life });
+    if (e.luck === 'crit') this.critical(token.group.position, this.over(token), 1);
     const def = e.status ? statusDef(this.ctx, e.status) : undefined;
-    this.popup(token.group.position, e.amount ? `-${e.amount}` : '0', 'damage', def?.color);
+    this.popup(token.group.position, e.amount ? `-${e.amount}` : '0', e.luck === 'crit' ? 'damage crit' : 'damage', def?.color);
     sfx(def ? 'status' : 'hit');
     this.strikeEffect(token, e);
-    if (e.amount) this.rig.shake(0.03 + e.amount * 0.012);
+    if (e.amount) this.rig.shake((0.03 + e.amount * 0.012) * (e.luck === 'crit' ? 2 : 1));
     const base = token.group.position.clone();
     await this.tweens.run(0.24, (_, t) => (token.group.position.x = base.x + Math.sin(t * 30) * 0.07 * (1 - t)), linear);
     token.group.position.copy(base);
@@ -736,25 +791,38 @@ export class Stage {
         if (!striker || !target) continue;
         const home = poses.get(striker.uid)!;
         const there = poses.get(target.uid)!;
-        const back = home.p.clone().lerp(there.p, -0.12);
+        const crit = e.luck === 'crit';
+        const back = home.p.clone().lerp(there.p, crit ? -0.3 : -0.12);
         const impact = home.p.clone().lerp(there.p, 0.62);
         striker.setOrder(23);
         target.setOrder(21);
-        await this.fly(striker.group, { p: back, q: home.q, s: home.s * 1.04 }, 0.2);
+        if (e.luck === 'parry') {
+          await this.parry(striker, target, home, there);
+          hud();
+          continue;
+        }
+        if (crit) {
+          // a long wind-up, glowing, before it comes down
+          void this.fx.play('rise', home.p.clone().lerp(this.rig.camera.position, 0.08), { size: 0.55 * home.s, color: '#ffc247', duration: 0.45 });
+          sfx('magic');
+          await this.fly(striker.group, { p: back, q: home.q, s: home.s * 1.22 }, 0.34, 0.06);
+          await this.tweens.wait(0.16);
+        } else await this.fly(striker.group, { p: back, q: home.q, s: home.s * 1.04 }, 0.2);
         sfx('swing');
         await this.fly(striker.group, { p: impact, q: home.q, s: home.s * 1.1 }, 0.14, 0, easeIn);
         target.update({ life: e.life });
         hud();
         sfx('hit');
-        this.popup(there.p, e.amount ? `-${e.amount}` : '0', 'damage big');
+        this.popup(there.p, e.amount ? `-${e.amount}` : '0', crit ? 'damage big crit' : 'damage big');
         const spark = there.p.clone().lerp(impact, 0.45).lerp(this.rig.camera.position, 0.12);
         void this.fx.play(e.kind === 'counter' ? 'impact' : 'hit', spark, { size: 1.5 * home.s });
-        this.rig.shake(0.045 + e.amount * 0.014);
-        const away = there.p.clone().lerp(home.p, -0.1);
-        await this.tweens.wait(0.06); // hit stop
+        if (crit) this.critical(there.p, spark, home.s);
+        this.rig.shake((0.045 + e.amount * 0.014) * (crit ? 2.2 : 1));
+        const away = there.p.clone().lerp(home.p, crit ? -0.24 : -0.1);
+        await this.tweens.wait(crit ? 0.24 : 0.06); // hit stop
         await Promise.all([
           this.fly(striker.group, home, 0.34),
-          this.fly(target.group, { p: away, q: there.q, s: there.s * 0.95 }, 0.1).then(() => this.fly(target.group, there, 0.26)),
+          this.fly(target.group, { p: away, q: there.q, s: there.s * (crit ? 0.86 : 0.95) }, 0.1).then(() => this.fly(target.group, there, crit ? 0.4 : 0.26)),
         ]);
         await this.tweens.wait(0.12);
       } else if (e.type === 'hit') {
@@ -788,6 +856,30 @@ export class Stage {
     return i;
   }
 
+  /** The blow is met halfway and thrown back. */
+  private async parry(striker: Token, target: Token, home: Pose, there: Pose) {
+    const meet = home.p.clone().lerp(there.p, 0.5);
+    const tilt = new THREE.Quaternion().setFromAxisAngle(new V(0, 0, 1).applyQuaternion(this.rig.camera.quaternion), striker.info.owner === 0 ? 0.3 : -0.3);
+    await this.fly(striker.group, { p: home.p.clone().lerp(there.p, -0.12), q: home.q, s: home.s * 1.04 }, 0.2);
+    sfx('swing');
+    target.setOrder(23);
+    striker.setOrder(21);
+    await Promise.all([
+      this.fly(striker.group, { p: meet.clone().lerp(home.p, 0.2), q: home.q, s: home.s * 1.08 }, 0.14, 0, easeIn),
+      this.fly(target.group, { p: meet.clone().lerp(there.p, 0.35), q: there.q, s: there.s * 1.18 }, 0.14, 0, easeIn),
+    ]);
+    this.parried(meet, meet.clone().lerp(this.rig.camera.position, 0.15), home.s);
+    this.rig.shake(0.08);
+    await this.tweens.wait(0.16);
+    // the attacker reels away, the defender settles back
+    await Promise.all([
+      this.fly(striker.group, { p: home.p.clone().lerp(there.p, -0.34), q: tilt.multiply(home.q), s: home.s * 0.9 }, 0.18),
+      this.fly(target.group, there, 0.36),
+    ]);
+    await this.fly(striker.group, home, 0.3);
+    await this.tweens.wait(0.12);
+  }
+
   private async quickAttack(events: GameEvent[], start: number, a: Token, d: Token, involved: (e: GameEvent) => boolean) {
     let i = start + 1;
     for (; i < events.length && involved(events[i]); i++) {
@@ -796,8 +888,10 @@ export class Stage {
         const [striker, target] = e.from === a.uid ? [a, d] : [d, a];
         const home = striker.group.position.clone();
         const impact = home.clone().lerp(target.group.position, 0.55).setY(0.3);
+        if (e.luck === 'crit') await this.tweens.run(0.28, (k) => (striker.group.position.y = home.y + k * 0.7));
+        const from = striker.group.position.clone();
         sfx('swing');
-        await this.tweens.run(0.16, (k) => striker.group.position.lerpVectors(home, impact, k), easeIn);
+        await this.tweens.run(0.16, (k) => striker.group.position.lerpVectors(from, impact, k), easeIn);
         await Promise.all([this.hit(e), this.tweens.run(0.22, (k) => striker.group.position.lerpVectors(impact, home, k))]);
       } else if (e.type === 'hit') await this.hit(e);
       else if (e.type === 'heal') await this.heal(e);

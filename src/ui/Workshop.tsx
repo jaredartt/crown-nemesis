@@ -552,6 +552,9 @@ function RulesEditor({ rules, onChange }: { rules: Rules; onChange: (r: Rules) =
           <Stepper label="Hand size" value={rules.handSize} min={1} max={6} onChange={(handSize) => set({ handSize })} />
           <Stepper label="Deck size (+ king)" value={rules.deckSize} min={4} max={25} onChange={(deckSize) => set({ deckSize })} />
           <Stepper label="Counter strength" value={rules.counterRatio} min={0} max={1} step={0.25} onChange={(counterRatio) => set({ counterRatio })} />
+          <Stepper label="Critical hit %" value={Math.round(rules.critChance * 100)} min={0} max={100} onChange={(v) => set({ critChance: v / 100 })} />
+          <Stepper label="Critical bonus %" value={Math.round(rules.critBonus * 100)} min={0} max={200} step={10} onChange={(v) => set({ critBonus: v / 100 })} />
+          <Stepper label="Parry %" value={Math.round(rules.parryChance * 100)} min={0} max={100} onChange={(v) => set({ parryChance: v / 100 })} />
           <Stepper label="Card swaps per turn" value={rules.cyclesPerTurn} min={0} max={3} onChange={(cyclesPerTurn) => set({ cyclesPerTurn })} />
         </div>
         <Select label="Protect gives" value={rules.guardStatus} options={[['', 'nothing (no Protect)'], ...rules.statuses.map((s) => [s.id, s.name] as [string, string])]} onChange={(guardStatus) => set({ guardStatus })} />

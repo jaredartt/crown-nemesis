@@ -3,7 +3,7 @@ import { buildDeck, drawOne, random, returnToDeck, reweigh } from './draw';
 import {
   abilityOptions, attackTargets, canAct, cardOf, dist, hasKeyword, homeRow, inside, itemTargets, maxLife, modifier, protectTargets, reachable, selectTargets, silenced, stat, statusDef, statusesOf, summonTiles, unitAt, unitById,
 } from './query';
-import type { AbilityDef, Action, Ctx, Effect, GameEvent, GameState, HitKind, PlayerState, Side, Trigger, Unit } from './types';
+import type { AbilityDef, Action, Ctx, Effect, GameEvent, GameState, HitKind, Luck, PlayerState, Side, Trigger, Unit } from './types';
 
 export interface DeckList {
   kingId: string;
@@ -249,9 +249,9 @@ function expire(r: Run, u: Unit, when: 'ownerTurnStart' | 'ownerTurnEnd') {
 }
 
 /** Lower life directly (status ticks and final damage both end here). */
-function hurt(r: Run, u: Unit, amount: number, from: number | null, kind: HitKind, status?: string) {
+function hurt(r: Run, u: Unit, amount: number, from: number | null, kind: HitKind, status?: string, luck?: Luck) {
   u.life = Math.max(0, u.life - amount);
-  r.events.push({ type: 'hit', from, to: u.uid, amount, life: u.life, kind, status });
+  r.events.push({ type: 'hit', from, to: u.uid, amount, life: u.life, kind, status, luck });
 }
 
 /** Attack or ability damage, with auras, Broken and Protected applied. Halves round up. */
@@ -265,14 +265,24 @@ export function damageAmount(ctx: Ctx, s: GameState, source: Unit | null, target
   return Math.max(0, amount);
 }
 
+/** A roll of the match's own dice, so every player of an online game sees the same luck. */
+const lucky = (s: GameState, chance: number) => chance > 0 && random(s) < chance;
+
+/** One blow. An attack may be parried (returns true); any blow that lands may be critical. */
 function strike(r: Run, a: Unit, d: Unit, base: number, kind: 'attack' | 'counter') {
-  hurt(r, d, damageAmount(r.ctx, r.s, a, d, base), a.uid, kind);
+  const { rules } = r.ctx;
+  const parried = kind === 'attack' && !statusesOf(r.ctx, d).some((x) => x.blocksAction) && lucky(r.s, rules.parryChance);
+  const crit = !parried && base > 0 && lucky(r.s, rules.critChance);
+  const power = crit ? Math.ceil(base * (1 + rules.critBonus)) : base;
+  hurt(r, d, parried ? 0 : damageAmount(r.ctx, r.s, a, d, power), a.uid, kind, undefined, parried ? 'parry' : crit ? 'crit' : undefined);
   for (const def of statusesOf(r.ctx, a)) {
     if (def.strikeSelfDamage > 0) hurt(r, a, def.strikeSelfDamage, null, 'status', def.id);
   }
+  if (parried) return true;
   trigger(r, a, 'onHit', d);
   trigger(r, d, 'onHurt', a);
   if (d.life <= 0 && a.life > 0) trigger(r, a, 'onKill', d);
+  return false;
 }
 
 export function canCounter(ctx: Ctx, s: GameState, defender: Unit, attacker: Unit): boolean {
@@ -289,12 +299,19 @@ export function canCounter(ctx: Ctx, s: GameState, defender: Unit, attacker: Uni
 function fight(r: Run, a: Unit, d: Unit) {
   const { ctx, s } = r;
   r.events.push({ type: 'attack', uid: a.uid, target: d.uid });
-  const counter = () => strike(r, d, a, Math.ceil(stat(ctx, s, d, 'strength') * ctx.rules.counterRatio), 'counter');
-  const first = hasKeyword(ctx, s, d, 'strikeFirst') && !hasKeyword(ctx, s, a, 'strikeFirst') && canCounter(ctx, s, d, a);
-  if (first) counter();
+  let countered = false; // one answer per fight
+  const counter = () => {
+    if (countered || !canCounter(ctx, s, d, a)) return;
+    countered = true;
+    strike(r, d, a, Math.ceil(stat(ctx, s, d, 'strength') * ctx.rules.counterRatio), 'counter');
+  };
+  if (hasKeyword(ctx, s, d, 'strikeFirst') && !hasKeyword(ctx, s, a, 'strikeFirst')) counter();
   const blows = hasKeyword(ctx, s, a, 'doubleStrike') ? 2 : 1;
-  for (let i = 0; i < blows && a.life > 0 && d.life > 0; i++) strike(r, a, d, stat(ctx, s, a, 'strength'), 'attack');
-  if (!first && canCounter(ctx, s, d, a)) counter();
+  for (let i = 0; i < blows && a.life > 0 && d.life > 0; i++) {
+    // a parry answers at once
+    if (strike(r, a, d, stat(ctx, s, a, 'strength'), 'attack')) counter();
+  }
+  counter();
 }
 
 function trigger(r: Run, u: Unit, when: Trigger, foe?: Unit) {

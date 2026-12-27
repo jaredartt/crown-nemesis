@@ -17,14 +17,15 @@ npm run build    # static site in dist/
 
 ## How it plays
 
-- Who goes first is random. Drag cards from your hand onto the board, or click a card and then a tile.
+- Who goes first is random. Drag cards from your hand onto the board, or click a card and then a tile. On a phone, press and hold a card to read it.
 - **Play → Vs bots** has Easy, Normal and Hard. **Play → Ranked** and **Watch** need the server below.
 - A deck is 1 king or queen plus 15 units, structures and items, with no repeats. You hold 4 cards.
 - Each turn you gain 2 coins (unspent coins carry over) and your hand refills.
 - Summon next to one of your own cards. A summoned card usually waits a turn.
 - Every card can move, then attack, use its ability or protect an ally next to it, once per turn.
-- You have one minute per turn, and may swap one card from your hand each turn. A turn with nothing left to do ends by itself.
+- You have one minute per turn, and may swap one card from your hand each turn (drag it onto Swap). A turn with nothing left to do ends by itself.
 - An attack deals full strength. The target strikes back with half, rounded up, if its reach allows.
+- Any blow has a 5% chance to be a critical hit (+50% strength), and any attack a 5% chance to be parried: it does nothing, and the target strikes back if its reach allows.
 - Defeated cards and used items return to the deck.
 - Statuses: Poisoned, Burned, Broken, Protected, Stunned.
 

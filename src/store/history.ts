@@ -1,13 +1,13 @@
 /** Turns what an action did into one line of the match history. */
 import type { Action, Ctx, GameEvent, GameState, Side } from '../engine/types';
 
-export type EntryKind = 'king' | 'summon' | 'item' | 'attack' | 'ability' | 'defend' | 'move' | 'swap' | 'defeat';
+export type EntryKind = 'king' | 'summon' | 'item' | 'attack' | 'ability' | 'defend' | 'move' | 'defeat';
 
 export interface HistoryEntry {
   id: number;
   kind: EntryKind;
   side: Side;
-  cardId: string | null; // null = hidden: the rival's swapped card stays secret
+  cardId: string;
   uid?: number;
   target?: { cardId: string; side: Side };
   title: string;
@@ -27,7 +27,7 @@ export function describeAction(ctx: Ctx, before: GameState, action: Action, even
   const results = () => {
     const lines: string[] = [];
     for (const e of events) {
-      if (e.type === 'hit') lines.push(`${name(e.to)} −${e.amount}`);
+      if (e.type === 'hit') lines.push(e.luck === 'parry' ? `${name(e.to)} parried` : `${name(e.to)} −${e.amount}${e.luck === 'crit' ? ' critical' : ''}`);
       else if (e.type === 'heal') lines.push(`${name(e.to)} +${e.amount}`);
       else if (e.type === 'status' && e.on) lines.push(`${name(e.to)}: ${status(e.status)}`);
       else if (e.type === 'buff') lines.push(`${name(e.to)} ${e.amount > 0 ? '+' : ''}${e.amount} ${e.stat}`);
@@ -73,12 +73,7 @@ export function describeAction(ctx: Ctx, before: GameState, action: Action, even
     return u ? [{ kind: 'move', side, cardId: u.cardId, uid: action.uid, title: `${card(u.cardId)} moved`, results: results() }] : [];
   }
 
-  if (action.type === 'cycle')
-    return [
-      side === 0
-        ? { kind: 'swap', side, cardId: action.cardId, title: `You swapped out ${card(action.cardId)}`, results: [] }
-        : { kind: 'swap', side, cardId: null, title: 'Rival swapped a card', results: [] },
-    ];
+  if (action.type === 'cycle') return []; // swaps are nobody's business
 
   // end of turn: only report who fell to poison and the like
   return events.flatMap((e) =>

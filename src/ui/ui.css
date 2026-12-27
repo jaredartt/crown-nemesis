@@ -181,17 +181,19 @@ svg { width: 1.1em; height: 1.1em; flex: none; }
 
 /* ───────── battle HUD */
 .battle { position: fixed; inset: 0; pointer-events: none; }
-.battle button, .battle .preview, .battle footer .purse, .battle .foe-info, .result { pointer-events: auto; }
-.battle > header {
-  position: absolute; top: 0; left: 0; right: 0; display: grid; grid-template-columns: 1fr auto 1fr; align-items: start; gap: 10px;
-  padding: max(12px, env(safe-area-inset-top)) 14px 0;
+.battle button, .battle .preview, .result { pointer-events: auto; }
+/* the two bars frame the board: the rival above, you below */
+.topbar, .dock { pointer-events: auto; background: rgba(13, 9, 23, 0.84); }
+.topbar {
+  position: absolute; top: 0; left: 0; right: 0; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 10px;
+  padding: max(8px, env(safe-area-inset-top)) 14px 8px; border-bottom: 1px solid rgba(255, 255, 255, 0.1);
 }
-.battle > header > .btn { justify-self: start; }
-.toggles { justify-self: end; display: flex; gap: 8px; }
-.king-bar { display: flex; align-items: center; gap: 10px; padding: 7px 20px 7px 8px; background: rgba(20, 15, 32, 0.66); clip-path: polygon(14px 0, 100% 0, calc(100% - 14px) 100%, 0 100%); transition: opacity 0.3s; }
+.topbar > .btn { justify-self: start; }
+.topbar > .icon-btn { justify-self: end; }
+.rival { display: flex; align-items: center; gap: 16px; min-width: 0; }
+.king-bar { display: flex; align-items: center; gap: 10px; padding: 6px 20px 6px 8px; background: rgba(255, 255, 255, 0.07); clip-path: polygon(14px 0, 100% 0, calc(100% - 14px) 100%, 0 100%); transition: opacity 0.3s; }
 .king-bar.side-1 { box-shadow: inset 0 -3px var(--red); }
 .king-bar.side-0 { box-shadow: inset 0 -3px var(--blue); }
-.king-bar.hidden { opacity: 0; }
 .king-bar .portrait { width: 40px; height: 40px; margin-left: 8px; clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
 .king-bar h3 { font-size: 0.75rem; margin-bottom: 5px; white-space: nowrap; }
 .king-bar .lifebar { width: 150px; }
@@ -206,6 +208,7 @@ svg { width: 1.1em; height: 1.1em; flex: none; }
 .zoom { --zoom-w: min(clamp(240px, 20vw, 310px), 43vh); position: fixed; z-index: 8; width: var(--zoom-w); pointer-events: none; }
 .zoom.float { left: 0; top: 0; }
 .zoom.dock { top: 50%; transform: translateY(-54%); }
+.zoom.held { z-index: 12; }
 .zoom.dock.right { right: 16px; }
 .zoom.dock.left { left: 112px; }
 .zoom > div { animation: zoom-in 0.3s var(--ease), hover-float 3.4s ease-in-out 0.3s infinite alternate; }
@@ -219,17 +222,16 @@ svg { width: 1.1em; height: 1.1em; flex: none; }
 .log span { display: inline-block; margin-right: 10px; opacity: 0.8; }
 
 .history {
-  --entry: 66px; position: absolute; left: 14px; top: 74px; display: flex; flex-direction: column; gap: 12px;
-  padding: 12px; background: var(--white); border-radius: 12px; box-shadow: 0 14px 30px rgba(8, 5, 16, 0.35); pointer-events: auto;
+  --entry: 66px; position: absolute; left: 14px; top: calc(var(--top-h) + 12px); display: flex; flex-direction: column; gap: 12px;
+  padding: 12px; background: rgba(10, 7, 18, 0.92); border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 12px; box-shadow: 0 14px 30px rgba(8, 5, 16, 0.45); pointer-events: auto;
 }
 .history.empty { display: none; }
-.battle .history button { position: relative; flex: none; width: var(--entry); height: var(--entry); padding: 0; transition: transform 0.3s var(--ease); animation: entry-in 0.45s var(--ease); }
+.battle .history button { position: relative; flex: none; width: var(--entry); height: var(--entry); padding: 0; touch-action: none; transition: transform 0.3s var(--ease); animation: entry-in 0.45s var(--ease); }
 .battle .history button:hover, .battle .history button.on { transform: translateX(4px); }
 @keyframes entry-in { from { opacity: 0; transform: translateX(-30px); } }
 .history .face { display: block; width: 100%; height: 100%; border-radius: 8px; border: 2px solid var(--blue); }
 .history .side-1 > .face { border-color: var(--red); }
 .history button.on > .face { border-color: var(--white); }
-.history .hidden-card { background: #4a1d30 linear-gradient(135deg, transparent 38%, var(--red) 38% 62%, transparent 62%); }
 .history .aim { position: absolute; right: -10px; bottom: -4px; width: 52%; height: 52%; border-radius: 5px; overflow: hidden; border: 1.5px solid var(--blue); background: var(--ink); }
 .history .aim.side-1 { border-color: var(--red); }
 .history .aim .art { width: 100%; height: 100%; }
@@ -238,14 +240,19 @@ svg { width: 1.1em; height: 1.1em; flex: none; }
 .battle:has(.duel) .history { opacity: 0; pointer-events: none; }
 
 .btn.swap.on:not(:disabled) { background: var(--blue); }
+/* a card in the air: Swap shows it will take it */
+.commands .btn.swap.target:not(:disabled) { background: var(--blue); animation: beckon 0.9s ease-in-out infinite alternate; }
+.commands .btn.swap.drop:not(:disabled) { background: var(--white); color: var(--blue); transform: scale(1.3); animation: none; }
+@keyframes beckon { to { transform: scale(1.09); } }
 
-footer {
+.dock {
   position: absolute; left: 0; right: 0; bottom: 0; display: grid; grid-template-columns: 1fr auto 1fr; align-items: end; gap: 10px 12px;
-  grid-template-areas: 'purse hand foe' 'purse commands foe'; padding: 0 14px max(12px, env(safe-area-inset-bottom));
+  grid-template-areas: 'purse hand bank' 'purse commands bank'; padding: 12px 14px max(10px, env(safe-area-inset-bottom));
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
 }
-.purse { grid-area: purse; }
-.hand { grid-area: hand; }
-.purse { justify-self: start; display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
+.purse { grid-area: purse; justify-self: start; }
+.bank { grid-area: bank; justify-self: end; }
+.hand { grid-area: hand; justify-self: center; }
 .coins { display: flex; align-items: center; gap: 8px; font-size: 2rem; padding: 4px 26px 4px 18px; background: var(--white); color: var(--ink); clip-path: polygon(14px 0, 100% 0, calc(100% - 14px) 100%, 0 100%); }
 .coins svg { color: var(--blue); width: 0.8em; height: 0.8em; }
 .coins b { font-weight: 400; animation: bump 0.45s var(--ease); }
@@ -268,19 +275,20 @@ footer {
 .ghost-card .card { box-shadow: 0 22px 36px rgba(8, 5, 16, 0.55); }
 /* over a place it may land, it shrinks so the tile shows */
 .ghost-card.over { opacity: 0.88; transform: translate(-50%, -105%) rotate(var(--lean)) scale(0.72); }
+.ghost-card.swap { opacity: 0.85; transform: translate(-50%, -112%) rotate(var(--lean)) scale(0.6); }
 .hand .slot.picked .card { box-shadow: 0 0 0 3px var(--blue), 0 16px 30px rgba(8, 5, 16, 0.55); }
 .hand .slot.poor { filter: grayscale(0.75) brightness(0.7); }
 .hand .slot.empty { aspect-ratio: 5 / 7; border: 1px dashed rgba(255, 255, 255, 0.3); border-radius: 8px; animation: none; }
 @keyframes deal { from { opacity: 0; transform: translateY(46px) rotate(4deg); } }
 .commands { grid-area: commands; justify-self: center; display: flex; align-items: center; gap: 10px; }
 .commands .btn.primary { min-width: 190px; justify-content: center; padding: 0.8em 2.2em; }
-.foe-info { grid-area: foe; justify-self: end; display: flex; gap: 14px; font-size: 0.8rem; padding: 5px 16px; background: rgba(20, 15, 32, 0.66); }
+.foe-info { display: flex; gap: 14px; font-size: 0.95rem; }
 .foe-info span { display: flex; align-items: center; gap: 5px; }
 .foe-info svg { color: #ff8ba0; }
 
+.status { position: absolute; left: 0; right: 0; bottom: calc(var(--dock-h) + 10px); display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; }
 .hint {
-  position: absolute; left: 50%; bottom: calc(var(--hand-w) * 1.4 + 90px); transform: translateX(-50%); white-space: nowrap;
-  padding: 6px 24px; font-size: 0.82rem; background: rgba(20, 15, 32, 0.72);
+  white-space: nowrap; padding: 6px 24px; font-size: 0.82rem; background: rgba(13, 9, 23, 0.84);
   clip-path: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%); animation: fade 0.3s;
 }
 
@@ -336,16 +344,18 @@ footer {
 .duel .line { display: flex; align-items: center; gap: 12px; }
 .duel .line b { font-weight: 400; font-size: clamp(1.4rem, 4vw, 2.2rem); min-width: 1.3em; animation: bump 0.45s var(--ease); }
 .duel .lifebar { flex: 1; height: 13px; }
-.battle:has(.duel) footer, .battle:has(.duel) .hint { opacity: 0; pointer-events: none; }
-.battle footer, .battle .hint { transition: opacity 0.3s; }
+.battle:has(.duel) .dock, .battle:has(.duel) .status { opacity: 0; pointer-events: none; }
+.battle .dock, .battle .status { transition: opacity 0.3s; }
 
-.banner { position: absolute; left: 0; right: 0; display: flex; justify-content: center; pointer-events: none; z-index: 7; }
+.banner { position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%); display: flex; justify-content: center; pointer-events: none; z-index: 7; }
 .banner span { font-family: var(--title); white-space: nowrap; color: var(--white); }
-.banner.turn { top: 40%; animation: banner 1.15s var(--ease) forwards; }
+.banner.turn { animation: banner 1.15s var(--ease) forwards; }
 .banner.turn span { width: 100%; text-align: center; font-size: clamp(1.6rem, 5vw, 3rem); letter-spacing: 0.3em; text-transform: uppercase; padding: 0.35em 0; }
 .banner.turn.side-0 span { background: linear-gradient(90deg, transparent, rgba(47, 107, 255, 0.92) 30% 70%, transparent); }
 .banner.turn.side-1 span { background: linear-gradient(90deg, transparent, rgba(208, 68, 92, 0.92) 30% 70%, transparent); }
-.banner.ability { top: 17%; animation: banner 1.5s var(--ease) forwards; }
+.banner.ability { animation: banner 1.5s var(--ease) forwards; }
+/* in a battle scene the middle belongs to the two cards, so it sits just over them */
+.battle:has(.duel) .banner.ability { top: 24%; }
 .banner.ability span { font-size: clamp(0.95rem, 2.6vw, 1.35rem); padding: 0.4em 2.4em; background: rgba(14, 10, 24, 0.88); clip-path: polygon(18px 0, 100% 0, calc(100% - 18px) 100%, 0 100%); }
 .banner.ability.side-0 span { box-shadow: inset 0 -3px var(--blue); }
 .banner.ability.side-1 span { box-shadow: inset 0 -3px var(--red); }
@@ -365,6 +375,10 @@ footer {
 .popup.big { font-size: 2.8rem; }
 .popup.heal { color: #8ff0c4; }
 .popup.word { font-family: var(--title); font-size: 1rem; animation-duration: 1.2s; }
+.popup.damage.crit { color: #ffc247; font-size: 3.6rem; }
+.popup.luck { font-family: var(--title); font-size: 2.2rem; text-transform: uppercase; letter-spacing: 0.12em; translate: 0 -3.4rem; animation-duration: 1.3s; }
+.popup.luck.crit { color: #ffd874; text-shadow: 0 2px 0 var(--ink), 0 0 18px rgba(255, 160, 40, 0.95); }
+.popup.luck.parry { color: #dbe8ff; text-shadow: 0 2px 0 var(--ink), 0 0 18px rgba(47, 107, 255, 1); }
 @keyframes pop { 0% { opacity: 0; margin-top: 12px; scale: 0.6; } 16% { opacity: 1; margin-top: -10px; scale: 1.18; } 70% { opacity: 1; margin-top: -26px; scale: 1; } 100% { opacity: 0; margin-top: -44px; } }
 
 /* ───────── full pages */
@@ -533,7 +547,7 @@ ul { list-style: none; }
 .watching { grid-area: hand; justify-self: center; display: flex; align-items: center; gap: 8px; padding: 6px 18px; font-size: 0.82rem; background: rgba(20, 15, 32, 0.72); clip-path: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%); }
 .watching svg { width: 17px; height: 17px; }
 .battle.spectating .purse .king-bar h3 { display: block; }
-.battle footer [hidden] { display: none; }
+.dock [hidden] { display: none; }
 .leave.sure { background: var(--red); }
 .result .change b { margin-left: 8px; font-weight: 400; }
 .result .change b.up { color: #2fbf7a; }
@@ -568,18 +582,19 @@ ul { list-style: none; }
 
 /* ───────── narrow screens */
 @media (max-width: 899px) {
-  .battle > header { grid-template-columns: auto 1fr auto; gap: 6px; padding-inline: 8px; }
-  .battle > header > .btn { font-size: 0; padding: 0; width: 42px; height: 34px; --rhomb-x: 6px; }
-  .battle > header > .btn.sure { width: auto; font-size: 0.74rem; padding: 0 12px; }
-  .battle > header > .btn svg { width: 17px; height: 17px; }
-  .battle > header .king-bar { justify-self: center; }
+  .topbar { grid-template-columns: auto 1fr auto; gap: 8px; padding-inline: 8px; }
+  .topbar > .btn { font-size: 0; padding: 0; width: 42px; height: 34px; --rhomb-x: 6px; }
+  .topbar > .btn.sure { width: auto; font-size: 0.74rem; padding: 0 12px; }
+  .topbar > .btn svg { width: 17px; height: 17px; }
+  .rival { justify-self: center; gap: 10px; }
+  .rival h3 { max-width: 34vw; overflow: hidden; text-overflow: ellipsis; }
+  .foe-info { gap: 9px; font-size: 0.82rem; }
   .king-bar .lifebar { width: 96px; }
   .king-bar { padding: 5px 12px 5px 4px; gap: 7px; }
   .king-bar .portrait { width: 32px; height: 32px; }
   .icon-btn { width: 34px; height: 34px; }
-  footer { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); grid-template-areas: 'hand hand hand' 'purse commands foe'; row-gap: 8px; column-gap: 6px; padding-inline: 8px; }
-  .hand { justify-self: center; }
-  .purse { flex-direction: column-reverse; align-items: flex-start; gap: 3px; min-width: 0; }
+  .dock { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); grid-template-areas: 'hand hand hand' 'purse commands bank'; align-items: center; row-gap: 8px; column-gap: 6px; padding: 9px 8px max(8px, env(safe-area-inset-bottom)); }
+  .purse { min-width: 0; }
   .purse .king-bar { padding-right: 10px; min-width: 0; }
   .purse .king-bar h3 { display: none; }
   .purse .king-bar .lifebar { width: 48px; }
@@ -588,17 +603,20 @@ ul { list-style: none; }
   .commands .btn.swap span { display: none; }
   .coins { font-size: 1.25rem; gap: 4px; padding: 3px 15px 3px 11px; }
   .commands .btn.primary { min-width: 0; padding: 0.72em 1.5em; font-size: 0.9rem; }
-  .foe-info { display: none; }
-  .hint { bottom: calc(var(--hand-w) * 1.4 + 120px); }
   .zoom { --zoom-w: min(58vw, 230px, 29vh); pointer-events: auto; }
   .zoom.on-board { --zoom-w: min(50vw, 200px, 26vh); }
-  .history { --entry: 34px; left: 4px; top: calc(44px + max(12px, env(safe-area-inset-top))); gap: 8px; padding: 6px; border-radius: 9px; }
+  /* only there while a finger holds it, so it can be large */
+  .zoom.held { --zoom-w: min(76vw, 300px, 40vh); pointer-events: none; }
+  /* a row under the top bar, newest first, clear of the board */
+  .history { --entry: 34px; flex-direction: row; left: 50%; translate: -50% 0; top: calc(var(--top-h) + 6px); gap: 10px; padding: 5px 8px; border-radius: 10px; }
+  .battle .history button:hover, .battle .history button.on { transform: translateY(3px); }
   .history .kind { width: 16px; height: 16px; top: -4px; right: -5px; }
   .history .kind svg { width: 9px; height: 9px; }
   .history .aim { right: -7px; }
   /* commanding a unit takes over the space where the hand sits, so the board never has to move */
   .battle:has(.forecast) .hand { visibility: hidden; }
-  .forecast { left: 8px; right: 8px; top: auto; bottom: 120px; transform: none; width: auto; flex-direction: row; align-items: stretch; justify-content: center; }
+  .forecast { left: 8px; right: 8px; top: auto; bottom: calc(58px + max(8px, env(safe-area-inset-bottom))); transform: none; width: auto; flex-direction: row; align-items: stretch; justify-content: center; }
+  .battle:has(.forecast) .status { display: none; }
   .forecast .fore { flex: 1; min-width: 0; padding: 6px 10px; }
   .forecast .fore .num { font-size: 1.15rem; margin-bottom: 3px; }
   .forecast .fore em { margin-top: 3px; }
@@ -690,12 +708,15 @@ ul { list-style: none; }
 .switch i::after { content: ''; position: absolute; top: 3px; bottom: 3px; left: 4px; width: 16px; background: var(--white); transition: left 0.3s var(--ease); }
 .switch[aria-checked='true'] i { background: var(--blue); }
 .switch[aria-checked='true'] i::after { left: 26px; }
+.choice { display: flex; align-items: center; gap: 3px; min-height: 36px; font-size: 0.85rem; }
+.choice > span { margin-right: auto; }
+.choice button { min-width: 74px; min-height: 36px; padding: 0 14px; font-size: 0.78rem; background: rgba(255, 255, 255, 0.12); clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%); transition: background 0.2s; }
+.choice button[aria-checked='true'] { background: var(--blue); }
 
 
 /* ───────── turn clock: only there for the last seconds */
 .turn-clock {
-  position: fixed; top: calc(54px + max(12px, env(safe-area-inset-top))); left: 50%; translate: -50% 0; z-index: 4; display: flex; align-items: center; gap: 10px;
-  width: min(360px, 62vw); padding: 6px 12px; background: rgba(20, 15, 32, 0.72); pointer-events: none;
+  display: flex; align-items: center; gap: 10px; width: min(360px, 62vw); padding: 6px 12px; background: rgba(13, 9, 23, 0.84);
   clip-path: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%); animation: fade 0.4s var(--ease);
 }
 .turn-clock > div { flex: 1; height: 7px; background: rgba(255, 255, 255, 0.18); transform: skewX(-30deg); }

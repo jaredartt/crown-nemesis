@@ -27,6 +27,9 @@ A change the owner asks for is meant to end up live. If this session works on a 
 - Low-poly scenery, not smoothed high-poly.
 - The camera never moves with the mouse.
 - Health bars on the board show no numbers.
+- With a finger, a card opens only while it is pressed and held; a tap just selects it.
+- Announcements go in the middle of the screen. The rival sits along the top, the player along the bottom.
+- The battle log never lists card swaps.
 - No ability is hard-coded: everything about a card is data that the Workshop can edit.
 - Music, sounds, skies and effects are downloaded open-source CC0 assets, credited in the README.
 - Everything must work on an iPhone. Check layouts at 375×812 with touch in mind.

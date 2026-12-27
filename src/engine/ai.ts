@@ -4,6 +4,7 @@
  */
 import { apply, type DeckList } from './game';
 import { abilityOptions, attackTargets, canAct, cardOf, dist, itemTargets, protectTargets, reachable, stat, statusesOf, summonTiles } from './query';
+import { withoutLuck } from './rules';
 import type { Action, Ctx, GameState, Side, Unit } from './types';
 
 const POINT = 0.1; // life and strength run to about a hundred; weigh ten of them as one
@@ -145,6 +146,7 @@ function answered(ctx: Ctx, s: GameState): GameState {
 /** The next action(s) for the side to play. A move and its action come back together. */
 export function chooseActions(ctx: Ctx, s: GameState, level: Difficulty = 'normal', rand: () => number = Math.random): Action[] {
   if (s.phase === 'placeKing') return [{ type: 'placeKing', x: Math.floor(rand() * ctx.rules.width) }];
+  ctx = withoutLuck(ctx); // it plans on averages, not on knowing the dice
   const side = s.active;
   const player = s.players[side];
   const list = options(ctx, s, level === 'easy');

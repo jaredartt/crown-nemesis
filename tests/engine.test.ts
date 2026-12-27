@@ -5,11 +5,12 @@ import { describeAbility } from '../src/engine/describe';
 import { drawOdds } from '../src/engine/draw';
 import { apply, newGame } from '../src/engine/game';
 import { itemTargets, summonTiles } from '../src/engine/query';
-import { DEFAULT_RULES } from '../src/engine/rules';
+import { DEFAULT_RULES, withoutLuck } from '../src/engine/rules';
 import type { Action, Ctx, GameState, Side, Unit } from '../src/engine/types';
 import { scaleCard, scaleRules } from '../src/store/migrate';
 
-const ctx: Ctx = { lib: DEFAULT_LIBRARY, rules: DEFAULT_RULES };
+// exact numbers are checked with luck switched off; luck has tests of its own
+const ctx: Ctx = withoutLuck({ lib: DEFAULT_LIBRARY, rules: DEFAULT_RULES });
 const deck = { kingId: 'dereo', cards: ['shu', 'mako', 'keidos', 'healing-potion', 'staccata', 'dorme', 'eva', 'fey', 'lium', 'wuzu', 'nara', 'marin', 'umiro', 'lumea', 'veyl'] };
 
 function fresh(): GameState {
@@ -151,6 +152,39 @@ describe('combat', () => {
     expect(get(s, d.uid).life).toBe(65);
     s = run(s, { type: 'endTurn' });
     expect(get(s, d.uid).statuses).toHaveLength(0);
+  });
+});
+
+describe('luck', () => {
+  const sure = (critChance: number, parryChance: number): Ctx => ({ ...ctx, rules: { ...ctx.rules, critChance, parryChance } });
+  const duel = () => {
+    const s = arena();
+    const a = put(s, 'shu', 0, 1, 2); // strength 12, life 54
+    const d = put(s, 'keidos', 1, 1, 1); // strength 33, life 82
+    return { s, a, d };
+  };
+
+  it('strikes half as hard again on a critical hit, counters included', () => {
+    const { s, a, d } = duel();
+    const step = apply(sure(1, 0), s, { type: 'attack', uid: a.uid, target: d.uid });
+    expect(get(step.state, d.uid).life).toBe(64); // 82 - 18
+    expect(get(step.state, a.uid).life).toBe(28); // 54 - ceil(17 * 1.5)
+    expect(step.events.filter((e) => e.type === 'hit').map((e) => e.type === 'hit' && e.luck)).toEqual(['crit', 'crit']);
+  });
+
+  it('blocks a parried attack and answers it once', () => {
+    const { s, a, d } = duel();
+    const step = apply(sure(0, 1), s, { type: 'attack', uid: a.uid, target: d.uid });
+    expect(get(step.state, d.uid).life).toBe(82);
+    expect(get(step.state, a.uid).life).toBe(37);
+    expect(step.events.filter((e) => e.type === 'hit')).toHaveLength(2);
+  });
+
+  it('is the same for everyone who replays the match', () => {
+    const { s, a, d } = duel();
+    const half = sure(0.5, 0.5);
+    const attack: Action = { type: 'attack', uid: a.uid, target: d.uid };
+    expect(apply(half, s, attack)).toEqual(apply(half, s, attack));
   });
 });
 

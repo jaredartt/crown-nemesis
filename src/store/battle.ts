@@ -4,6 +4,7 @@ import { sfx } from '../audio/audio';
 import { chooseActions, randomDeck } from '../engine/ai';
 import { apply, newGame } from '../engine/game';
 import { mirrorAction, mirrorEvent, mirrorState } from '../engine/mirror';
+import { withoutLuck } from '../engine/rules';
 import {
   abilityOptions, attackTargets, canAct, cardOf, dist, itemTargets, protectTargets, reachable, stat, summonTiles, threatTiles, unitAt, unitById,
 } from '../engine/query';
@@ -31,6 +32,7 @@ export interface Drag {
   lean: number;
   touch: boolean;
   over: Tile | null;
+  swap: boolean; // over the Swap button, to be traded if let go
 }
 
 export type Selection =
@@ -77,6 +79,8 @@ interface BattleState {
   clock: number | null; // seconds left, only once your turn is nearly out of time
   drag: Drag | null;
   ending: boolean; // nothing left to do, the turn is about to pass
+  touch: boolean; // the last press was a finger, so cards open by holding them
+  held: PreviewRef | null; // the card a finger is resting on
 }
 
 const initial = (): BattleState => ({
@@ -97,6 +101,8 @@ const initial = (): BattleState => ({
   clock: null,
   drag: null,
   ending: false,
+  touch: window.matchMedia?.('(pointer: coarse)').matches ?? false,
+  held: null,
 });
 
 export const useBattle = create<BattleState>(initial);
@@ -115,6 +121,8 @@ export function attachStage(s: Stage) {
   s.on = {
     hover: hoverTile,
     click: clickTile,
+    hold: holdTile,
+    release: releaseHold,
     cancel,
     banner: (b) => set({ banner: { ...b, key: ++bannerKey } }),
     duel: (duel) => set({ duel }),
@@ -206,14 +214,6 @@ function advance(action: Action, mine: boolean): { state: GameState; events: Gam
   return { state: seen(step.state), events: flipped() ? step.events.map((e) => mirrorEvent(ctx.rules, e)) : step.events };
 }
 
-/** History lines for one action, without saying "you" to someone who is only watching. */
-function lines(ctx: Ctx, before: GameState, action: Action, events: GameEvent[]) {
-  const { online } = get();
-  const drafts = describeAction(ctx, before, action, events);
-  if (online?.side !== null || !online) return drafts;
-  return drafts.map((d) => (d.kind === 'swap' ? { ...d, cardId: null, title: `${online.names[before.active]} swapped a card` } : d));
-}
-
 /** Build the board from the whole story of a match: on joining, and if we ever fall out of step. */
 function rebuild(actions: Action[]) {
   const { ctx } = get();
@@ -222,7 +222,7 @@ function rebuild(actions: Action[]) {
   for (const a of actions) {
     const step = apply(ctx, real, a);
     const events = flipped() ? step.events.map((e) => mirrorEvent(ctx.rules, e)) : step.events;
-    history = addEntries(history, lines(ctx, seen(real), turned(a), events), () => ++entryId);
+    history = addEntries(history, describeAction(ctx, seen(real), turned(a), events), () => ++entryId);
     real = step.state;
   }
   canon = real;
@@ -286,7 +286,7 @@ function fromServer(msg: Extract<ServerMessage, { t: 'start' | 'watching' | 'act
         set({ state: step.state });
         await stage!.play(step.events, step.state);
         if (mine !== session) return;
-        set({ shown: step.state, history: addEntries(get().history, lines(get().ctx, before, action, step.events), () => ++entryId) });
+        set({ shown: step.state, history: addEntries(get().history, describeAction(get().ctx, before, action, step.events), () => ++entryId) });
         if (step.events.some((e) => e.type === 'win') && !watching()) sfx(step.state.winner === 0 ? 'win' : 'lose');
       }
       set({ busy: false });
@@ -362,11 +362,16 @@ function stopClock() {
 
 // ───────────────────────── performing actions
 
-async function perform(actions: Action[]) {
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** How long the computer pauses between plays, so that each one can be followed. */
+const BEAT = 1100;
+
+async function perform(actions: Action[], gap = 0) {
   const mine = session;
   set({ busy: true, selection: null, forecast: null, pinned: null, swapping: false });
   refresh();
-  for (const action of actions) {
+  for (const [i, action] of actions.entries()) {
+    if (i && gap) await wait(gap);
     const { state, ctx } = get();
     if (!state || mine !== session) return;
     const step = advance(action, true);
@@ -374,7 +379,7 @@ async function perform(actions: Action[]) {
     set({ state: step.state });
     await stage!.play(step.events, step.state);
     if (mine !== session) return;
-    set({ shown: step.state, history: addEntries(get().history, lines(ctx, state, action, step.events), () => ++entryId) });
+    set({ shown: step.state, history: addEntries(get().history, describeAction(ctx, state, action, step.events), () => ++entryId) });
     if (step.events.some((e) => e.type === 'win')) sfx(step.state.winner === 0 ? 'win' : 'lose');
   }
   set({ busy: false });
@@ -391,16 +396,16 @@ async function runAction(actions: Action[]) {
   if (mine === session) autoEnd();
 }
 
-async function enemyTurn(pause = 320) {
+async function enemyTurn(pause = BEAT) {
   const mine = session;
   for (let guard = 0; guard < 60; guard++) {
     const { state, ctx } = get();
     if (mine !== session || !state || state.phase === 'over' || state.active !== 1) return;
     set({ busy: true });
-    await new Promise((r) => setTimeout(r, guard ? 320 : pause));
+    await wait(guard ? BEAT : pause);
     if (mine !== session) return;
     const actions = guard > 40 ? [{ type: 'endTurn' } as Action] : chooseActions(ctx, state, useApp.getState().difficulty);
-    await perform(actions);
+    await perform(actions, BEAT / 2); // a step, a breath, then the blow
     if (mine === session && get().state === state) await perform([{ type: 'endTurn' }]);
   }
 }
@@ -461,7 +466,7 @@ export function menuOptions() {
 }
 
 function forecastFor(sel: Extract<Selection, { kind: 'unit' }>, targetUid: number): Forecast | null {
-  const { ctx } = get();
+  const ctx = withoutLuck(get().ctx);
   const { state: s, unit } = standing(sel);
   const target = unitById(s, targetUid);
   if (!target || !attackTargets(ctx, s, unit).some((t) => t.uid === targetUid)) return null;
@@ -680,18 +685,26 @@ export function startDrag(cardId: string, king: boolean, x: number, y: number, t
     release();
     set({ selection: myTurn() ? { kind: 'hand', cardId, target: null } : null });
   }
-  set({ drag: { cardId, king, x, y, lean: 0, touch, over: null }, pinned: null, hoverCard: null, swapping: false });
+  set({ drag: { cardId, king, x, y, lean: 0, touch, over: null, swap: false }, pinned: null, hoverCard: null, held: null, swapping: false });
   sfx('select');
   refresh();
+}
+
+/** Is the pointer on the Swap button, or near enough to mean it? */
+function onSwap(x: number, y: number) {
+  const r = document.querySelector('.commands .swap')?.getBoundingClientRect();
+  return !!r && x > r.left - 28 && x < r.right + 28 && y > r.top - 12 && y < r.bottom + 40;
 }
 
 export function moveDrag(x: number, y: number) {
   const { drag } = get();
   if (!drag) return;
-  const tile = stage?.tileAt(x, y) ?? null;
+  const swap = !drag.king && canSwap() && onSwap(x, y);
+  const tile = swap ? null : (stage?.tileAt(x, y) ?? null);
   const over = dropAction(drag.cardId, drag.king, tile) ? tile : null;
   const lean = Math.max(-12, Math.min(12, drag.lean * 0.6 + (x - drag.x) * 0.5));
-  set({ drag: { ...drag, x, y, lean, over } });
+  if (swap && !drag.swap) sfx('select');
+  set({ drag: { ...drag, x, y, lean, over, swap } });
   if (!same(over, get().hover)) {
     set({ hover: over });
     refresh();
@@ -704,7 +717,8 @@ export function endDrag(drop: boolean, rect: DOMRect | null) {
   if (!drag) return;
   const action = drop ? dropAction(drag.cardId, drag.king, drag.over) : null;
   set({ drag: null, hover: null });
-  if (action) {
+  if (drop && drag.swap) swapCard(drag.cardId);
+  else if (action) {
     if (rect) stage?.setHandOrigin(rect);
     void runAction([action]);
   } else {
@@ -727,6 +741,29 @@ function hoverTile(tile: Tile | null) {
 
 export function hoverHand(cardId: string | null) {
   set({ hoverCard: cardId ? { cardId } : null });
+}
+
+/** A finger came to rest on a card: show it large until it lifts. */
+export function holdCard(ref: PreviewRef) {
+  sfx('select');
+  set({ held: ref });
+}
+
+/** The same for a card standing on the board, which also shows how far it goes. False on an empty tile. */
+export function holdTile(tile: Tile | null) {
+  const { shown, drag } = get();
+  const u = tile && shown && !drag ? unitAt(shown, tile.x, tile.y) : undefined;
+  if (!u) return false;
+  holdCard({ cardId: u.cardId, uid: u.uid });
+  set({ hover: tile });
+  refresh();
+  return true;
+}
+
+export function releaseHold() {
+  if (!get().held) return;
+  set({ held: null, hover: null });
+  refresh();
 }
 
 export function clickHand(cardId: string, element: HTMLElement) {
@@ -782,11 +819,10 @@ export function pressSwap() {
 // ───────────────────────── history
 
 export function hoverHistory(entry: HistoryEntry | null) {
-  set({ hoverCard: entry?.cardId ? { cardId: entry.cardId, entry: entry.id } : null });
+  set({ hoverCard: entry ? { cardId: entry.cardId, entry: entry.id } : null });
 }
 
 export function clickHistory(entry: HistoryEntry) {
-  if (!entry.cardId) return;
   release();
   set({ pinned: { cardId: entry.cardId, entry: entry.id } });
   refresh();

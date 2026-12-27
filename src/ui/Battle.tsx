@@ -9,8 +9,8 @@ import type { Side } from '../engine/types';
 import type { Stage } from '../scene/stage';
 import { useApp } from '../store/app';
 import {
-  cancel, canSwap, chooseMenu, clearPinned, clickHand, confirm, endDrag, endTurn, hoverHand, leaveBattle, menuOptions, moveDrag, pressSwap,
-  refresh, startBattle, startDrag, TURN_WARNING, useBattle,
+  cancel, canSwap, chooseMenu, clearPinned, clickHand, confirm, endDrag, endTurn, holdCard, hoverHand, leaveBattle, menuOptions, moveDrag, pressSwap,
+  refresh, releaseHold, startBattle, startDrag, TURN_WARNING, useBattle,
 } from '../store/battle';
 import { Art, CardFace } from './CardFace';
 import { rich } from './marks';
@@ -31,17 +31,22 @@ export function handCardWidth(w: number, h: number) {
   return Math.round(w < 700 ? Math.min(w / 5.1, h * 0.12) : Math.min(150, Math.max(84, h * 0.155)));
 }
 
-/** Press a card and pull: past a few pixels it leaves the hand and follows the pointer onto the board. */
+/**
+ * Press a card and pull: past a few pixels it leaves the hand and follows the pointer, onto the board
+ * or onto Swap. A finger that stays still instead opens the card to be read.
+ */
 function useCardDrag() {
-  const press = useRef<{ id: string; king: boolean; x: number; y: number; dragging: boolean } | null>(null);
-  const dragged = useRef(false);
+  const press = useRef<{ id: string; king: boolean; x: number; y: number; dragging: boolean; held: boolean; timer?: ReturnType<typeof setTimeout> } | null>(null);
+  const dragged = useRef(false); // the click that follows a drag or a hold is not a click
 
   useEffect(() => {
     const move = (e: PointerEvent) => {
       const p = press.current;
       if (!p) return;
       if (!p.dragging) {
-        if (Math.hypot(e.clientX - p.x, e.clientY - p.y) < 9) return;
+        if (Math.hypot(e.clientX - p.x, e.clientY - p.y) < (p.held ? 24 : 9)) return;
+        clearTimeout(p.timer);
+        releaseHold();
         p.dragging = true;
         startDrag(p.id, p.king, e.clientX, e.clientY, e.pointerType !== 'mouse');
       }
@@ -50,10 +55,12 @@ function useCardDrag() {
     const up = (e: PointerEvent) => {
       const p = press.current;
       press.current = null;
-      if (!p?.dragging) return;
-      // the click that follows a drag is not a click
+      if (!p) return;
+      clearTimeout(p.timer);
+      if (p.held) releaseHold();
+      if (!p.dragging && !p.held) return;
       dragged.current = true;
-      setTimeout(() => (dragged.current = false), 0);
+      if (!p.dragging) return;
       const ghost = document.querySelector('.ghost-card .card');
       endDrag(e.type === 'pointerup', ghost?.getBoundingClientRect() ?? null);
     };
@@ -70,7 +77,15 @@ function useCardDrag() {
   return {
     handlers: (id: string, king: boolean) => ({
       onPointerDown: (e: React.PointerEvent) => {
-        if (e.button === 0) press.current = { id, king, x: e.clientX, y: e.clientY, dragging: false };
+        if (e.button !== 0) return;
+        dragged.current = false;
+        const p: NonNullable<typeof press.current> = { id, king, x: e.clientX, y: e.clientY, dragging: false, held: false };
+        if (e.pointerType !== 'mouse')
+          p.timer = setTimeout(() => {
+            p.held = true;
+            holdCard({ cardId: id });
+          }, 320);
+        press.current = p;
       },
     }),
     click: (run: () => void) => !dragged.current && run(),
@@ -85,12 +100,38 @@ export function Battle({ stage }: { stage: Stage }) {
   const cardW = handCardWidth(w, h);
   const wide = w >= 900;
 
-  // keep the camera's board clear of the HUD
+  // keep the camera's board clear of the two bars, whatever height they come out at
+  const top = useRef<HTMLElement>(null);
+  const dock = useRef<HTMLElement>(null);
+  const [bars, setBars] = useState([64, 180]);
+  const inBattle = !!state;
   useEffect(() => {
-    // room for the history on the left and the card on the right; nothing that happens in a turn moves the view
-    stage.setInsets({ top: wide ? 76 : 92, bottom: cardW * 1.4 + (wide ? 92 : 84), left: wide ? 250 : 42, right: wide ? 250 : 6 });
+    if (!top.current || !dock.current) return;
+    const watch = new ResizeObserver(() => setBars([top.current!.offsetHeight, dock.current!.offsetHeight]));
+    watch.observe(top.current, { box: 'border-box' });
+    watch.observe(dock.current, { box: 'border-box' });
+    return () => watch.disconnect();
+  }, [inBattle]);
+  useEffect(() => {
+    // Wide screens keep room for the log on the left and the card on the right; phones lay the log out in
+    // a row under the top bar. 40 is the line of instructions. Nothing in a turn moves the view.
+    stage.setInsets({ top: bars[0] + (wide ? 6 : 52), bottom: bars[1] + 40, left: wide ? 250 : 6, right: wide ? 250 : 6 });
     return () => stage.setInsets({ top: 0, bottom: 0, left: 0, right: 0 });
-  }, [stage, cardW, wide]);
+  }, [stage, bars, wide]);
+
+  // fingers and mice read cards differently
+  useEffect(() => {
+    const on = (e: PointerEvent) => useBattle.setState({ touch: e.pointerType !== 'mouse' });
+    window.addEventListener('pointerdown', on, true);
+    // a held card closes even if what was being held has since left the screen
+    window.addEventListener('pointerup', releaseHold);
+    window.addEventListener('pointercancel', releaseHold);
+    return () => {
+      window.removeEventListener('pointerdown', on, true);
+      window.removeEventListener('pointerup', releaseHold);
+      window.removeEventListener('pointercancel', releaseHold);
+    };
+  }, []);
 
   useEffect(() => {
     stage.duels = duels;
@@ -121,38 +162,47 @@ export function Battle({ stage }: { stage: Stage }) {
   else if (online && state.phase === 'placeKing' && !placing) hint = 'Waiting for your rival';
   else if (placing) hint = 'Drag your king onto your front row';
   else if (ending) hint = 'Nothing left to do. Ending your turn';
+  else if (drag?.swap) hint = 'Let go to swap';
   else if (swapping) hint = 'Pick a card to swap';
   else if (selectedCard && selectedCard.cost > me.coins) hint = `${selectedCard.name} needs ${selectedCard.cost} coins`;
   else if (selectedCard) hint = selectedCard.type === 'item' ? 'Choose a target' : 'Choose a tile next to an ally';
   else if (selection?.kind === 'unit' && selection.mode === 'move') hint = 'Choose where to move';
   else if (selection?.kind === 'unit' && selection.mode === 'attack' && selection.target === null) hint = 'Choose an enemy';
 
-  return (
-    <div className={`battle ${watching ? 'spectating' : ''}`} style={{ ['--hand-w' as string]: `${cardW}px` }}>
-      <header>
-        <LeaveButton />
-        <KingBar side={1} />
-        <div className="toggles">
-          <button className="icon-btn" onClick={() => openSettings(true)} title="Settings">
-            <IconSettings />
-          </button>
-        </div>
-      </header>
+  const swappable = !!drag && !drag.king && canSwap();
 
-      {clock !== null && !over && (
-        <div className={`turn-clock ${clock <= 5 ? 'urgent' : ''}`} role="timer" aria-label="Time left in your turn">
-          <div>
-            <i style={{ width: `${(clock / TURN_WARNING) * 100}%` }} />
-          </div>
-          <b>{Math.ceil(clock)}</b>
+  return (
+    <div
+      className={`battle ${watching ? 'spectating' : ''}`}
+      style={{ ['--hand-w' as string]: `${cardW}px`, ['--top-h' as string]: `${bars[0]}px`, ['--dock-h' as string]: `${bars[1]}px` }}
+      onContextMenu={(e) => e.preventDefault()}
+    >
+      {/* the rival along the top */}
+      <header className="topbar" ref={top}>
+        <LeaveButton />
+        <div className="rival">
+          <KingBar side={1} />
+          {!watching && (
+            <div className="foe-info" title="Rival's coins and cards">
+              <span>
+                <IconCoinFilled /> {foe.coins}
+              </span>
+              <span>
+                <IconCards /> {foe.hand.length}
+              </span>
+            </div>
+          )}
         </div>
-      )}
+        <button className="icon-btn" onClick={() => openSettings(true)} title="Settings">
+          <IconSettings />
+        </button>
+      </header>
 
       <History />
       <Zooms stage={stage} wide={wide} />
       {drag && (
         <div
-          className={`ghost-card ${drag.touch ? 'touch' : ''} ${drag.over ? 'over' : ''}`}
+          className={`ghost-card ${drag.touch ? 'touch' : ''} ${drag.over ? 'over' : ''} ${drag.swap ? 'swap' : ''}`}
           style={{ left: drag.x, top: drag.y, ['--lean' as string]: `${drag.lean}deg` }}
         >
           <CardFace card={ctx.lib[drag.cardId]} ctx={ctx} />
@@ -169,17 +219,23 @@ export function Battle({ stage }: { stage: Stage }) {
         </div>
       )}
 
-      {hint && !busy && <div className="hint">{hint}</div>}
+      {/* one place for what to do next and how long is left */}
+      <div className="status">
+        {hint && !busy && <div className="hint">{hint}</div>}
+        {clock !== null && !over && (
+          <div className={`turn-clock ${clock <= 5 ? 'urgent' : ''}`} role="timer" aria-label="Time left in your turn">
+            <div>
+              <i style={{ width: `${(clock / TURN_WARNING) * 100}%` }} />
+            </div>
+            <b>{Math.ceil(clock)}</b>
+          </div>
+        )}
+      </div>
 
-      <footer onPointerDown={(e) => e.target === e.currentTarget && clearPinned()}>
+      {/* you along the bottom */}
+      <footer className="dock" ref={dock} onPointerDown={(e) => e.target === e.currentTarget && clearPinned()}>
         <div className="purse">
           <KingBar side={0} />
-          {!watching && (
-            <div className="coins" title="Your coins">
-              <IconCoinFilled />
-              <b key={me.coins}>{me.coins}</b>
-            </div>
-          )}
         </div>
         {watching && (
           <p className="watching">
@@ -223,7 +279,7 @@ export function Battle({ stage }: { stage: Stage }) {
         <div className="commands" hidden={watching}>
           {ctx.rules.cyclesPerTurn > 0 && (
             <button
-              className={`btn ghost small swap ${swapping || (selection?.kind === 'hand' && canSwap()) ? 'on' : ''}`}
+              className={`btn ghost small swap ${swapping || (selection?.kind === 'hand' && canSwap()) ? 'on' : ''} ${swappable ? 'target' : ''} ${drag?.swap ? 'drop' : ''}`}
               disabled={!canSwap()}
               onClick={pressSwap}
               title="Trade a card in your hand for a new draw"
@@ -241,13 +297,11 @@ export function Battle({ stage }: { stage: Stage }) {
             )}
           </button>
         </div>
-        <div className="foe-info" title="Enemy coins and cards" hidden={watching}>
-          <span>
-            <IconCoinFilled /> {foe.coins}
-          </span>
-          <span>
-            <IconCards /> {foe.hand.length}
-          </span>
+        <div className="bank" hidden={watching}>
+          <div className="coins" title="Your coins">
+            <IconCoinFilled />
+            <b key={me.coins}>{me.coins}</b>
+          </div>
         </div>
       </footer>
 
@@ -307,14 +361,14 @@ function Result() {
 }
 
 function KingBar({ side }: { side: Side }) {
-  const { shown, ctx, duel, online } = useBattle();
+  const { shown, ctx, online } = useBattle();
   const king = shown?.units.find((u) => u.owner === side && cardOf(ctx, u).type === 'king');
   const kingCard = shown ? ctx.lib[shown.players[side].kingId] : null;
   if (!shown || !kingCard) return null;
   const max = king ? maxLife(ctx, king) : kingCard.life;
   const life = king ? king.life : shown.phase === 'placeKing' ? max : 0;
   return (
-    <div className={`king-bar side-${side} ${duel ? 'hidden' : ''}`}>
+    <div className={`king-bar side-${side}`}>
       <Art card={kingCard} crop={kingCard.art.token} ratio={1} className="portrait" />
       <div>
         <h3>

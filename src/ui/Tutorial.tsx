@@ -16,8 +16,9 @@ export function Tutorial() {
       [
         `You gain ${rules.coinsPerTurn} coins every turn, and your hand refills to ${rules.handSize}. Coins you do not spend are kept.`,
         'Drag a card onto the board, or tap it and then a tile. New cards go next to one of yours, and most wait a turn before acting.',
+        'To read a card, press and hold it. With a mouse, just point at it.',
         'Items can be used on any valid target, then return to your deck.',
-        `You may swap ${rules.cyclesPerTurn === 1 ? 'one card' : `${rules.cyclesPerTurn} cards`} from your hand each turn.`,
+        `You may swap ${rules.cyclesPerTurn === 1 ? 'one card' : `${rules.cyclesPerTurn} cards`} from your hand each turn: drag it onto Swap.`,
       ],
     ],
     [
@@ -33,6 +34,8 @@ export function Tutorial() {
       [
         'An attack deals full strength.',
         'If the target can reach back, it counters with half its strength, rounded up.',
+        `Any blow may be a critical hit (${Math.round(rules.critChance * 100)}% chance, +${Math.round(rules.critBonus * 100)}% strength).`,
+        `An attack may be parried (${Math.round(rules.parryChance * 100)}% chance): it is blocked, and the defender counters if it can reach.`,
         'Tap an enemy to see the forecast before you commit.',
       ],
     ],

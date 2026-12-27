@@ -26,6 +26,10 @@ export function App() {
 
   const fancy = useApp((s) => s.fancy);
   useEffect(() => stage?.setFancy(fancy), [stage, fancy]);
+  const halfRate = useApp((s) => s.halfRate);
+  useEffect(() => {
+    if (stage) stage.frameCap = halfRate ? 30 : 0;
+  }, [stage, halfRate]);
 
   // on the menu, slide the diorama to the right of the title
   useEffect(() => {

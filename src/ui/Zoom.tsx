@@ -1,6 +1,7 @@
 /**
- * The large, readable copy of a card. It floats beside the card you point at; once you click one on a
- * wide screen it rests on the right, and whatever you point at next opens on the left to compare.
+ * The large, readable copy of a card. With a finger it shows for as long as you hold a card. With a
+ * mouse it floats beside the card you point at; once you click one on a wide screen it rests on the
+ * right, and whatever you point at next opens on the left to compare.
  */
 import { useEffect, useRef } from 'react';
 import { stat, statusesOf, unitById } from '../engine/query';
@@ -11,8 +12,11 @@ import { CardFace } from './CardFace';
 const same = (a: PreviewRef | null, b: PreviewRef | null) => !!a && !!b && a.cardId === b.cardId && a.uid === b.uid && a.entry === b.entry;
 
 export function Zooms({ stage, wide }: { stage: Stage; wide: boolean }) {
-  const { pinned, hoverCard, duel, drag, forecast, selection } = useBattle();
-  if (duel || drag || forecast) return null;
+  const { pinned, hoverCard, held, touch, duel, drag, forecast, selection } = useBattle();
+  if (duel || drag) return null;
+  if (held) return <Zoom key="held" of={held} stage={stage} wide={wide} held />;
+  // a tap chooses a card; only holding it opens it
+  if (touch || forecast) return null;
   // on a phone the command list needs the room
   if (!wide && selection?.kind === 'unit' && selection.mode !== 'move') return null;
 
@@ -56,7 +60,7 @@ function place(anchor: DOMRect, w: number, h: number, wide: boolean, onBoard: bo
   return [right + w <= vw - edge ? right : clampX(anchor.left - gap - w), clampY(anchor.top + anchor.height / 2 - h / 2)];
 }
 
-function Zoom({ of, dock, stage, wide }: { of: PreviewRef; dock?: 'left' | 'right'; stage: Stage; wide: boolean }) {
+function Zoom({ of, dock, stage, wide, held }: { of: PreviewRef; dock?: 'left' | 'right'; stage: Stage; wide: boolean; held?: boolean }) {
   const { shown, ctx, busy, history } = useBattle();
   const box = useRef<HTMLElement>(null);
   const card = ctx.lib[of.cardId];
@@ -89,7 +93,7 @@ function Zoom({ of, dock, stage, wide }: { of: PreviewRef; dock?: 'left' | 'righ
   return (
     <aside
       ref={box}
-      className={`zoom ${dock ? `dock ${dock}` : 'float'} ${unit ? 'on-board' : ''}`}
+      className={`zoom ${dock ? `dock ${dock}` : 'float'} ${unit ? 'on-board' : ''} ${held ? 'held' : ''}`}
       // tapping it on a phone puts it away
       onClick={wide ? undefined : dismissZoom}
     >

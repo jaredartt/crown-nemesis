@@ -1,4 +1,4 @@
-import type { Rules, StatusDef } from './types';
+import type { Ctx, Rules, StatusDef } from './types';
 
 const status = (s: Partial<StatusDef> & Pick<StatusDef, 'id' | 'name' | 'icon' | 'color'>): StatusDef => ({
   negative: true,
@@ -19,6 +19,9 @@ export const DEFAULT_RULES: Rules = {
   deckSize: 15,
   coinsPerTurn: 2,
   counterRatio: 0.5,
+  critChance: 0.05,
+  critBonus: 0.5,
+  parryChance: 0.05,
   cyclesPerTurn: 1,
   guardStatus: 'protected',
   statuses: [
@@ -38,3 +41,9 @@ export const DEFAULT_RULES: Rules = {
     status({ id: 'stunned', name: 'Stunned', icon: 'bolt', color: '#e8c547', blocksAction: true, expires: 'ownerTurnEnd', vfx: 'stars' }),
   ],
 };
+
+/**
+ * The same game with nothing left to chance. Forecasts and the computer opponent think with this, so
+ * neither can read the next roll of the dice.
+ */
+export const withoutLuck = (ctx: Ctx): Ctx => ({ ...ctx, rules: { ...ctx.rules, critChance: 0, parryChance: 0 } });

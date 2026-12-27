@@ -115,6 +115,9 @@ export interface Rules {
   deckSize: number; // cards besides the king
   coinsPerTurn: number;
   counterRatio: number;
+  critChance: number; // 0..1, rolled for every blow
+  critBonus: number; // extra strength of a critical hit, 0.5 = half as much again
+  parryChance: number; // 0..1, rolled for every attack: it is blocked, and answered with a counter
   cyclesPerTurn: number;
   guardStatus: string; // what an adjacent ally gets when a card spends its action on Protect
   statuses: StatusDef[];
@@ -177,6 +180,7 @@ export type Action =
   | { type: 'endTurn' };
 
 export type HitKind = 'attack' | 'counter' | 'ability' | 'status' | 'item';
+export type Luck = 'crit' | 'parry';
 
 export type GameEvent =
   | { type: 'turnStart'; side: Side; turn: number }
@@ -187,7 +191,7 @@ export type GameEvent =
   | { type: 'attack'; uid: number; target: number }
   | { type: 'ability'; uid: number; name: string; targets: number[]; passive: boolean }
   | { type: 'item'; side: Side; cardId: string; target: number }
-  | { type: 'hit'; from: number | null; to: number; amount: number; life: number; kind: HitKind; status?: string }
+  | { type: 'hit'; from: number | null; to: number; amount: number; life: number; kind: HitKind; status?: string; luck?: Luck }
   | { type: 'heal'; to: number; amount: number; life: number }
   | { type: 'status'; to: number; status: string; on: boolean }
   | { type: 'buff'; to: number; stat: StatName; amount: number }

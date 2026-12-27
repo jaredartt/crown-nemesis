@@ -11,7 +11,7 @@ const SLIDERS: [keyof Volumes, string][] = [
 ];
 
 export function Settings() {
-  const { volumes, setVolume, openSettings, duels, danger, fancy, toggle, player, openAccount, openTutorial, screen } = useApp();
+  const { volumes, setVolume, openSettings, duels, danger, fancy, halfRate, toggle, player, openAccount, openTutorial, screen } = useApp();
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -58,6 +58,19 @@ export function Settings() {
             <i />
           </button>
         ))}
+        <div className="choice" role="radiogroup" aria-label="Frame rate">
+          <span>Frame rate</span>
+          {(
+            [
+              [false, 'Max'],
+              [true, '30 fps'],
+            ] as const
+          ).map(([half, label]) => (
+            <button key={label} role="radio" aria-checked={halfRate === half} onClick={() => halfRate !== half && toggle('halfRate')}>
+              {label}
+            </button>
+          ))}
+        </div>
         <div className="row links">
           <button className="btn small" onClick={() => openTutorial(true)}>
             <IconSchool /> Tutorial

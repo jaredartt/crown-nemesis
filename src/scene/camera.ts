@@ -80,8 +80,18 @@ export class CameraRig {
       }
       if (hi < best.d) best = { d: hi, tz };
     }
-    this.homeTarget.set(0, 0, best.tz);
-    this.home.set(0, Math.sin(pitch) * best.d, best.tz + Math.cos(pitch) * best.d);
+    // a narrow screen has height to spare: share it evenly above and below the board
+    const d = best.d * 1.01;
+    let tz = best.tz;
+    let uneven = Infinity;
+    for (let t = -3; t <= 3; t += 0.05) {
+      if (!fits(d, t)) continue;
+      const ys = points.map((p) => ((1 - probe.copy(p).project(camera).y) / 2) * H);
+      const gap = Math.abs(Math.min(...ys) - insets.top - (H - insets.bottom - Math.max(...ys)));
+      if (gap < uneven) [uneven, tz] = [gap, t];
+    }
+    this.homeTarget.set(0, 0, tz);
+    this.home.set(0, Math.sin(pitch) * d, tz + Math.cos(pitch) * d);
   }
 
   shake(amount: number) {
