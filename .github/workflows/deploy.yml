@@ -1,4 +1,4 @@
-name: Deploy to GitHub Pages
+name: Publish game and server
 
 on:
   push:
@@ -30,8 +30,32 @@ jobs:
         with:
           path: dist
 
-  deploy:
+  # the server goes first, so a new game never meets an old server
+  server:
     needs: build
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    steps:
+      - if: env.CLOUDFLARE_API_TOKEN == ''
+        run: echo "::warning title=Online server not updated::Add a CLOUDFLARE_API_TOKEN secret to publish the server too."
+      - if: env.CLOUDFLARE_API_TOKEN != ''
+        uses: actions/checkout@v7
+      - if: env.CLOUDFLARE_API_TOKEN != ''
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - if: env.CLOUDFLARE_API_TOKEN != ''
+        working-directory: server
+        run: |
+          npm ci
+          npm run check
+          npm run deploy
+
+  deploy:
+    needs: server
     runs-on: ubuntu-latest
     environment:
       name: github-pages

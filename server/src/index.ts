@@ -23,6 +23,8 @@ interface Env extends ProviderIds {
   ALLOWED_ORIGINS: string;
   /** Optional secret: a Discord channel webhook where matches are announced. */
   DISCORD_WEBHOOK?: string;
+  /** A stamp of the code that is running, set by deploy.mjs. */
+  BUILD?: string;
 }
 
 const TURN_MS = 75_000; // the client gives 60 s; the rest covers animations and slow networks
@@ -44,6 +46,8 @@ function originAllowed(env: Env, origin: string | null) {
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
+    // asked by deploy.mjs, to leave an unchanged server alone
+    if (new URL(request.url).pathname === '/version') return Response.json({ build: env.BUILD ?? '' });
     const origin = request.headers.get('Origin');
     if (!originAllowed(env, origin)) return new Response('Not allowed', { status: 403 });
     const cors = {

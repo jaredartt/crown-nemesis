@@ -1,10 +1,19 @@
 /**
- * Publishes the server once nobody is mid-match, so no game is cut off.
- *   npm run deploy            waits for running matches to end
- *   npm run deploy -- --now   publishes at once
+ * Publishes the server once nobody is mid-match, so no game is cut off. Does nothing if the code that
+ * would be published is already running. A push to main runs this too (.github/workflows/deploy.yml).
+ *   npm run deploy              waits for running matches to end
+ *   npm run deploy -- --now     publishes at once
+ *   npm run deploy -- --force   publishes even if nothing changed
  */
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { mkdtempSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const HERE = fileURLToPath(new URL('.', import.meta.url));
+const wrangler = (args, stdio) => spawnSync('npx', ['wrangler', ...args], { cwd: HERE, stdio });
 
 const PATIENCE = 45 * 60_000;
 
@@ -29,6 +38,26 @@ const quiet = () =>
     };
   });
 
+/** Changes when the bundled code or its settings do; screens and styles don't reach it. */
+function stamp() {
+  const out = mkdtempSync(join(tmpdir(), 'crown-server-'));
+  const built = wrangler(['deploy', '--dry-run', '--outdir', out], 'pipe');
+  if (built.status !== 0) {
+    console.error(String(built.stderr));
+    process.exit(1);
+  }
+  return createHash('sha256').update(readFileSync(join(out, 'index.js'))).update(readFileSync(join(HERE, 'wrangler.jsonc'))).digest('hex').slice(0, 16);
+}
+
+const build = stamp();
+const running = await fetch(`${server()}/version`)
+  .then((r) => (r.ok ? r.json() : null))
+  .catch(() => null);
+if (running?.build === build && !process.argv.includes('--force')) {
+  console.log('The server is already up to date.');
+  process.exit(0);
+}
+
 if (!process.argv.includes('--now')) {
   try {
     await quiet();
@@ -37,4 +66,4 @@ if (!process.argv.includes('--now')) {
     process.exit(1);
   }
 }
-process.exit(spawnSync('npx', ['wrangler', 'deploy'], { stdio: 'inherit' }).status ?? 1);
+process.exit(wrangler(['deploy', '--var', `BUILD:${build}`], 'inherit').status ?? 1);
