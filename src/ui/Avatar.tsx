@@ -27,6 +27,16 @@ export function AvatarButton({ fallback, large }: { fallback: string; large?: bo
   );
 }
 
+/**
+ * Where a face sits in the lattice: rows of four with rows of three set into their gaps. Each face spans
+ * two of the eight columns and two half-height rows, so neighbouring rhombi share their slopes.
+ */
+function seat(i: number) {
+  const n = i % 7;
+  const short = n >= 4;
+  return { gridRow: `${Math.floor(i / 7) * 2 + (short ? 2 : 1)} / span 2`, gridColumn: `${short ? (n - 4) * 2 + 2 : n * 2 + 1} / span 2` };
+}
+
 export function AvatarPicker() {
   const avatar = useApp((s) => s.avatar);
   const close = () => useApp.getState().openAvatar(false);
@@ -47,11 +57,13 @@ export function AvatarPicker() {
           </button>
         </header>
         <div className="faces">
-          {Object.values(ONLINE_CTX.lib).map((card) => (
-            <button key={card.id} className={card.id === avatar ? 'on' : ''} onClick={() => chooseAvatar(card.id)} aria-label={card.name} aria-pressed={card.id === avatar} title={card.name}>
-              <Avatar card={card} />
-            </button>
-          ))}
+          <div>
+            {Object.values(ONLINE_CTX.lib).map((card, i) => (
+              <button key={card.id} style={seat(i)} className={card.id === avatar ? 'on' : ''} onClick={() => chooseAvatar(card.id)} aria-label={card.name} aria-pressed={card.id === avatar} title={card.name}>
+                <Avatar card={card} />
+              </button>
+            ))}
+          </div>
         </div>
       </div>
     </div>

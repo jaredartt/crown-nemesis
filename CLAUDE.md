@@ -45,3 +45,4 @@ A change the owner asks for is meant to end up live. If this session works on a 
 - `public/` holds the finished art and models. The original drawings are not in this repository.
 - `blender/` rebuilds the scenery and needs Blender. It is not needed to build the game.
 - When changing the shape of saved data, raise `DATA_VERSION` and migrate in `src/store/migrate.ts`.
+- If graphify is installed (`~/.local/bin/graphify`), ask the code map before searching by hand: `graphify query "…"` or `graphify affected "name"`, and run `graphify update .` after changing code. The map lives in `graphify-out/`, which is not committed.

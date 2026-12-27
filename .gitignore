@@ -10,3 +10,4 @@ blender/renders/
 server/node_modules/
 server/.wrangler/
 .env.local
+graphify-out/
