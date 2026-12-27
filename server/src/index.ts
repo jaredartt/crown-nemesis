@@ -6,19 +6,23 @@
 import { DurableObject } from 'cloudflare:workers';
 import { apply, newGame } from '../../src/engine/game';
 import type { Action, GameState, Side } from '../../src/engine/types';
+import { identify, type ProviderIds } from './signin';
 import {
   CARDS_VERSION, ONLINE_CTX, validDeck,
-  type Account, type ClientMessage, type Deck, type LiveMatch, type MatchSetup, type OverReason, type ServerMessage,
+  type Account, type ClientMessage, type Deck, type LiveMatch, type MatchSetup, type OverReason, type Provider, type ServerMessage,
 } from '../../src/net/protocol';
 
-interface Env {
+interface Env extends ProviderIds {
   HUB: DurableObjectNamespace<Hub>;
   ALLOWED_ORIGINS: string;
+  /** Optional secret: a Discord channel webhook where matches are announced. */
+  DISCORD_WEBHOOK?: string;
 }
 
 const TURN_MS = 75_000; // the client gives 60 s; the rest covers animations and slow networks
 const AWAY_MS = 45_000; // how long a player may be disconnected
 const NAME = /^[A-Za-z0-9_]{3,16}$/;
+const SEEKING_EVERY = 10 * 60_000; // how often one player's search is announced
 
 function originAllowed(env: Env, origin: string | null) {
   if (!origin) return false;
@@ -40,17 +44,23 @@ export default {
     const hub = env.HUB.get(env.HUB.idFromName('hub'));
     if (request.headers.get('Upgrade') === 'websocket') return hub.fetch(request);
     const path = new URL(request.url).pathname;
-    if (request.method !== 'POST' || (path !== '/api/register' && path !== '/api/login')) return new Response('Not found', { status: 404, headers: cors });
+    if (request.method !== 'POST' || !['/api/register', '/api/login', '/api/oauth'].includes(path)) return new Response('Not found', { status: 404, headers: cors });
     const text = await request.text();
-    if (text.length > 2000) return new Response('Too large', { status: 413, headers: cors });
-    let body: { name?: unknown; password?: unknown } = {};
+    if (text.length > 4000) return new Response('Too large', { status: 413, headers: cors });
+    let body: { name?: unknown; password?: unknown; provider?: unknown; token?: unknown; nonce?: unknown; session?: unknown } = {};
     try {
       body = JSON.parse(text);
     } catch {
       /* handled below as missing fields */
     }
     const ip = request.headers.get('CF-Connecting-IP') ?? 'local';
-    const result = await hub.account(path === '/api/register', String(body.name ?? ''), String(body.password ?? ''), ip);
+    let result;
+    if (path === '/api/oauth') {
+      const identity = await identify(env, body.provider as Provider, String(body.token ?? ''), String(body.nonce ?? ''));
+      result = identity
+        ? await hub.external(identity, body.name ? String(body.name) : '', body.session ? String(body.session) : '', ip)
+        : { error: 'That sign-in did not work. Try again.' };
+    } else result = await hub.account(path === '/api/register', String(body.name ?? ''), String(body.password ?? ''), ip);
     return Response.json(result, { status: 'error' in result ? 400 : 200, headers: cors });
   },
 };
@@ -87,6 +97,7 @@ async function derive(password: string, salt: string) {
 export class Hub extends DurableObject<Env> {
   private games = new Map<string, GameState>(); // rebuilt from the actions after a nap
   private tries = new Map<string, { n: number; until: number }>();
+  private seeking = new Map<string, number>(); // when each search was last announced
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -94,6 +105,7 @@ export class Hub extends DurableObject<Env> {
     sql.exec(`CREATE TABLE IF NOT EXISTS players (key TEXT PRIMARY KEY, name TEXT, salt TEXT, hash TEXT, rating INTEGER, wins INTEGER, losses INTEGER)`);
     sql.exec(`CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, key TEXT, created INTEGER)`);
     sql.exec(`CREATE TABLE IF NOT EXISTS matches (id TEXT PRIMARY KEY, data TEXT)`);
+    sql.exec(`CREATE TABLE IF NOT EXISTS identities (id TEXT PRIMARY KEY, key TEXT)`);
   }
 
   // ── accounts
@@ -104,7 +116,63 @@ export class Hub extends DurableObject<Env> {
 
   private profile(key: string): Account | null {
     const p = this.player(key);
-    return p ? { name: p.name, rating: p.rating, wins: p.wins, losses: p.losses } : null;
+    if (!p) return null;
+    const linked = this.ctx.storage.sql
+      .exec<{ id: string }>('SELECT id FROM identities WHERE key = ?', key)
+      .toArray()
+      .map((r) => r.id.split(':')[0] as Provider);
+    return { name: p.name, rating: p.rating, wins: p.wins, losses: p.losses, linked };
+  }
+
+  private async open(key: string) {
+    const token = random(32);
+    this.ctx.storage.sql.exec('INSERT INTO sessions VALUES (?, ?, ?)', await sha(token), key, Date.now());
+    return { token, me: this.profile(key)! };
+  }
+
+  private async sessionKey(token: string) {
+    return this.ctx.storage.sql.exec<{ key: string }>('SELECT key FROM sessions WHERE token = ?', await sha(token)).toArray()[0]?.key;
+  }
+
+  /**
+   * Sign in with Google or Discord, already verified. Signed in already, it is added to your account;
+   * otherwise it opens the account it belongs to, or creates one under the name you choose.
+   */
+  async external(identity: string, name: string, session: string, ip: string): Promise<{ token: string; me: Account } | { needName: true } | { error: string }> {
+    if (this.limited(ip)) return { error: 'Too many tries. Wait a minute.' };
+    const signedIn = session ? await this.sessionKey(session) : undefined;
+    const sql = this.ctx.storage.sql;
+    const owner = () => sql.exec<{ key: string }>('SELECT key FROM identities WHERE id = ?', identity).toArray()[0]?.key;
+    if (signedIn) {
+      if (owner() && owner() !== signedIn) return { error: 'That sign-in already belongs to another player.' };
+      sql.exec('INSERT OR REPLACE INTO identities VALUES (?, ?)', identity, signedIn);
+      return { token: session, me: this.profile(signedIn)! };
+    }
+    const known = owner();
+    if (known) return this.open(known);
+    if (!name) return { needName: true };
+    if (!NAME.test(name)) return { error: 'Names are 3 to 16 letters, numbers or _.' };
+    const key = name.toLowerCase();
+    if (this.player(key)) return { error: 'That name is taken.' };
+    // no password: the hash is left empty, which no password can match
+    sql.exec('INSERT INTO players VALUES (?, ?, ?, ?, 1000, 0, 0)', key, name, '', '');
+    sql.exec('INSERT INTO identities VALUES (?, ?)', identity, key);
+    return this.open(key);
+  }
+
+  // ── Discord announcements
+
+  private tell(content: string) {
+    const url = this.env.DISCORD_WEBHOOK;
+    if (!url) return;
+    this.ctx.waitUntil(
+      // no pings, whatever a player calls themselves
+      fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ content, allowed_mentions: { parse: [] } }) }).catch(() => undefined),
+    );
+  }
+
+  private shown(key: string) {
+    return this.player(key).name.replace(/_/g, '\\_');
   }
 
   private limited(ip: string) {
@@ -131,9 +199,7 @@ export class Hub extends DurableObject<Env> {
       this.ctx.storage.sql.exec('INSERT INTO players VALUES (?, ?, ?, ?, 1000, 0, 0)', key, name, salt, hash);
       row = this.player(key);
     } else if (!row || (await derive(password, row.salt)) !== row.hash) return { error: 'Wrong name or password.' };
-    const token = random(32);
-    this.ctx.storage.sql.exec('INSERT INTO sessions VALUES (?, ?, ?)', await sha(token), key, Date.now());
-    return { token, me: this.profile(key)! };
+    return this.open(key);
   }
 
   // ── sockets
@@ -272,6 +338,10 @@ export class Hub extends DurableObject<Env> {
     const rival = this.sockets((s) => !!s.queued && s.name !== name)[0];
     if (!rival) {
       this.sit(ws, { name, queued: clean });
+      if (Date.now() - (this.seeking.get(name) ?? 0) > SEEKING_EVERY) {
+        this.seeking.set(name, Date.now());
+        this.tell(`⚔️ **${this.shown(name)}** is looking for a match: https://crownnemesis.com`);
+      }
       return this.send(ws, { t: 'queued' });
     }
     const theirs = this.seat(rival);
@@ -297,6 +367,7 @@ export class Hub extends DurableObject<Env> {
       this.sit(socket, { name: people[i], match: match.id, side: i as Side });
       this.send(socket, { t: 'start', side: i as Side, ...match.setup });
     });
+    this.tell(`🔵 **${this.shown(people[0])}** (${profiles[0].rating}) vs 🔴 **${this.shown(people[1])}** (${profiles[1].rating}) has started. Watch at https://crownnemesis.com`);
     this.publish();
     await this.schedule();
   }
@@ -335,6 +406,7 @@ export class Hub extends DurableObject<Env> {
     sql.exec('UPDATE players SET rating = MAX(100, rating - ?), losses = losses + 1 WHERE key = ?', gain, lost.key);
     sql.exec('DELETE FROM matches WHERE id = ?', m.id);
     this.games.delete(m.id);
+    this.tell(`🏆 **${this.shown(won.key)}** beat **${this.shown(lost.key)}** (+${gain})`);
     const ratings = m.players.map((k) => this.player(k).rating) as [number, number];
     for (const ws of this.sockets((s) => s.match === m.id)) {
       const seat = this.seat(ws);

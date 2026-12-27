@@ -15,7 +15,7 @@ export function Account() {
       <form
         className="sheet account"
         role="dialog"
-        aria-label={player ? 'Change player name' : 'Create your account'}
+        aria-label={player ? 'Change player name' : 'Choose your name'}
         onSubmit={(e) => {
           e.preventDefault();
           if (ok) setPlayer(name);
@@ -29,7 +29,7 @@ export function Account() {
             </button>
           )}
         </header>
-        <p>{player ? 'Choose the name other players will see.' : 'Choose a player name to create your account.'}</p>
+        <p>{player ? 'Choose the name other players will see.' : 'Choose a player name to start.'}</p>
         <input
           className="field"
           value={name}
@@ -43,7 +43,7 @@ export function Account() {
         />
         <small>3 to 16 letters, numbers or _</small>
         <button className="btn primary" disabled={!ok}>
-          {player ? 'Save' : 'Create account'} <IconArrowRight />
+          {player ? 'Save' : 'Start playing'} <IconArrowRight />
         </button>
       </form>
     </div>

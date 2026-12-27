@@ -1,6 +1,7 @@
 /** The line to the game server: signing in, finding a rival, watching. Reconnects by itself. */
 import { create } from 'zustand';
 import { SERVER, online } from './config';
+import type { SignInReturn } from './oauth';
 import {
   CARDS_VERSION, type Account, type ClientMessage, type Deck, type LiveMatch, type ServerMessage,
 } from './protocol';
@@ -11,9 +12,10 @@ interface NetState {
   searching: boolean;
   matches: LiveMatch[];
   notice: string; // the last thing the server complained about
+  returned: SignInReturn | null; // back from Google or Discord, and a player name is still needed
 }
 
-export const useNet = create<NetState>(() => ({ connected: false, me: null, searching: false, matches: [], notice: '' }));
+export const useNet = create<NetState>(() => ({ connected: false, me: null, searching: false, matches: [], notice: '', returned: null }));
 const set = useNet.setState;
 
 type MatchMessage = Extract<ServerMessage, { t: 'start' | 'watching' | 'action' | 'resync' | 'over' }>;
@@ -104,6 +106,34 @@ export async function signIn(create: boolean, name: string, password: string): P
     reconnect();
     return null;
   } catch {
+    return 'The server cannot be reached. Try again in a moment.';
+  }
+}
+
+/** Finish a Google or Discord sign-in. Returns what went wrong, or null. */
+export async function finishSignIn(returned: SignInReturn, name?: string): Promise<string | null> {
+  try {
+    const res = await fetch(`${SERVER}/api/oauth`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ provider: returned.provider, token: returned.token, nonce: returned.nonce, name, session: returned.link ? token() : undefined }),
+    });
+    const data = (await res.json()) as { token?: string; me?: Account; needName?: boolean; error?: string };
+    if (data.needName) {
+      set({ returned });
+      return null;
+    }
+    if (!res.ok || !data.token) {
+      // a taken or badly formed name can be typed again; anything else starts over
+      if (!name) set({ returned: null, notice: data.error ?? 'Signing in did not work.' });
+      return data.error ?? 'Signing in did not work.';
+    }
+    localStorage.setItem(KEY, data.token);
+    set({ me: data.me ?? null, notice: '', returned: null });
+    reconnect();
+    return null;
+  } catch {
+    set({ returned: null, notice: 'The server cannot be reached. Try again in a moment.' });
     return 'The server cannot be reached. Try again in a moment.';
   }
 }

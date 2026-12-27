@@ -48,7 +48,19 @@ npx vite-node server/e2e.ts        # from the root: two players and a watcher pl
 npx vite-node server/bot.ts        # from the root: an opponent to try the screens against
 ```
 
-**Deploy the server again whenever cards or rules change** (`npm run deploy` in `server/`, signed in to its Cloudflare account), or online matches will refuse to start.
+**Deploy the server again whenever cards or rules change** (`npm run deploy` in `server/`, signed in to its Cloudflare account), or online matches will refuse to start. It waits for running matches to end first (`-- --now` skips the wait). Players with the game open are asked to update once they are not in a match.
+
+### Sign in with Google or Discord
+
+The buttons appear once their public ids are set in both `.env.production` (`VITE_GOOGLE_CLIENT_ID`, `VITE_DISCORD_CLIENT_ID`) and `server/wrangler.jsonc`. No client secret is used.
+
+- **Google:** in Google Cloud, create an OAuth client of type *Web application* with `https://crownnemesis.com` as an authorised JavaScript origin and `https://crownnemesis.com/` as a redirect URI.
+- **Discord:** in the Developer Portal, create an application and add `https://crownnemesis.com/` under OAuth2 → Redirects. The implicit grant must be allowed.
+
+### Your Discord server
+
+- Set `VITE_DISCORD_INVITE` to an invite link to show a Discord button in the menu.
+- To have matches announced in a channel, create a webhook there and add it as a secret named `DISCORD_WEBHOOK` to the Worker (Cloudflare dashboard → the worker → Settings → Variables and Secrets). Keep the address out of this repository.
 
 ## Project layout
 

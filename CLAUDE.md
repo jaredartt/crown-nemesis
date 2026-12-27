@@ -39,7 +39,8 @@ A change the owner asks for is meant to end up live. If this session works on a 
 
 - `src/engine/` has no UI code; change rules there and cover them in `tests/`.
 - Card edits made in the Workshop are saved in the player's browser. To change a card for everyone, edit `src/data/cards.ts`.
-- `server/` is the online server (accounts, Ranked, Watch). Pushing does not deploy it: see README → Online play, and redeploy it after changing cards or rules.
+- `server/` is the online server (accounts, Ranked, Watch). Pushing does not deploy it: see README → Online play, and redeploy it (`npm run deploy` there, which waits for running matches) after changing cards, rules or the server.
+- A player is never interrupted mid-match, by an update or anything else.
 - The Workshop button only shows to the player named `jaredartt`.
 - `public/` holds the finished art and models. The original drawings are not in this repository.
 - `blender/` rebuilds the scenery and needs Blender. It is not needed to build the game.

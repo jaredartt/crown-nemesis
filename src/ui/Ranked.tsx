@@ -1,7 +1,8 @@
 /** Ranked: sign in, pick a deck and wait for a rival. */
-import { IconArrowRight, IconLogout, IconSwords, IconX } from '@tabler/icons-react';
+import { IconArrowRight, IconBrandDiscord, IconBrandGoogle, IconLogout, IconSwords, IconX } from '@tabler/icons-react';
 import { useEffect, useMemo, useState } from 'react';
-import { connect, findMatch, signIn, signOut, stopSearching, useNet } from '../net/client';
+import { connect, findMatch, finishSignIn, signIn, signOut, stopSearching, useNet } from '../net/client';
+import { NAMES, PROVIDERS, startSignIn, type SignInReturn } from '../net/oauth';
 import { ONLINE_CTX, validDeck } from '../net/protocol';
 import { useApp } from '../store/app';
 import { NAME_RULE } from './Account';
@@ -9,7 +10,7 @@ import { Art } from './CardFace';
 import { Page } from './Pages';
 
 export function Ranked() {
-  const { me, searching, connected, notice } = useNet();
+  const { me, searching, connected, notice, returned } = useNet();
   const { decks, activeDeck, selectDeck, go } = useApp();
   const deck = decks.find((d) => d.id === activeDeck) ?? decks[0];
   const playable = useMemo(() => validDeck(ONLINE_CTX, deck), [deck]);
@@ -26,7 +27,11 @@ export function Ranked() {
     <Page title="Ranked">
       <div className="empty">
         {!me ? (
-          <SignIn />
+          returned ? (
+            <ChooseName returned={returned} />
+          ) : (
+            <SignIn />
+          )
         ) : (
           <div className="sheet lobby">
             <header>
@@ -80,6 +85,12 @@ export function Ranked() {
             )}
             {notice && <p className="notice">{notice}</p>}
             <p className="fine">Online matches use the published cards. You have 60 seconds a turn.</p>
+            {!searching &&
+              PROVIDERS.filter((p) => !me.linked?.includes(p)).map((p) => (
+                <button key={p} className="quiet" onClick={() => startSignIn(p, true)}>
+                  {p === 'google' ? <IconBrandGoogle /> : <IconBrandDiscord />} Also sign in with {NAMES[p]}
+                </button>
+              ))}
             <button className="quiet" onClick={signOut}>
               <IconLogout /> Sign out
             </button>
@@ -90,7 +101,46 @@ export function Ranked() {
   );
 }
 
+/** First time with Google or Discord: the only thing left is what to be called. */
+function ChooseName({ returned }: { returned: SignInReturn }) {
+  const player = useApp((s) => s.player);
+  const setPlayer = useApp((s) => s.setPlayer);
+  const [name, setName] = useState(player);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const ok = NAME_RULE.test(name) && !busy;
+
+  return (
+    <form
+      className="sheet account"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        if (!ok) return;
+        setBusy(true);
+        const problem = await finishSignIn(returned, name);
+        setBusy(false);
+        if (problem) setError(problem);
+        else setPlayer(name);
+      }}
+    >
+      <header>
+        <h2>Your name</h2>
+        <button type="button" className="icon-btn" onClick={() => useNet.setState({ returned: null })} title="Cancel">
+          <IconX />
+        </button>
+      </header>
+      <p>Choose the name other players will see.</p>
+      <input className="field" value={name} onChange={(e) => setName(e.target.value.replace(/\s/g, '_'))} placeholder="Player name" maxLength={16} autoComplete="username" autoCapitalize="off" spellCheck={false} />
+      {error && <p className="notice">{error}</p>}
+      <button className="btn primary" disabled={!ok}>
+        Continue <IconArrowRight />
+      </button>
+    </form>
+  );
+}
+
 function SignIn() {
+  const notice = useNet((s) => s.notice);
   const player = useApp((s) => s.player);
   const setPlayer = useApp((s) => s.setPlayer);
   const [create, setCreate] = useState(true);
@@ -116,7 +166,14 @@ function SignIn() {
       <header>
         <h2>{create ? 'Create account' : 'Sign in'}</h2>
       </header>
-      <p>Ranked keeps your name and rating, so it needs a password.</p>
+      <p>Ranked keeps your name and rating, so it needs an account.</p>
+      {PROVIDERS.map((p) => (
+        <button key={p} type="button" className="btn" onClick={() => startSignIn(p, false)}>
+          {p === 'google' ? <IconBrandGoogle /> : <IconBrandDiscord />} Continue with {NAMES[p]}
+        </button>
+      ))}
+      {notice && <p className="notice">{notice}</p>}
+      {PROVIDERS.length > 0 && <p className="fine">or use a name and password</p>}
       <input className="field" value={name} onChange={(e) => setName(e.target.value.replace(/\s/g, '_'))} placeholder="Player name" maxLength={16} autoComplete="username" autoCapitalize="off" spellCheck={false} />
       <input className="field" type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Password (8 or more)" maxLength={100} autoComplete={create ? 'new-password' : 'current-password'} />
       {error && <p className="notice">{error}</p>}

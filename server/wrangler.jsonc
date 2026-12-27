@@ -3,7 +3,12 @@
   "name": "crown-nemesis",
   "main": "src/index.ts",
   "compatibility_date": "2026-09-01",
-  "vars": { "ALLOWED_ORIGINS": "https://crownnemesis.com,https://www.crownnemesis.com" },
+  "vars": {
+    "ALLOWED_ORIGINS": "https://crownnemesis.com,https://www.crownnemesis.com",
+    // public ids of the sign-in apps; empty keeps that button hidden
+    "GOOGLE_CLIENT_ID": "",
+    "DISCORD_CLIENT_ID": ""
+  },
   "durable_objects": { "bindings": [{ "name": "HUB", "class_name": "Hub" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Hub"] }]
 }

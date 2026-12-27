@@ -3,7 +3,8 @@ import { preloadIcons, loadImage } from '../scene/textures';
 import { Stage } from '../scene/stage';
 import { currentCtx, useApp } from '../store/app';
 import { attachStage } from '../store/battle';
-import { connect, hasSession } from '../net/client';
+import { connect, finishSignIn, hasSession } from '../net/client';
+import { takeReturn } from '../net/oauth';
 import { Account } from './Account';
 import { Battle } from './Battle';
 import { DeckBuilder } from './DeckBuilder';
@@ -13,6 +14,7 @@ import { Shop } from './Pages';
 import { Ranked } from './Ranked';
 import { Settings } from './Settings';
 import { Tutorial } from './Tutorial';
+import { Update } from './Update';
 import { Watch } from './Watch';
 import { Workshop } from './Workshop';
 
@@ -83,8 +85,10 @@ export function App() {
       setProgress(1);
       setTimeout(() => {
         if (!live) return;
-        useApp.getState().go('menu');
-        if (hasSession()) connect(); // a match left running is picked up again
+        const back = takeReturn(); // sent back by Google or Discord
+        useApp.getState().go(back ? 'ranked' : 'menu');
+        if (back) void finishSignIn(back);
+        else if (hasSession()) connect(); // a match left running is picked up again
       }, 350);
     })();
     return () => {
@@ -107,6 +111,7 @@ export function App() {
       {settingsOpen && <Settings />}
       {screen === 'menu' && (!player || accountOpen) && <Account />}
       {tutorialOpen && <Tutorial />}
+      <Update />
     </>
   );
 }

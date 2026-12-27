@@ -29,11 +29,14 @@ export function validDeck(ctx: Ctx, d: unknown): d is Deck {
   return deck.cards.every((id) => typeof id === 'string' && ctx.lib[id] && ctx.lib[id].type !== 'king' && !ctx.lib[id].token);
 }
 
+export type Provider = 'google' | 'discord';
+
 export interface Account {
   name: string;
   rating: number;
   wins: number;
   losses: number;
+  linked?: Provider[]; // other ways this player can sign in
 }
 
 export interface LiveMatch {

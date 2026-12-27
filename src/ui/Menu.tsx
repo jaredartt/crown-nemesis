@@ -1,10 +1,11 @@
 /** The front door. The line under the title says what the thing under your pointer does. */
 import {
-  IconArrowLeft, IconBuildingStore, IconCards, IconEye, IconHammer, IconPlayerPlayFilled, IconRobot, IconSettings, IconTrophy,
+  IconArrowLeft, IconBrandDiscord, IconBuildingStore, IconCards, IconEye, IconHammer, IconPlayerPlayFilled, IconRobot, IconSettings, IconTrophy,
 } from '@tabler/icons-react';
 import { useEffect, useState } from 'react';
 import type { Difficulty } from '../engine/ai';
 import { online } from '../net/config';
+import { DISCORD_INVITE } from '../net/oauth';
 import { currentCtx, deckProblem, isAdmin, useApp } from '../store/app';
 import { startBattle } from '../store/battle';
 
@@ -77,6 +78,11 @@ export function Menu() {
               <button className="btn big" onClick={() => openSettings(true)} aria-label="Settings" {...tip('Settings: sound, graphics and the tutorial.')}>
                 <IconSettings />
               </button>
+              {DISCORD_INVITE && (
+                <a className="btn big" href={DISCORD_INVITE} target="_blank" rel="noopener noreferrer" aria-label="Discord" {...tip('Join the Crown Nemesis Discord server.')}>
+                  <IconBrandDiscord />
+                </a>
+              )}
               {isAdmin(player) && (
                 <button className="btn big" onClick={() => go('workshop')} aria-label="Workshop" {...tip('Workshop: edit cards, abilities and rules.')}>
                   <IconHammer />
