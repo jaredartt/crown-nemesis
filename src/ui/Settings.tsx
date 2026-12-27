@@ -81,6 +81,9 @@ export function Settings() {
             </button>
           )}
         </div>
+        <a className="quiet" href="privacy.html" target="_blank" rel="noopener">
+          Privacy
+        </a>
       </div>
     </div>
   );

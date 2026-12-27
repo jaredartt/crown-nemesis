@@ -6,7 +6,7 @@
   "vars": {
     "ALLOWED_ORIGINS": "https://crownnemesis.com,https://www.crownnemesis.com",
     // public ids of the sign-in apps; empty keeps that button hidden
-    "GOOGLE_CLIENT_ID": "",
+    "GOOGLE_CLIENT_ID": "811873141949-n73r762ck0i2473lr96hcdm04g80it1u.apps.googleusercontent.com",
     "DISCORD_CLIENT_ID": ""
   },
   "durable_objects": { "bindings": [{ "name": "HUB", "class_name": "Hub" }] },
