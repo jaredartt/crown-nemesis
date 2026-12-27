@@ -146,7 +146,7 @@ export class CameraRig {
   private fit() {
     const { width: W, height: H, insets, camera } = this;
     const portrait = W / H < PORTRAIT;
-    const pitch = THREE.MathUtils.degToRad(portrait ? 62 : 52);
+    const pitch = THREE.MathUtils.degToRad(portrait ? 72 : 62); // how steeply it looks down: 90 is straight above
     camera.aspect = W / H;
     const cx = insets.left + (W - insets.left - insets.right) / 2;
     const cy = insets.top + (H - insets.top - insets.bottom) / 2;

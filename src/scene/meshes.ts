@@ -32,6 +32,8 @@ function stoneSlab(rand: Dice) {
 
 const faceGeo = new THREE.PlaneGeometry(TOKEN, TOKEN).rotateX(-Math.PI / 2);
 const decalGeo = new THREE.PlaneGeometry(0.96, 0.96).rotateX(-Math.PI / 2);
+// highlights fill their whole square, so neighbours touch and read as one area
+const markGeo = new THREE.PlaneGeometry(TILE, TILE).rotateX(-Math.PI / 2);
 
 export function makeTile(color: string, rand: Dice) {
   const shade = new THREE.Color(color).offsetHSL(rand.range(-0.01, 0.01), 0, rand.range(-0.028, 0.022));
@@ -45,11 +47,9 @@ const paintMark = (canvas: HTMLCanvasElement) => {
   const g = canvas.getContext('2d')!;
   const s = canvas.width;
   g.clearRect(0, 0, s, s);
-  // a flat wash of colour, with no frame round it
+  // a flat wash of colour, edge to edge, with no frame round it
   g.fillStyle = 'rgba(255,255,255,.72)';
-  g.beginPath();
-  g.roundRect(s * 0.04, s * 0.04, s * 0.92, s * 0.92, s * 0.045);
-  g.fill();
+  g.fillRect(0, 0, s, s);
 };
 const paintCursor = (canvas: HTMLCanvasElement) => {
   const g = canvas.getContext('2d')!;
@@ -96,7 +96,7 @@ export function makeDecal(kind: 'mark' | 'cursor') {
   markTex ??= canvasTexture(256, 256, paintMark);
   cursorTex ??= canvasTexture(256, 256, paintCursor);
   const mesh = new THREE.Mesh(
-    decalGeo,
+    kind === 'mark' ? markGeo : decalGeo,
     new THREE.MeshBasicMaterial({ map: kind === 'mark' ? markTex : cursorTex, transparent: true, depthWrite: false, toneMapped: false }),
   );
   mesh.visible = false;

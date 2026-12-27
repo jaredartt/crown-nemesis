@@ -286,5 +286,6 @@ export function gridLines(width: number, height: number, night: { value: number 
   });
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(width * TILE + 0.04, height * TILE + 0.04).rotateX(-Math.PI / 2), material);
   mesh.position.y = 0.0015;
+  mesh.renderOrder = -1; // under the coloured squares, so it cuts no line between them
   return mesh;
 }

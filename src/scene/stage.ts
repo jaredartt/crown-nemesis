@@ -248,7 +248,6 @@ export class Stage {
         const diamond = makeDecal('mark') as THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
         diamond.position.set(this.wx(x), 0.009, this.wz(y));
         diamond.rotation.y = Math.PI / 4;
-        diamond.scale.setScalar(0.5);
         this.diamonds.push(diamond);
         this.board.add(mark, diamond);
         if (this.map === 'white') continue;
@@ -313,9 +312,11 @@ export class Stage {
       if (!mark.visible) return;
       // tiles you may summon onto breathe white, one after the next
       const wave = 0.5 + 0.5 * Math.sin(this.time * 2.7 - ((i % this.width) + Math.floor(i / this.width)) * 0.55);
-      mark.material.opacity = mark.userData.kind === 'summon' ? 0.16 + 0.62 * wave * wave : mark.userData.opacity * pulse;
+      this.spread(mark, i, 1, mark.userData.kind === 'summon' ? 0.16 + 0.62 * wave * wave : mark.userData.opacity * pulse);
     });
-    for (const d of this.diamonds) if (d.visible) d.material.opacity = d.userData.opacity * pulse;
+    this.diamonds.forEach((d, i) => {
+      if (d.visible) this.spread(d, i, 0.42, d.userData.opacity * pulse);
+    });
     this.cursor.scale.setScalar(1.02 + Math.sin(this.time * 4) * 0.035);
     for (const [uid, token] of this.tokens) {
       const on = uid === this.picked;
@@ -523,20 +524,45 @@ export class Stage {
     return { x: ((v.x + 1) / 2) * this.container.clientWidth, y: ((1 - v.y) / 2) * this.container.clientHeight };
   }
 
-  /** Whole squares, plus smaller diamonds that can sit on top of them. */
-  setMarks(marks: Map<string, MarkKind>, diamonds = new Map<string, MarkKind>()) {
-    const paint = (meshes: Stage['marks'], kinds: Map<string, MarkKind>, boost: number) =>
+  /** A highlight on its way out from the card: it leaves late the further it has to go. */
+  private spread(mesh: Stage['marks'][number], i: number, size: number, opacity: number) {
+    const k = THREE.MathUtils.clamp((this.time - mesh.userData.born) / 0.26, 0, 1);
+    const out = 1 - (1 - k) ** 3;
+    const x = i % this.width;
+    const y = Math.floor(i / this.width);
+    const from: Tile = mesh.userData.from ?? { x, y };
+    mesh.position.x = this.wx(x + (from.x - x) * (1 - out) * 0.55);
+    mesh.position.z = this.wz(y + (from.y - y) * (1 - out) * 0.55);
+    mesh.scale.setScalar(size * (0.35 + 0.65 * out));
+    mesh.material.opacity = opacity * out;
+  }
+
+  /**
+   * Whole squares, plus smaller diamonds that can sit on top of them. Each set grows outward from
+   * the card it belongs to (`from`), and grows again when that card or its place changes.
+   */
+  setMarks(marks: Map<string, MarkKind>, diamonds = new Map<string, MarkKind>(), from: Tile | null = null, pointedFrom: Tile | null = null) {
+    const paint = (meshes: Stage['marks'], kinds: Map<string, MarkKind>, boost: number, origin: Tile | null) =>
       meshes.forEach((mesh, i) => {
-        const kind = kinds.get(`${i % this.width},${Math.floor(i / this.width)}`);
+        const x = i % this.width;
+        const y = Math.floor(i / this.width);
+        const kind = kinds.get(`${x},${y}`);
+        const was = mesh.visible;
         mesh.visible = !!kind;
         if (!kind) return;
         const look = (this.map === 'white' ? WHITE_MARKS : MARKS)[kind];
         mesh.material.color.set(look.color);
         mesh.userData.opacity = Math.min(1, look.opacity + boost);
         mesh.userData.kind = kind;
+        const source = origin ? `${origin.x},${origin.y}` : '';
+        if (was && mesh.userData.source === source) return;
+        mesh.userData.source = source;
+        mesh.userData.from = origin && { x: origin.x, y: origin.y };
+        mesh.userData.born = this.time + (origin ? (Math.abs(x - origin.x) + Math.abs(y - origin.y)) * 0.055 : 0);
+        mesh.material.opacity = 0;
       });
-    paint(this.marks, marks, 0);
-    paint(this.diamonds, diamonds, 0.4); // small shapes need to be stronger to read
+    paint(this.marks, marks, 0, from);
+    paint(this.diamonds, diamonds, 0.4, pointedFrom); // small shapes need to be stronger to read
   }
 
   /** Obstacles keep their health to themselves until one of these asks for it. */
