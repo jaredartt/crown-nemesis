@@ -108,18 +108,21 @@ svg { width: 1.1em; height: 1.1em; flex: none; }
 .menu h1 span { display: block; color: var(--white); -webkit-text-stroke: 0; }
 .menu h1 span::after { content: ''; display: block; width: 46%; height: 6px; margin-top: 10px; background: var(--blue); transform: skewX(-30deg); }
 .menu .title p { margin-top: 14px; min-height: 2.9em; max-width: 22rem; opacity: 0.8; line-height: 1.45; text-wrap: balance; }
-.menu nav { display: flex; flex-direction: column; gap: 10px; }
+.menu nav { display: flex; flex-direction: column; gap: 10px; width: min(300px, 100%); }
 .menu nav small { opacity: 0.6; font-size: 0.75rem; padding-left: 8px; }
 .menu nav .btn { animation: slide-in 0.6s var(--ease) backwards; }
 .menu nav > :nth-child(2) { animation-delay: 0.05s; }
 .menu nav > :nth-child(3) { animation-delay: 0.1s; }
 .menu nav > :nth-child(4) { animation-delay: 0.15s; }
 .menu nav .tiles { display: flex; gap: 4px; }
-.menu nav .tiles .btn { min-width: 0; width: 92px; padding-inline: 0; justify-content: center; animation-delay: 0.2s; }
+.menu nav .tiles .btn { flex: 1; min-width: 0; padding-inline: 0; justify-content: center; animation-delay: 0.2s; }
 .menu nav .tiles svg { width: 22px; height: 22px; }
 .menu nav .btn.level { text-transform: capitalize; gap: 0.8em; }
 .menu nav .btn em { margin-left: auto; font-style: normal; font-size: 0.7rem; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.75; }
 .menu nav .btn.soon { opacity: 0.7; }
+/* beside the name, sitting on the same line as its last word (the margin clears the blue rule) */
+.menu .brand { display: flex; align-items: flex-end; gap: 4px; }
+.menu .version { margin-bottom: 14px; padding: 6px 8px; color: var(--white); font-size: 0.85rem; opacity: 0.75; text-shadow: 0 1px 4px rgba(14, 10, 24, 0.8); }
 .pips { display: inline-flex; gap: 3px; }
 .pips i { width: 7px; height: 16px; background: currentColor; opacity: 0.22; transform: skewX(-20deg); }
 .pips i.on { opacity: 1; }
@@ -960,4 +963,20 @@ ul { list-style: none; }
 @keyframes fade-to { to { opacity: 0.75; } }
 @media (prefers-reduced-motion: reduce) {
   .versus-stage, .versus-flash, .versus-lines, .versus-art img { animation: none; }
+}
+
+/* short screens (small phones with the browser bars showing): everything closer together */
+@media (max-height: 640px) {
+  .menu { gap: 14px; padding-block: 12px; }
+  .menu h1 { font-size: 2rem; }
+  .menu h1 span::after { height: 4px; margin-top: 6px; }
+  .menu .version { margin-bottom: 7px; }
+  .menu .title p { margin-top: 6px; min-height: 1.45em; }
+  .menu nav { gap: 7px; }
+  .menu nav .btn { padding-block: 0.7em; }
+}
+/* a phone on its side: the buttons sit two abreast */
+@media (max-height: 460px) and (min-width: 620px) {
+  .menu nav { display: grid; grid-template-columns: 1fr 1fr; width: min(548px, 100%); }
+  .menu nav > .tiles, .menu nav > .profile, .menu nav > small { grid-column: 1 / -1; }
 }

@@ -10,6 +10,14 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.14',
+    date: '2026-12-27',
+    notes: [
+      'The menu fits phones again: no more buttons running off the screen.',
+      'The version number now shows next to the name on the menu. Tap it to see what changed.',
+    ],
+  },
+  {
     version: '0.13',
     date: '2026-12-27',
     notes: [

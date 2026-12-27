@@ -34,8 +34,9 @@ export interface Volumes {
 interface AppState {
   volumes: Volumes;
   settingsOpen: boolean;
+  settingsTab: 'options' | 'updates'; // which page Settings opens on
   setVolume: (key: keyof Volumes, value: number) => void;
-  openSettings: (open: boolean) => void;
+  openSettings: (open: boolean, tab?: 'options' | 'updates') => void;
   player: string; // this player's name, empty until they make an account
   welcomed: boolean; // has been through the tutorial a new player starts in
   accountOpen: boolean;
@@ -93,8 +94,9 @@ export const useApp = create<AppState>()(
       storageFull: false,
       volumes: { menu: 0.7, battle: 0.6, sfx: 0.8 },
       settingsOpen: false,
+      settingsTab: 'options',
       setVolume: (key, value) => set((s) => ({ volumes: { ...s.volumes, [key]: value } })),
-      openSettings: (settingsOpen) => set({ settingsOpen }),
+      openSettings: (settingsOpen, settingsTab = 'options') => set({ settingsOpen, settingsTab }),
       player: '',
       welcomed: false,
       accountOpen: false,

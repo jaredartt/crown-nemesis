@@ -3,6 +3,7 @@ import {
   IconArrowLeft, IconAward, IconBrandDiscord, IconBuildingStore, IconCards, IconEye, IconHammer, IconPlayerPlayFilled, IconRobot, IconSettings, IconTrophy,
 } from '@tabler/icons-react';
 import { useEffect, useState } from 'react';
+import { VERSION } from '../data/changelog';
 import type { Difficulty } from '../engine/ai';
 import { useNet } from '../net/client';
 import { online } from '../net/config';
@@ -61,9 +62,14 @@ export function Menu() {
   return (
     <div className="menu">
       <div className="title">
-        <h1>
-          Crown <span>Nemesis</span>
-        </h1>
+        <div className="brand">
+          <h1>
+            Crown <span>Nemesis</span>
+          </h1>
+          <button className="version" onClick={() => openSettings(true, 'updates')} aria-label={`Version ${VERSION}: see what changed`}>
+            v{VERSION}
+          </button>
+        </div>
         <p aria-live="polite">{hint || INTRO[panel]}</p>
       </div>
       <nav key={panel}>

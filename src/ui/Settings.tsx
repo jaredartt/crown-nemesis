@@ -13,7 +13,7 @@ const SLIDERS: [keyof Volumes, string][] = [
 
 export function Settings() {
   const { volumes, setVolume, openSettings, duels, danger, fancy, halfRate, toggle, player, openAccount, openTutorial, screen } = useApp();
-  const [tab, setTab] = useState<'options' | 'updates'>('options');
+  const [tab, setTab] = useState(() => useApp.getState().settingsTab);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
