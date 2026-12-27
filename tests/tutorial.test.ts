@@ -11,7 +11,6 @@ const ANSWERS: ((s: GameState) => Action[])[] = [
   () => [{ type: 'summon', cardId: 'mako', x: 1, y: 3 }],
   (s) => [{ type: 'move', uid: id(s, 'mako'), x: 1, y: 2 }, { type: 'attack', uid: id(s, 'mako'), target: id(s, 'himanta') }],
   () => [{ type: 'endTurn' }],
-  (s) => [{ type: 'item', cardId: 'healing-potion', target: id(s, 'marin') }],
   (s) => [{ type: 'move', uid: id(s, 'marin'), x: 0, y: 2 }, { type: 'ability', uid: id(s, 'marin'), target: id(s, 'mako') }],
   (s) => [{ type: 'attack', uid: id(s, 'dereo'), target: 90 }],
   (s) => [{ type: 'attack', uid: id(s, 'mako'), target: id(s, 'himanta') }],

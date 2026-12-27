@@ -1,7 +1,8 @@
 /** Saved edits and exports from older versions of the game are brought up to date. */
+import { DEFAULT_LIBRARY } from '../data/cards';
 import type { CardDef, Effect, Rules } from '../engine/types';
 
-export const DATA_VERSION = 2; // 1: life and strength grew tenfold. 2: they go in fives.
+export const DATA_VERSION = 3; // 1: life and strength grew tenfold. 2: they go in fives. 3: structures and items left.
 export const STEP = 5;
 
 /** Whether an effect's amount is counted in life and strength, not tiles, coins or cards. */
@@ -44,6 +45,22 @@ export const scaleCard = (card: CardDef) => mapCard(card, tenfold);
 export const scaleRules = (rules: Rules) => mapRules(rules, tenfold);
 export const roundCard = (card: CardDef) => mapCard(card, toStep);
 
+/** Cards that are no longer in the game. */
+export const RETIRED = [
+  'stone-wall', 'healing-spring', 'war-banner', 'gold-mine', 'watchtower',
+  'cleansing-herb', 'healing-potion', 'temporal-shield', 'poison-vial', 'sunder-hammer', 'fire-flask', 'war-drum',
+];
+
+/** A saved deck without them, with the cheapest units it lacks in their places, so it can still be played. */
+export function refill<D extends { cards: string[] }>(deck: D): D {
+  const kept = deck.cards.filter((id) => !RETIRED.includes(id));
+  if (kept.length === deck.cards.length) return deck;
+  const spares = Object.values(DEFAULT_LIBRARY)
+    .filter((c) => c.type === 'unit' && !c.token && !kept.includes(c.id))
+    .sort((a, b) => a.cost - b.cost);
+  return { ...deck, cards: [...kept, ...spares.slice(0, deck.cards.length - kept.length).map((c) => c.id)] };
+}
+
 /** Saved card edits and rules from the given version, made current. */
 export function upgrade(version: number, cards: Record<string, CardDef>, rules?: Rules) {
   const run = (card: (c: CardDef) => CardDef, rule: (r: Rules) => Rules) => {
@@ -52,5 +69,6 @@ export function upgrade(version: number, cards: Record<string, CardDef>, rules?:
   };
   if (version < 1) run(scaleCard, scaleRules);
   if (version < 2) run(roundCard, (r) => mapRules(r, toStep));
+  if (version < 3) cards = Object.fromEntries(Object.entries(cards).filter(([id]) => !RETIRED.includes(id)));
   return { cards, rules };
 }

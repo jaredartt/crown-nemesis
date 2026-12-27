@@ -7,12 +7,22 @@ import { apply, newGame } from '../src/engine/game';
 import { layout, tilesOf } from '../src/engine/obstacles';
 import { itemTargets, obstacleTargets, reachable, summonTiles } from '../src/engine/query';
 import { DEFAULT_RULES, withoutLuck } from '../src/engine/rules';
-import type { Action, Ctx, GameState, Side, Unit } from '../src/engine/types';
-import { inLife, scaleCard, scaleRules, upgrade } from '../src/store/migrate';
+import type { Action, CardDef, Condition, Ctx, Effect, GameState, Side, Unit } from '../src/engine/types';
+import { inLife, refill, scaleCard, scaleRules, upgrade } from '../src/store/migrate';
 
 // exact numbers are checked with luck switched off; luck has tests of its own
-const ctx: Ctx = withoutLuck({ lib: DEFAULT_LIBRARY, rules: DEFAULT_RULES });
-const deck = { kingId: 'dereo', cards: ['shu', 'mako', 'keidos', 'healing-potion', 'staccata', 'dorme', 'eva', 'fey', 'lium', 'wuzu', 'nara', 'marin', 'umiro', 'lumea', 'veyl'] };
+// no published card is an item, but the Workshop can make one, so the rules are tried on two stand-ins
+const item = (id: string, effects: Effect[], conditions: Condition[] = []): CardDef => ({
+  ...DEFAULT_LIBRARY.marin, id, name: id, type: 'item', cost: 2, speed: 0, reach: 0, life: 0, strength: 0,
+  ability: { ...DEFAULT_LIBRARY.marin.ability!, who: 'chosen', side: effects[0].type === 'heal' ? 'ally' : 'enemy', effects, conditions },
+});
+const lib = {
+  ...DEFAULT_LIBRARY,
+  potion: item('potion', [{ type: 'heal', amount: 45 }]),
+  vial: item('vial', [{ type: 'damage', amount: 10 }], [{ type: 'notCardType', cardType: 'king' }]),
+};
+const ctx: Ctx = withoutLuck({ lib, rules: DEFAULT_RULES });
+const deck = { kingId: 'dereo', cards: ['shu', 'mako', 'keidos', 'potion', 'staccata', 'dorme', 'eva', 'fey', 'lium', 'wuzu', 'nara', 'marin', 'umiro', 'lumea', 'veyl'] };
 
 function fresh(): GameState {
   const g = newGame(ctx, [deck, deck], 7, 0).state;
@@ -270,13 +280,13 @@ describe('abilities are data', () => {
     const hurt = put(s, 'keidos', 0, 1, 3);
     hurt.life = 10;
     s.players[0].coins = 5;
-    s.players[0].hand = ['healing-potion'];
-    s.players[0].deck = s.players[0].deck.filter((c) => c.id !== 'healing-potion');
-    const n = run(s, { type: 'item', cardId: 'healing-potion', target: hurt.uid });
+    s.players[0].hand = ['potion'];
+    s.players[0].deck = s.players[0].deck.filter((c) => c.id !== 'potion');
+    const n = run(s, { type: 'item', cardId: 'potion', target: hurt.uid });
     expect(get(n, hurt.uid).life).toBe(55);
     expect(n.players[0].coins).toBe(3);
-    expect(n.players[0].deck.find((c) => c.id === 'healing-potion')?.w).toBe(1);
-    expect(drawOdds(n.players[0])['healing-potion']).toBeLessThan(0.001);
+    expect(n.players[0].deck.find((c) => c.id === 'potion')?.w).toBe(1);
+    expect(drawOdds(n.players[0])['potion']).toBeLessThan(0.001);
   });
 });
 
@@ -284,13 +294,22 @@ describe('exceptions', () => {
   it('will not poison a king or queen', () => {
     const s = arena();
     const unit = put(s, 'keidos', 1, 1, 1);
-    const targets = itemTargets(ctx, s, 0, 'poison-vial').map((u) => u.uid);
+    const targets = itemTargets(ctx, s, 0, 'vial').map((u) => u.uid);
     expect(targets).toEqual([unit.uid]);
-    expect(describeAbility(ctx, ctx.lib['poison-vial'])).toMatch(/except to kings\.$/);
+    expect(describeAbility(ctx, ctx.lib.vial)).toMatch(/except to kings\.$/);
   });
 });
 
 describe('older saves', () => {
+  it('swaps cards that left the game for units', () => {
+    const old = { id: 'x', cards: ['mako', 'stone-wall', 'war-drum', 'shu'] };
+    const now = refill(old).cards;
+    expect(now).toHaveLength(4);
+    expect(new Set(now).size).toBe(4);
+    for (const id of now) expect(DEFAULT_LIBRARY[id]?.type).toBe('unit');
+    expect(upgrade(2, { 'fire-flask': ctx.lib.marin, marin: ctx.lib.marin }).cards).toEqual({ marin: ctx.lib.marin });
+  });
+
   it('grows edited cards and rules tenfold', () => {
     const old = { ...ctx.lib.marin, life: 4, strength: 1, ability: { ...ctx.lib.marin.ability!, effects: [{ type: 'heal' as const, amount: 3 }] } };
     const card = scaleCard(old);

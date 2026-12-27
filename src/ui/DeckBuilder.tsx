@@ -114,7 +114,7 @@ export function DeckBuilder() {
       <section className="collection">
         <div className="toolbar">
           <div className="types">
-            {TYPES.map(([t, label]) => (
+            {TYPES.filter(([t]) => count(t)).map(([t, label]) => (
               <button key={t} className={type === t ? 'on' : ''} onClick={() => setType(t)}>
                 {label} <small>{count(t)}</small>
               </button>

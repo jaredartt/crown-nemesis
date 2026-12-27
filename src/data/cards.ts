@@ -76,34 +76,6 @@ const CARDS: CardDef[] = [
   card('wuzu', 'Wuzu', 'unit', ['Flying'], [6, 2, 2, 80, 35], art('wuzu', [0.48, 0.46, 1.1], [0.48, 0.38, 1.45]),
     passive('Regenerative Body', 'turnStart', 'self', 'ally', [{ type: 'heal', amount: 10 }])),
 
-  // ───────── Structures
-  card('stone-wall', 'Stone Wall', 'structure', ['Structure'], [2, 0, 1, 85, 0], rendered('stone-wall'),
-    passive('Sturdy', 'aura', 'self', 'ally', [{ type: 'modifier', stat: 'damageTaken', amount: -10 }])),
-  card('healing-spring', 'Healing Spring', 'structure', ['Structure'], [3, 0, 1, 45, 0], rendered('healing-spring'),
-    passive('Fresh Water', 'turnStart', 'adjacent', 'ally', [{ type: 'heal', amount: 15 }])),
-  card('war-banner', 'War Banner', 'structure', ['Structure'], [3, 0, 1, 35, 0], rendered('war-banner'),
-    passive('Courage', 'aura', 'adjacent', 'ally', [{ type: 'modifier', stat: 'strength', amount: 10 }])),
-  card('gold-mine', 'Gold Mine', 'structure', ['Structure'], [4, 0, 1, 40, 0], rendered('gold-mine'),
-    passive('Rich Vein', 'turnStart', 'self', 'ally', [{ type: 'coins', amount: 1 }])),
-  card('watchtower', 'Watchtower', 'structure', ['Structure'], [4, 0, 2, 50, 10], rendered('watchtower'),
-    passive('High Ground', 'aura', 'adjacent', 'ally', [{ type: 'modifier', stat: 'reach', amount: 1 }])),
-
-  // ───────── Items
-  card('cleansing-herb', 'Cleansing Herb', 'item', ['Item'], [1, 0, 0, 0, 0], rendered('cleansing-herb'),
-    ability('Purify', 'chosen', 'ally', [{ type: 'cleanse' }, { type: 'heal', amount: 10 }])),
-  card('healing-potion', 'Healing Potion', 'item', ['Item'], [2, 0, 0, 0, 0], rendered('healing-potion'),
-    ability('Drink', 'chosen', 'ally', [{ type: 'heal', amount: 45 }])),
-  card('temporal-shield', 'Temporal Shield', 'item', ['Item'], [2, 0, 0, 0, 0], rendered('temporal-shield'),
-    ability('Ward', 'chosen', 'ally', [{ type: 'status', status: 'protected' }])),
-  card('poison-vial', 'Poison Vial', 'item', ['Item'], [2, 0, 0, 0, 0], rendered('poison-vial'),
-    ability('Toxin', 'chosen', 'enemy', [{ type: 'damage', amount: 10 }, { type: 'status', status: 'poisoned' }], { conditions: [{ type: 'notCardType', cardType: 'king' }] })),
-  card('sunder-hammer', 'Sunder Hammer', 'item', ['Item'], [2, 0, 0, 0, 0], rendered('sunder-hammer'),
-    ability('Shatter', 'chosen', 'enemy', [{ type: 'damage', amount: 15 }, { type: 'status', status: 'broken' }])),
-  card('fire-flask', 'Fire Flask', 'item', ['Item'], [3, 0, 0, 0, 0], rendered('fire-flask'),
-    ability('Scorch', 'chosen', 'enemy', [{ type: 'damage', amount: 25 }, { type: 'status', status: 'burned' }])),
-  card('war-drum', 'War Drum', 'item', ['Item'], [3, 0, 0, 0, 0], rendered('war-drum'),
-    ability('Encore', 'chosen', 'ally', [{ type: 'refresh' }])),
-
   // ───────── Summoned only
   card('powder-keg', 'Powder Keg', 'structure', ['Structure'], [0, 0, 1, 10, 0], rendered('powder-keg'),
     passive('Boom', 'onDeath', 'adjacent', 'any', [{ type: 'damage', amount: 35 }]), [], true),

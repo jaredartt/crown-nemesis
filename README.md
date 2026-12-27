@@ -20,7 +20,7 @@ npm run build    # static site in dist/
 - A short tutorial, a practice battle against a scripted rival, opens for a new player. It is also in Settings.
 - Who goes first is random. Drag cards from your hand onto the board, or click a card and then a tile. On a phone, press and hold a card to read it.
 - **Play → Vs bots** has Easy, Normal and Hard. **Play → Ranked** and **Watch** need the server below.
-- A deck is 1 king or queen plus 15 units, structures and items, with no repeats. You hold 4 cards.
+- A deck is 1 king or queen plus 15 other cards, with no repeats. You hold 4 cards.
 - Each turn you gain 2 coins (unspent coins carry over) and your hand refills.
 - Summon next to one of your own cards. A summoned card usually waits a turn.
 - Every card can move, then attack, use its ability or protect an ally next to it, once per turn.
@@ -28,7 +28,7 @@ npm run build    # static site in dist/
 - An attack deals the attacker's strength. The target strikes back with half, rounded up, if its reach allows.
 - Life and strength go in fives. Every hit and heal lands up to 2 above or below its number.
 - Any blow has a 5% chance to be a critical hit (+50% strength), and any attack a 5% chance to be parried: it does nothing, and the target strikes back if its reach allows.
-- Defeated cards and used items return to the deck.
+- Defeated cards return to the deck.
 - A board starts with two rocks at most, placed at random but evenly for both sides. They block the way (flyers pass over) and can be broken down: 50 life each.
 - Zoom with the buttons, the wheel or a pinch, and drag to look around.
 - Statuses: Poisoned, Burned, Broken, Protected, Stunned.
@@ -83,7 +83,7 @@ The buttons appear once their public ids are set in both `.env.production` (`VIT
 | `src/scene/` | three.js board, cards, camera, sky and animations |
 | `src/audio/` | Music and sound effects |
 | `src/ui/` | React screens and HUD |
-| `blender/` | Python scripts that build the scenery and render item art |
+| `blender/` | Python scripts that build the scenery and render art for summoned cards |
 | `scripts/` | Image processing for card art |
 
 ## Art pipeline

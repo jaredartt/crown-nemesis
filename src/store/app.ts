@@ -6,7 +6,7 @@ import { randomDeck, type Difficulty } from '../engine/ai';
 import { DEFAULT_RULES } from '../engine/rules';
 import { DEFAULT_CONFIG, cleanConfig, onBoard, type GameConfig } from '../net/settings';
 import type { CardDef, Ctx, Library, Rules } from '../engine/types';
-import { DATA_VERSION, upgrade } from './migrate';
+import { DATA_VERSION, refill, upgrade } from './migrate';
 
 export type Screen = 'loading' | 'menu' | 'decks' | 'workshop' | 'shop' | 'season' | 'watch' | 'ranked' | 'battle';
 
@@ -22,7 +22,7 @@ const STARTER: SavedDeck = {
   id: 'starter',
   name: 'Ashen Vanguard',
   kingId: 'dereo',
-  cards: ['shu', 'mako', 'staccata', 'himanta', 'marin', 'keidos', 'dorme', 'eva', 'solenne', 'wuzu', 'war-banner', 'stone-wall', 'healing-potion', 'fire-flask', 'temporal-shield'],
+  cards: ['shu', 'mako', 'staccata', 'himanta', 'marin', 'nara', 'keidos', 'dorme', 'eva', 'fey', 'solenne', 'veyl', 'lium', 'cheneus', 'wuzu'],
 };
 
 export interface Volumes {
@@ -140,7 +140,7 @@ export const useApp = create<AppState>()(
           set({
             edits: old.cards,
             rules: old.rules ?? DEFAULT_RULES,
-            decks: Array.isArray(data.decks) && data.decks.length ? data.decks : get().decks,
+            decks: Array.isArray(data.decks) && data.decks.length ? data.decks.map((d: SavedDeck) => refill(d)) : get().decks,
           });
           return true;
         } catch {
@@ -155,7 +155,7 @@ export const useApp = create<AppState>()(
       migrate: (saved, version) => {
         const data = saved as Partial<AppState>;
         const old = upgrade(version, data.edits ?? {}, data.rules);
-        return { ...data, edits: old.cards, rules: old.rules } as AppState;
+        return { ...data, edits: old.cards, rules: old.rules, decks: data.decks?.map((d) => refill(d)) } as AppState;
       },
       storage: createJSONStorage(() => ({
         getItem: (k) => localStorage.getItem(k),

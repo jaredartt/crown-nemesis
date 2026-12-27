@@ -10,6 +10,15 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.17',
+    date: '2026-12-27',
+    notes: [
+      'The structure and item cards are gone. Every card you can put in a deck is now a king, a queen or one of the characters.',
+      'Decks that had them were filled up with characters, so you can still play right away.',
+      'The training battle no longer uses items.',
+    ],
+  },
+  {
     version: '0.16',
     date: '2026-12-27',
     notes: [

@@ -24,13 +24,13 @@ export function tutorialStart(): GameState {
     winner: null,
     players: [
       // one coin short of Mako until the turn begins
-      { coins: 1, hand: ['mako', 'healing-potion', 'shu', 'stone-wall'], deck: deck(['war-banner', 'eva', 'wuzu', 'keidos', 'dorme']), cycles: 0, kingId: 'dereo' },
-      { coins: 5, hand: ['stone-wall'], deck: [], cycles: 0, kingId: 'aurelle' },
+      { coins: 1, hand: ['mako', 'eva', 'shu', 'keidos'], deck: deck(['solenne', 'wuzu', 'fey', 'lium', 'dorme']), cycles: 0, kingId: 'dereo' },
+      { coins: 5, hand: ['staccata'], deck: [], cycles: 0, kingId: 'aurelle' },
     ],
     units: [
       unit('aurelle', 1, 1, 0, 30), // already worn down
       unit('himanta', 1, 1, 1),
-      unit('marin', 0, 0, 4, 10), // hurt, so the potion has work to do
+      unit('marin', 0, 0, 4),
     ],
     obstacles: [{ uid: ROCK, kind: 'rock', x: 2, y: 4, w: 1, h: 1, life: 30 }],
     nextUid: 100,
@@ -58,8 +58,7 @@ export const LESSONS: Lesson[] = [
   { text: 'Cards cost coins. Drag Mako next to your king.', wants: (a) => a.type === 'summon' && a.cardId === 'mako' && a.x === 1 && a.y === 3, card: 'mako', tile: [1, 3] },
   { text: 'Mako can act at once (most cards wait a turn). Tap Mako, the enemy, then Attack.', wants: attack('mako', 'himanta'), tile: [1, 1] },
   { text: 'Enemies strike back. That hit poisoned you: it hurts every turn.' },
-  { text: 'End your turn.', wants: (a) => a.type === 'endTurn', button: 'end', rival: [{ type: 'summon', cardId: 'stone-wall', x: 2, y: 0 }, { type: 'endTurn' }] },
-  { text: 'Items work at once. Drag the potion onto Marin.', wants: (a, s) => a.type === 'item' && a.cardId === 'healing-potion' && a.target === uidOf(s, 'marin'), card: 'healing-potion', tile: [0, 4] },
+  { text: 'End your turn.', wants: (a) => a.type === 'endTurn', button: 'end', rival: [{ type: 'summon', cardId: 'staccata', x: 2, y: 0 }, { type: 'endTurn' }] },
   {
     text: 'Heal Mako: tap Marin, the lit tile, the lit button, then Mako.',
     wants: (a, s) => a.type === 'ability' && a.uid === uidOf(s, 'marin') && a.target === uidOf(s, 'mako'),
