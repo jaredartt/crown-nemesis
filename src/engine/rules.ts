@@ -22,6 +22,7 @@ export const DEFAULT_RULES: Rules = {
   critChance: 0.05,
   critBonus: 0.5,
   parryChance: 0.05,
+  variance: 2,
   cyclesPerTurn: 1,
   guardStatus: 'protected',
   statuses: [
@@ -46,4 +47,4 @@ export const DEFAULT_RULES: Rules = {
  * The same game with nothing left to chance. Forecasts and the computer opponent think with this, so
  * neither can read the next roll of the dice.
  */
-export const withoutLuck = (ctx: Ctx): Ctx => ({ ...ctx, rules: { ...ctx.rules, critChance: 0, parryChance: 0 } });
+export const withoutLuck = (ctx: Ctx): Ctx => ({ ...ctx, rules: { ...ctx.rules, critChance: 0, parryChance: 0 }, roll: () => 0 });

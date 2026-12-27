@@ -5,7 +5,7 @@ import { DEFAULT_LIBRARY } from '../data/cards';
 import { randomDeck, type Difficulty } from '../engine/ai';
 import { DEFAULT_RULES } from '../engine/rules';
 import type { CardDef, Ctx, Library, Rules } from '../engine/types';
-import { DATA_VERSION, scaleCards, scaleRules } from './migrate';
+import { DATA_VERSION, upgrade } from './migrate';
 
 export type Screen = 'loading' | 'menu' | 'decks' | 'workshop' | 'shop' | 'watch' | 'ranked' | 'battle';
 
@@ -126,15 +126,11 @@ export const useApp = create<AppState>()(
         try {
           const data = JSON.parse(json);
           if (data.game !== 'crown-nemesis' || typeof data.edits !== 'object') return false;
-          let edits = Object.fromEntries(Object.entries(data.edits as Record<string, CardDef>).filter(([, c]) => isCard(c)));
-          let rules: Rules = { ...DEFAULT_RULES, ...data.rules };
-          if (!data.version) {
-            edits = scaleCards(edits);
-            if (data.rules) rules = scaleRules(rules);
-          }
+          const cards = Object.fromEntries(Object.entries(data.edits as Record<string, CardDef>).filter(([, c]) => isCard(c)));
+          const old = upgrade(data.version ?? 0, cards, data.rules && { ...DEFAULT_RULES, ...data.rules });
           set({
-            edits,
-            rules,
+            edits: old.cards,
+            rules: old.rules ?? DEFAULT_RULES,
             decks: Array.isArray(data.decks) && data.decks.length ? data.decks : get().decks,
           });
           return true;
@@ -147,9 +143,10 @@ export const useApp = create<AppState>()(
     {
       name: 'crown-nemesis',
       version: DATA_VERSION,
-      migrate: (saved) => {
+      migrate: (saved, version) => {
         const data = saved as Partial<AppState>;
-        return { ...data, edits: scaleCards(data.edits ?? {}), rules: data.rules && scaleRules(data.rules) } as AppState;
+        const old = upgrade(version, data.edits ?? {}, data.rules);
+        return { ...data, edits: old.cards, rules: old.rules } as AppState;
       },
       storage: createJSONStorage(() => ({
         getItem: (k) => localStorage.getItem(k),

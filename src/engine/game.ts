@@ -268,13 +268,21 @@ export function damageAmount(ctx: Ctx, s: GameState, source: Unit | null, target
 /** A roll of the match's own dice, so every player of an online game sees the same luck. */
 const lucky = (s: GameState, chance: number) => chance > 0 && random(s) < chance;
 
+/** What a hit or heal on a unit comes to: its number, give or take the roll of the match's dice. */
+function rolled(r: Run, amount: number, uid: number) {
+  const spread = r.ctx.rules.variance;
+  if (amount <= 0 || spread <= 0) return Math.max(0, amount);
+  const roll = r.ctx.roll ? r.ctx.roll(uid) : Math.floor(random(r.s) * (spread * 2 + 1)) - spread;
+  return Math.max(0, amount + roll);
+}
+
 /** One blow. An attack may be parried (returns true); any blow that lands may be critical. */
 function strike(r: Run, a: Unit, d: Unit, base: number, kind: 'attack' | 'counter') {
   const { rules } = r.ctx;
   const parried = kind === 'attack' && !statusesOf(r.ctx, d).some((x) => x.blocksAction) && lucky(r.s, rules.parryChance);
   const crit = !parried && base > 0 && lucky(r.s, rules.critChance);
   const power = crit ? Math.ceil(base * (1 + rules.critBonus)) : base;
-  hurt(r, d, parried ? 0 : damageAmount(r.ctx, r.s, a, d, power), a.uid, kind, undefined, parried ? 'parry' : crit ? 'crit' : undefined);
+  hurt(r, d, parried ? 0 : rolled(r, damageAmount(r.ctx, r.s, a, d, power), d.uid), a.uid, kind, undefined, parried ? 'parry' : crit ? 'crit' : undefined);
   for (const def of statusesOf(r.ctx, a)) {
     if (def.strikeSelfDamage > 0) hurt(r, a, def.strikeSelfDamage, null, 'status', def.id);
   }
@@ -373,10 +381,10 @@ function applyEffect(r: Run, e: Effect, source: Unit | null, side: Side, t: Unit
   if (!t) return;
   switch (e.type) {
     case 'damage':
-      hurt(r, t, damageAmount(ctx, s, source, t, e.amount), source?.uid ?? null, kind);
+      hurt(r, t, rolled(r, damageAmount(ctx, s, source, t, e.amount), t.uid), source?.uid ?? null, kind);
       break;
     case 'heal': {
-      const healed = Math.min(e.amount, maxLife(ctx, t) - t.life);
+      const healed = Math.min(rolled(r, e.amount, t.uid), maxLife(ctx, t) - t.life);
       if (healed > 0) {
         t.life += healed;
         r.events.push({ type: 'heal', to: t.uid, amount: healed, life: t.life });

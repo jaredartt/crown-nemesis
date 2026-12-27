@@ -24,7 +24,8 @@ npm run build    # static site in dist/
 - Summon next to one of your own cards. A summoned card usually waits a turn.
 - Every card can move, then attack, use its ability or protect an ally next to it, once per turn.
 - You have one minute per turn, and may swap one card from your hand each turn (drag it onto Swap). A turn with nothing left to do ends by itself.
-- An attack deals full strength. The target strikes back with half, rounded up, if its reach allows.
+- An attack deals the attacker's strength. The target strikes back with half, rounded up, if its reach allows.
+- Life and strength go in fives. Every hit and heal lands up to 2 above or below its number.
 - Any blow has a 5% chance to be a critical hit (+50% strength), and any attack a 5% chance to be parried: it does nothing, and the target strikes back if its reach allows.
 - Defeated cards and used items return to the deck.
 - Statuses: Poisoned, Burned, Broken, Protected, Stunned.

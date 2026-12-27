@@ -8,6 +8,7 @@ import {
   type AbilityDef, type CardDef, type CardType, type Condition, type Crop, type Ctx, type Effect, type Keyword, type Rules, type StatusDef, type Trigger, type Who, type VfxName, VFX_NAMES,
 } from '../engine/types';
 import { libraryWith, useApp } from '../store/app';
+import { inLife, STEP } from '../store/migrate';
 import { Art, CardFace } from './CardFace';
 import { STATUS_ICONS } from './icons';
 
@@ -175,7 +176,8 @@ export function Workshop() {
 // ───────────────────────── small controls
 
 function Stepper({ label, value, min, max, step = 1, onChange }: { label: string; value: number; min: number; max: number; step?: number; onChange: (v: number) => void }) {
-  const set = (v: number) => onChange(Math.round(Math.min(max, Math.max(min, v)) * 100) / 100);
+  // life and strength only take multiples of five, typed ones included
+  const set = (v: number) => onChange(Math.round(Math.min(max, Math.max(min, step === STEP ? Math.round(v / STEP) * STEP : v)) * 100) / 100);
   // what is being typed, kept apart so that "1" on the way to "104" isn't clamped mid-word
   const [draft, setDraft] = useState<string | null>(null);
   const commit = () => {
@@ -314,8 +316,8 @@ function CardEditor({ card, ctx, onChange }: { card: CardDef; ctx: Ctx; onChange
           <Stepper label="Coins" value={card.cost} min={0} max={10} onChange={(cost) => set({ cost })} />
           {card.type !== 'item' && (
             <>
-              <Stepper label="Life" value={card.life} min={1} max={999} onChange={(life) => set({ life })} />
-              <Stepper label="Strength" value={card.strength} min={0} max={999} onChange={(strength) => set({ strength })} />
+              <Stepper label="Life" value={card.life} min={STEP} max={995} step={STEP} onChange={(life) => set({ life })} />
+              <Stepper label="Strength" value={card.strength} min={0} max={995} step={STEP} onChange={(strength) => set({ strength })} />
               <Stepper label="Speed" value={card.speed} min={card.type === 'structure' ? 0 : 1} max={5} onChange={(speed) => set({ speed })} />
               <Stepper label="Reach" value={card.reach} min={1} max={5} onChange={(reach) => set({ reach })} />
             </>
@@ -456,7 +458,7 @@ function Effects({ ctx, list, item, onChange }: { ctx: Ctx; list: Effect[]; item
       {list.map((e, i) => (
         <div className="effect" key={i}>
           <Select<Effect['type']> value={e.type} options={types.map((t) => [t, EFFECT_NAMES[t]])} onChange={(t) => update(i, blankEffect(ctx, t))} />
-          {'amount' in e && <Stepper label="Amount" value={e.amount} min={-999} max={999} onChange={(amount) => update(i, { ...e, amount })} />}
+          {'amount' in e && <Stepper label="Amount" value={e.amount} min={-995} max={995} step={inLife(e) ? STEP : 1} onChange={(amount) => update(i, { ...e, amount })} />}
           {e.type === 'status' && <Select label="Status" value={e.status} options={statuses} onChange={(status) => update(i, { ...e, status })} />}
           {e.type === 'stat' && (
             <>
@@ -526,7 +528,7 @@ function Conditions({ ctx, list, onChange }: { ctx: Ctx; list: Condition[]; onCh
           {c.type === 'status' && <Select value={c.status} options={ctx.rules.statuses.map((s) => [s.id, s.name])} onChange={(status) => update(i, { ...c, status })} />}
           {c.type === 'tag' && <input value={c.tag} onChange={(e) => update(i, { ...c, tag: e.target.value })} aria-label="Class" />}
           {(c.type === 'cardType' || c.type === 'notCardType') && <Select value={c.cardType} options={TYPES.map((t) => [t, t])} onChange={(cardType) => update(i, { ...c, cardType })} />}
-          {'value' in c && <Stepper label="Life" value={c.value} min={1} max={999} onChange={(value) => update(i, { ...c, value })} />}
+          {'value' in c && <Stepper label="Life" value={c.value} min={STEP} max={995} step={STEP} onChange={(value) => update(i, { ...c, value })} />}
           <button className="icon-btn" onClick={() => onChange(list.filter((_, j) => j !== i))} title="Remove condition">
             <IconX />
           </button>
@@ -555,6 +557,7 @@ function RulesEditor({ rules, onChange }: { rules: Rules; onChange: (r: Rules) =
           <Stepper label="Critical hit %" value={Math.round(rules.critChance * 100)} min={0} max={100} onChange={(v) => set({ critChance: v / 100 })} />
           <Stepper label="Critical bonus %" value={Math.round(rules.critBonus * 100)} min={0} max={200} step={10} onChange={(v) => set({ critBonus: v / 100 })} />
           <Stepper label="Parry %" value={Math.round(rules.parryChance * 100)} min={0} max={100} onChange={(v) => set({ parryChance: v / 100 })} />
+          <Stepper label="Hits and heals vary by ±" value={rules.variance} min={0} max={20} onChange={(variance) => set({ variance })} />
           <Stepper label="Card swaps per turn" value={rules.cyclesPerTurn} min={0} max={3} onChange={(cyclesPerTurn) => set({ cyclesPerTurn })} />
         </div>
         <Select label="Protect gives" value={rules.guardStatus} options={[['', 'nothing (no Protect)'], ...rules.statuses.map((s) => [s.id, s.name] as [string, string])]} onChange={(guardStatus) => set({ guardStatus })} />
@@ -580,9 +583,9 @@ function RulesEditor({ rules, onChange }: { rules: Rules; onChange: (r: Rules) =
             <VfxSelect value={s.vfx} onChange={(vfx) => status(i, { vfx })} />
           </div>
           <div className="steppers">
-            <Stepper label="Damage each turn" value={s.turnStartDamage} min={0} max={999} onChange={(turnStartDamage) => status(i, { turnStartDamage })} />
-            <Stepper label="Damage when it strikes" value={s.strikeSelfDamage} min={0} max={999} onChange={(strikeSelfDamage) => status(i, { strikeSelfDamage })} />
-            <Stepper label="Extra damage taken" value={s.bonusDamageTaken} min={0} max={999} onChange={(bonusDamageTaken) => status(i, { bonusDamageTaken })} />
+            <Stepper label="Damage each turn" value={s.turnStartDamage} min={0} max={995} step={STEP} onChange={(turnStartDamage) => status(i, { turnStartDamage })} />
+            <Stepper label="Damage when it strikes" value={s.strikeSelfDamage} min={0} max={995} step={STEP} onChange={(strikeSelfDamage) => status(i, { strikeSelfDamage })} />
+            <Stepper label="Extra damage taken" value={s.bonusDamageTaken} min={0} max={995} step={STEP} onChange={(bonusDamageTaken) => status(i, { bonusDamageTaken })} />
             <Stepper label="Damage multiplier" value={s.damageTakenMultiplier} min={0} max={3} step={0.25} onChange={(damageTakenMultiplier) => status(i, { damageTakenMultiplier })} />
           </div>
           <div className="pills">

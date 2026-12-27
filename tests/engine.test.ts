@@ -7,7 +7,7 @@ import { apply, newGame } from '../src/engine/game';
 import { itemTargets, summonTiles } from '../src/engine/query';
 import { DEFAULT_RULES, withoutLuck } from '../src/engine/rules';
 import type { Action, Ctx, GameState, Side, Unit } from '../src/engine/types';
-import { scaleCard, scaleRules } from '../src/store/migrate';
+import { inLife, scaleCard, scaleRules, upgrade } from '../src/store/migrate';
 
 // exact numbers are checked with luck switched off; luck has tests of its own
 const ctx: Ctx = withoutLuck({ lib: DEFAULT_LIBRARY, rules: DEFAULT_RULES });
@@ -79,11 +79,11 @@ describe('setup and turns', () => {
 describe('combat', () => {
   it('deals full strength and counters with half, rounded up', () => {
     const s = arena();
-    const a = put(s, 'shu', 0, 1, 2); // strength 12, life 54
-    const d = put(s, 'keidos', 1, 1, 1); // strength 33, life 82
+    const a = put(s, 'shu', 0, 1, 2); // strength 10, life 55
+    const d = put(s, 'keidos', 1, 1, 1); // strength 35, life 80
     const n = run(s, { type: 'attack', uid: a.uid, target: d.uid });
     expect(get(n, d.uid).life).toBe(70);
-    expect(get(n, a.uid).life).toBe(37); // ceil(33 / 2) = 17
+    expect(get(n, a.uid).life).toBe(37); // ceil(35 / 2) = 18
   });
 
   it('does not counter beyond the defender reach', () => {
@@ -91,16 +91,16 @@ describe('combat', () => {
     const a = put(s, 'fey', 0, 1, 4); // reach 3
     const d = put(s, 'keidos', 1, 1, 1); // reach 1
     const n = run(s, { type: 'attack', uid: a.uid, target: d.uid });
-    expect(get(n, a.uid).life).toBe(58);
+    expect(get(n, a.uid).life).toBe(60);
   });
 
   it('halves damage against a protected target, rounding up', () => {
     const s = arena();
-    const a = put(s, 'mako', 0, 1, 2); // strength 31
-    const d = put(s, 'wuzu', 1, 1, 1); // life 81
+    const a = put(s, 'mako', 0, 1, 2); // strength 30
+    const d = put(s, 'wuzu', 1, 1, 1); // life 80
     d.statuses.push({ id: 'protected', at: 1 });
     const n = run(s, { type: 'attack', uid: a.uid, target: d.uid });
-    expect(get(n, d.uid).life).toBe(65); // ceil(31 / 2) = 16
+    expect(get(n, d.uid).life).toBe(65); // 30 / 2 = 15
   });
 
   it('adds ten against broken, burns the attacker, and poisons at turn start', () => {
@@ -110,10 +110,10 @@ describe('combat', () => {
     const d = put(s, 'wuzu', 1, 1, 1);
     d.statuses.push({ id: 'broken', at: 1 }, { id: 'poisoned', at: 1 });
     s = run(s, { type: 'attack', uid: a.uid, target: d.uid });
-    expect(get(s, d.uid).life).toBe(40); // 81 - (31 + 10)
-    expect(get(s, a.uid).life).toBe(12); // 39 - 10 burn - 17 counter
+    expect(get(s, d.uid).life).toBe(40); // 80 - (30 + 10)
+    expect(get(s, a.uid).life).toBe(12); // 40 - 10 burn - 18 counter
     s = run(s, { type: 'endTurn' });
-    expect(get(s, d.uid).life).toBe(42); // poison 10, then Wuzu's own passive heals 12
+    expect(get(s, d.uid).life).toBe(40); // poison 10, then Wuzu's own passive heals 10
   });
 
   it('wins when the enemy king falls', () => {
@@ -133,14 +133,14 @@ describe('combat', () => {
     const d = put(s, 'dorme', 1, 1, 1);
     const n = run(s, { type: 'attack', uid: a.uid, target: d.uid });
     expect(n.units.some((u) => u.uid === a.uid)).toBe(false);
-    expect(get(n, d.uid).life).toBe(49);
+    expect(get(n, d.uid).life).toBe(50);
   });
 
   it('can protect an adjacent ally instead of striking, until its next turn', () => {
     let s = arena();
-    const d = put(s, 'wuzu', 0, 1, 2); // life 81
+    const d = put(s, 'wuzu', 0, 1, 2); // life 80
     const guard = put(s, 'dorme', 0, 0, 2);
-    const a = put(s, 'mako', 1, 1, 1); // strength 31
+    const a = put(s, 'mako', 1, 1, 1); // strength 30
     // never yourself, never an enemy
     expect(apply(ctx, s, { type: 'defend', uid: guard.uid, target: guard.uid }).events).toHaveLength(0);
     expect(apply(ctx, s, { type: 'defend', uid: d.uid, target: a.uid }).events).toHaveLength(0);
@@ -159,23 +159,23 @@ describe('luck', () => {
   const sure = (critChance: number, parryChance: number): Ctx => ({ ...ctx, rules: { ...ctx.rules, critChance, parryChance } });
   const duel = () => {
     const s = arena();
-    const a = put(s, 'shu', 0, 1, 2); // strength 12, life 54
-    const d = put(s, 'keidos', 1, 1, 1); // strength 33, life 82
+    const a = put(s, 'shu', 0, 1, 2); // strength 10, life 55
+    const d = put(s, 'keidos', 1, 1, 1); // strength 35, life 80
     return { s, a, d };
   };
 
   it('strikes half as hard again on a critical hit, counters included', () => {
     const { s, a, d } = duel();
     const step = apply(sure(1, 0), s, { type: 'attack', uid: a.uid, target: d.uid });
-    expect(get(step.state, d.uid).life).toBe(64); // 82 - 18
-    expect(get(step.state, a.uid).life).toBe(28); // 54 - ceil(17 * 1.5)
+    expect(get(step.state, d.uid).life).toBe(65); // 80 - 15
+    expect(get(step.state, a.uid).life).toBe(28); // 55 - 18 * 1.5
     expect(step.events.filter((e) => e.type === 'hit').map((e) => e.type === 'hit' && e.luck)).toEqual(['crit', 'crit']);
   });
 
   it('blocks a parried attack and answers it once', () => {
     const { s, a, d } = duel();
     const step = apply(sure(0, 1), s, { type: 'attack', uid: a.uid, target: d.uid });
-    expect(get(step.state, d.uid).life).toBe(82);
+    expect(get(step.state, d.uid).life).toBe(80);
     expect(get(step.state, a.uid).life).toBe(37);
     expect(step.events.filter((e) => e.type === 'hit')).toHaveLength(2);
   });
@@ -188,6 +188,45 @@ describe('luck', () => {
   });
 });
 
+describe('the roll', () => {
+  // the dice on, without crits or parries getting in the way
+  const dice: Ctx = { lib: DEFAULT_LIBRARY, rules: { ...DEFAULT_RULES, critChance: 0, parryChance: 0 } };
+
+  it('lands every hit and heal within two of its number, and uses the whole range', () => {
+    const hits = new Set<number>();
+    const heals = new Set<number>();
+    for (let seed = 0; seed < 200; seed++) {
+      const s = arena();
+      s.seed = seed;
+      const a = put(s, 'mako', 0, 1, 2); // strength 30
+      const d = put(s, 'wuzu', 1, 1, 1); // life 80
+      hits.add(80 - get(apply(dice, s, { type: 'attack', uid: a.uid, target: d.uid }).state, d.uid).life);
+      const marin = put(s, 'marin', 0, 0, 3); // heals 35
+      const hurt = put(s, 'keidos', 0, 1, 3);
+      hurt.life = 20;
+      heals.add(get(apply(dice, s, { type: 'ability', uid: marin.uid, target: hurt.uid }).state, hurt.uid).life - 20);
+    }
+    expect([...hits].sort((a, b) => a - b)).toEqual([28, 29, 30, 31, 32]);
+    expect([...heals].sort((a, b) => a - b)).toEqual([33, 34, 35, 36, 37]);
+  });
+
+  it('can be set, for forecasts', () => {
+    const s = arena();
+    const a = put(s, 'mako', 0, 1, 2);
+    const d = put(s, 'wuzu', 1, 1, 1);
+    const step = apply({ ...dice, roll: (uid) => (uid === d.uid ? 2 : -2) }, s, { type: 'attack', uid: a.uid, target: d.uid });
+    expect(get(step.state, d.uid).life).toBe(48); // 80 - 32
+    expect(get(step.state, a.uid).life).toBe(24); // 40 - (18 - 2)
+  });
+
+  it('keeps every card in fives', () => {
+    for (const card of Object.values(DEFAULT_LIBRARY)) {
+      const amounts = card.ability?.effects.filter(inLife).map((e) => ('amount' in e ? e.amount : 0)) ?? [];
+      for (const n of [card.life, card.strength, ...amounts]) expect(Math.abs(n % 5), card.name).toBe(0);
+    }
+  });
+});
+
 describe('abilities are data', () => {
   it('runs a chosen heal, a summoned bomb and its explosion', () => {
     let s = arena();
@@ -195,7 +234,7 @@ describe('abilities are data', () => {
     const hurt = put(s, 'keidos', 0, 1, 3);
     hurt.life = 20;
     s = run(s, { type: 'ability', uid: marin.uid, target: hurt.uid });
-    expect(get(s, hurt.uid).life).toBe(53);
+    expect(get(s, hurt.uid).life).toBe(55);
 
     const nara = put(s, 'nara', 0, 2, 3);
     s = run(s, { type: 'ability', uid: nara.uid, x: 2, y: 2 });
@@ -204,7 +243,7 @@ describe('abilities are data', () => {
     const attacker = put(s, 'mako', 1, 1, 2);
     s = run(s, { type: 'endTurn' });
     s = run(s, { type: 'attack', uid: attacker.uid, target: keg.uid });
-    expect(get(s, enemy.uid).life).toBe(49); // the keg's blast: 82 - 33
+    expect(get(s, enemy.uid).life).toBe(45); // the keg's blast: 80 - 35
   });
 
   it('silences adjacent enemies', () => {
@@ -233,7 +272,7 @@ describe('abilities are data', () => {
     s.players[0].hand = ['healing-potion'];
     s.players[0].deck = s.players[0].deck.filter((c) => c.id !== 'healing-potion');
     const n = run(s, { type: 'item', cardId: 'healing-potion', target: hurt.uid });
-    expect(get(n, hurt.uid).life).toBe(53);
+    expect(get(n, hurt.uid).life).toBe(55);
     expect(n.players[0].coins).toBe(3);
     expect(n.players[0].deck.find((c) => c.id === 'healing-potion')?.w).toBe(1);
     expect(drawOdds(n.players[0])['healing-potion']).toBeLessThan(0.001);
@@ -256,6 +295,13 @@ describe('older saves', () => {
     const card = scaleCard(old);
     expect([card.life, card.strength, card.ability!.effects[0]]).toEqual([40, 10, { type: 'heal', amount: 30 }]);
     expect(scaleRules({ ...DEFAULT_RULES, statuses: [{ ...DEFAULT_RULES.statuses[0], turnStartDamage: 1 }] }).statuses[0].turnStartDamage).toBe(10);
+  });
+
+  it('moves edited cards to fives, and grows the oldest ones first', () => {
+    const edit = (life: number, strength: number) => ({ marin: { ...ctx.lib.marin, life, strength } });
+    expect(upgrade(1, edit(43, 2)).cards.marin).toMatchObject({ life: 45, strength: 5 });
+    expect(upgrade(0, edit(4, 0)).cards.marin).toMatchObject({ life: 40, strength: 0 });
+    expect(upgrade(2, edit(43, 2)).cards.marin).toMatchObject({ life: 43, strength: 2 });
   });
 });
 

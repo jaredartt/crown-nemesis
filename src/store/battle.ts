@@ -46,9 +46,20 @@ export type Selection =
       tile: Tile | null; // locked tile (abilities)
     };
 
+/** Life before a fight, as expected after it, and the least and most the rolls could leave. */
+export interface ForecastSide {
+  uid: number;
+  name: string;
+  before: number;
+  after: number;
+  low: number;
+  high: number;
+  max: number;
+}
+
 export interface Forecast {
-  attacker: { uid: number; name: string; before: number; after: number; max: number };
-  defender: { uid: number; name: string; before: number; after: number; max: number };
+  attacker: ForecastSide;
+  defender: ForecastSide;
   counter: boolean;
 }
 
@@ -473,13 +484,19 @@ function forecastFor(sel: Extract<Selection, { kind: 'unit' }>, targetUid: numbe
   const { state: s, unit } = standing(sel);
   const target = unitById(s, targetUid);
   if (!target || !attackTargets(ctx, s, unit).some((t) => t.uid === targetUid)) return null;
-  const step = apply(ctx, s, { type: 'attack', uid: unit.uid, target: targetUid });
-  const life = (uid: number) => unitById(step.state, uid)?.life ?? 0;
-  const side = (u: Unit) => ({ uid: u.uid, name: cardOf(ctx, u).name, before: u.life, after: life(u.uid), max: cardOf(ctx, u).life });
+  const v = ctx.rules.variance;
+  // the expected fight, then the best and the worst rolls the attacker could get
+  const runs = [0, v, -v].map((luck) =>
+    apply({ ...ctx, roll: (uid) => (uid === targetUid ? luck : -luck) }, s, { type: 'attack', uid: unit.uid, target: targetUid }),
+  );
+  const side = (u: Unit) => {
+    const lives = runs.map((r) => unitById(r.state, u.uid)?.life ?? 0);
+    return { uid: u.uid, name: cardOf(ctx, u).name, before: u.life, after: lives[0], low: Math.min(...lives), high: Math.max(...lives), max: cardOf(ctx, u).life };
+  };
   return {
     attacker: side(unit),
     defender: side(target),
-    counter: step.events.some((e: GameEvent) => e.type === 'hit' && e.kind === 'counter'),
+    counter: runs.some((r) => r.events.some((e: GameEvent) => e.type === 'hit' && e.kind === 'counter')),
   };
 }
 

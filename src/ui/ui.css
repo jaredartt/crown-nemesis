@@ -412,6 +412,11 @@ ul { list-style: none; }
 .search input { flex: 1; min-width: 0; min-height: 34px; background: none; border: 0; padding: 0; }
 .card-grid { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); align-content: start; gap: 14px; padding: 8px 16px 30px; }
 .card-grid .slot { position: relative; }
+.card-grid h3 { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; margin: 10px 0 2px; font-family: var(--title); font-weight: 500; font-size: 1rem; letter-spacing: 0.06em; }
+.card-grid h3::before { content: ''; width: 8px; height: 8px; rotate: 45deg; background: var(--blue); }
+.card-grid h3::after { content: ''; flex: 1; height: 1px; background: currentColor; opacity: 0.18; }
+.card-grid h3 small { font-family: 'Lexend', sans-serif; font-size: 0.72rem; opacity: 0.55; }
+.card-grid h3:first-child { margin-top: 0; }
 .card-grid .card { transition: transform 0.35s var(--ease), box-shadow 0.25s, filter 0.25s; box-shadow: 0 8px 18px rgba(8, 5, 16, 0.4); }
 .card-grid .slot:hover .card { transform: translateY(-5px); }
 .card-grid .slot.in-deck .card { box-shadow: 0 0 0 3px var(--blue), 0 8px 18px rgba(8, 5, 16, 0.4); }
@@ -450,6 +455,9 @@ ul { list-style: none; }
 .makeup { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 8px; font-size: 0.68rem; opacity: 0.65; }
 .deck-panel ul { flex: 1; min-height: 80px; overflow: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 3px; }
 .deck-panel li { flex: none; }
+.deck-panel li.group { display: flex; align-items: baseline; gap: 6px; padding: 7px 2px 1px; font-family: var(--title); font-size: 0.78rem; letter-spacing: 0.08em; }
+.deck-panel li.group small { font-size: 0.68rem; opacity: 0.55; }
+.deck-panel li.group:first-child { padding-top: 0; }
 .deck-panel li button { position: relative; display: flex; align-items: center; gap: 9px; width: 100%; height: 36px; padding: 0 8px 0 3px; overflow: hidden; border-radius: 6px; background: rgba(255, 255, 255, 0.09); font-size: 0.82rem; text-align: left; animation: lesson-in 0.3s var(--ease); transition: background 0.2s; }
 .deck-panel li button:hover { background: rgba(208, 68, 92, 0.5); }
 .deck-panel li .gem { background: var(--blue); }

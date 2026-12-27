@@ -32,7 +32,8 @@ export function Tutorial() {
     [
       'Fighting',
       [
-        'An attack deals full strength.',
+        'An attack deals the strength of the attacker.',
+        ...(rules.variance ? [`Every hit and heal lands up to ${rules.variance} above or below its number.`] : []),
         'If the target can reach back, it counters with half its strength, rounded up.',
         `Any blow may be a critical hit (${Math.round(rules.critChance * 100)}% chance, +${Math.round(rules.critBonus * 100)}% strength).`,
         `An attack may be parried (${Math.round(rules.parryChance * 100)}% chance): it is blocked, and the defender counters if it can reach.`,

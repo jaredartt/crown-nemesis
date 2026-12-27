@@ -3,13 +3,14 @@
  * building on the right; on a phone they are two tabs.
  */
 import { IconArrowLeft, IconCheck, IconCopyPlus, IconEraser, IconPlus, IconSearch, IconTrash, IconWand, IconX } from '@tabler/icons-react';
-import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { randomDeck } from '../engine/ai';
 import type { CardDef, CardType, Ctx } from '../engine/types';
 import { deckProblem, libraryWith, newDeck, useApp, type SavedDeck } from '../store/app';
 import { Art, CardFace } from './CardFace';
 
 const TYPES: [CardType | 'all', string][] = [['all', 'All'], ['king', 'Kings'], ['unit', 'Units'], ['structure', 'Structures'], ['item', 'Items']];
+const GROUPS = TYPES.slice(1) as [CardType, string][]; // the order cards are shown in
 const COSTS = [1, 2, 3, 4, 5, 6]; // the last one means "and up"
 const costBand = (c: CardDef) => Math.min(6, Math.max(1, c.cost));
 const byCost = (a: CardDef, b: CardDef) => a.cost - b.cost || a.name.localeCompare(b.name);
@@ -38,7 +39,7 @@ export function DeckBuilder() {
   const cards = all
     .filter((c) => (type === 'all' || c.type === type) && (!cost || (c.type !== 'king' && costBand(c) === cost)))
     .filter((c) => !q || [c.name, c.type, ...c.tags, c.ability?.name ?? ''].join(' ').toLowerCase().includes(q))
-    .sort((a, b) => Number(b.type === 'king') - Number(a.type === 'king') || byCost(a, b));
+    .sort(byCost);
   const chosen = deck.cards.map((id) => ctx.lib[id]).filter((c) => c && !c.token && c.type !== 'king').sort(byCost);
   const king = ctx.lib[deck.kingId];
   const size = rules.deckSize;
@@ -138,22 +139,33 @@ export function DeckBuilder() {
         </div>
 
         <main className="card-grid" onScroll={() => setPeek(null)}>
-          {cards.map((c) => (
-            <button
-              key={c.id}
-              className={`slot ${has(c) ? 'in-deck' : ''} ${!has(c) && full && c.type !== 'king' ? 'no-room' : ''}`}
-              onClick={() => (fingers ? setInspect(c.id) : toggle(c))}
-              aria-pressed={has(c)}
-              {...peekAt(c.id)}
-            >
-              <CardFace card={c} ctx={ctx} />
-              {has(c) && (
-                <span className="ribbon">
-                  <IconCheck /> {c.type === 'king' ? 'Your king' : 'In deck'}
-                </span>
-              )}
-            </button>
-          ))}
+          {GROUPS.map(([t, label]) => {
+            const group = cards.filter((c) => c.type === t);
+            if (!group.length) return null;
+            return (
+              <Fragment key={t}>
+                <h3>
+                  {label} <small>{group.length}</small>
+                </h3>
+                {group.map((c) => (
+                  <button
+                    key={c.id}
+                    className={`slot ${has(c) ? 'in-deck' : ''} ${!has(c) && full && c.type !== 'king' ? 'no-room' : ''}`}
+                    onClick={() => (fingers ? setInspect(c.id) : toggle(c))}
+                    aria-pressed={has(c)}
+                    {...peekAt(c.id)}
+                  >
+                    <CardFace card={c} ctx={ctx} />
+                    {has(c) && (
+                      <span className="ribbon">
+                        <IconCheck /> {c.type === 'king' ? 'Your king' : 'In deck'}
+                      </span>
+                    )}
+                  </button>
+                ))}
+              </Fragment>
+            );
+          })}
           {!cards.length && <p className="none">No card matches.</p>}
         </main>
       </section>
@@ -213,23 +225,31 @@ export function DeckBuilder() {
           ))}
         </div>
         <p className="makeup">
-          <span>{chosen.filter((c) => c.type === 'unit').length} units</span>
-          <span>{chosen.filter((c) => c.type === 'structure').length} structures</span>
-          <span>{chosen.filter((c) => c.type === 'item').length} items</span>
           <span>average cost {average.toFixed(1)}</span>
         </p>
 
         <ul>
-          {chosen.map((c) => (
-            <li key={c.id}>
-              <button onClick={() => toggle(c)} title={`Remove ${c.name}`} {...peekAt(c.id)}>
-                <span className="gem">{c.cost}</span>
-                <span className="name">{c.name}</span>
-                <Art card={c} crop={thumb(c)} ratio={2.4} />
-                <IconX />
-              </button>
-            </li>
-          ))}
+          {GROUPS.map(([t, label]) => {
+            const group = chosen.filter((c) => c.type === t);
+            if (!group.length) return null;
+            return (
+              <Fragment key={t}>
+                <li className="group">
+                  {label} <small>{group.length}</small>
+                </li>
+                {group.map((c) => (
+                  <li key={c.id}>
+                    <button onClick={() => toggle(c)} title={`Remove ${c.name}`} {...peekAt(c.id)}>
+                      <span className="gem">{c.cost}</span>
+                      <span className="name">{c.name}</span>
+                      <Art card={c} crop={thumb(c)} ratio={2.4} />
+                      <IconX />
+                    </button>
+                  </li>
+                ))}
+              </Fragment>
+            );
+          })}
           {Array.from({ length: Math.max(0, size - chosen.length) }, (_, i) => (
             <li key={`empty-${i}`} className="vacant">
               <span className="gem" />

@@ -486,10 +486,10 @@ function ForecastPanel() {
       <div className="num">
         {f.before}
         <span>→</span>
-        <b className={f.after < f.before ? 'down' : ''}>{f.after}</b>
+        <b className={f.after < f.before ? 'down' : ''}>{f.low === f.high ? f.after : `${f.low}–${f.high}`}</b>
       </div>
       <LifeBar life={f.before} ghost={f.after} max={Math.max(f.max, f.before)} side={side} />
-      {f.after === 0 && <em>Defeated</em>}
+      {f.low === 0 && <em>{f.high === 0 ? 'Defeated' : 'May fall'}</em>}
     </div>
   );
   return (

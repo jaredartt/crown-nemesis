@@ -118,6 +118,7 @@ export interface Rules {
   critChance: number; // 0..1, rolled for every blow
   critBonus: number; // extra strength of a critical hit, 0.5 = half as much again
   parryChance: number; // 0..1, rolled for every attack: it is blocked, and answered with a counter
+  variance: number; // every hit and heal lands up to this far above or below its number
   cyclesPerTurn: number;
   guardStatus: string; // what an adjacent ally gets when a card spends its action on Protect
   statuses: StatusDef[];
@@ -127,6 +128,8 @@ export type Library = Record<string, CardDef>;
 export interface Ctx {
   lib: Library;
   rules: Rules;
+  /** Set by forecasts and the computer: the roll that a hit or heal on this unit gets, instead of the dice. */
+  roll?: (uid: number) => number;
 }
 
 export interface Unit {
