@@ -6,6 +6,7 @@ import { DEFAULT_RULES } from '../engine/rules';
 import type { Ctx, GameEvent, GameState, Side, VfxName } from '../engine/types';
 import { arrowGeometry } from './arrow';
 import { Motes, Torches } from './atmosphere';
+import { Focus, FRONT_LAYER } from './focus';
 import { Glow } from './glow';
 import { setGrade } from './grade';
 import { Leaves } from './leaves';
@@ -81,6 +82,7 @@ export class Stage {
   private motes = new Motes();
   private leaves = new Leaves();
   private glow = new Glow();
+  private focus = new Focus(); // the soft surroundings
   private fancy = true;
   private map: MapStyle = 'classic';
   private sky: Sky;
@@ -130,6 +132,7 @@ export class Stage {
     this.dim.renderOrder = 10;
     this.dim.visible = false;
     this.rig.camera.add(this.dim);
+    this.rig.camera.layers.enable(FRONT_LAYER);
     this.scene.add(this.rig.camera, this.board, this.path, this.cursor, this.birds.group, this.torches.group, this.motes.points, this.leaves.mesh);
     this.setBoard(4, 5, this.seed);
 
@@ -208,6 +211,7 @@ export class Stage {
     this.seed = seed;
     this.buildBoard(width, height);
     this.rig.setBoard(width, height);
+    this.focus.setBoard(width, height);
     this.buildLand();
     this.birds.group.position.z = -((height * TILE) / 2 - 2.7);
     this.leaves.cover((width * TILE) / 2 + 3.3, (height * TILE) / 2 + 2.2);
@@ -266,6 +270,7 @@ export class Stage {
     this.renderer.setSize(w, h);
     const ratio = this.renderer.getPixelRatio();
     this.glow.setSize(w * ratio, h * ratio);
+    this.focus.setSize(this.renderer.domElement.width, this.renderer.domElement.height);
     this.rig.resize(w, h);
     // the phone was turned, or the window reshaped
     if (this.island && this.tall() !== this.snug) this.buildLand();
@@ -276,6 +281,7 @@ export class Stage {
     this.observer.disconnect();
     this.fx.dispose();
     this.glow.dispose();
+    this.focus.dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();
     this.popups.remove();
@@ -310,13 +316,35 @@ export class Stage {
     });
     for (const d of this.diamonds) if (d.visible) d.material.opacity = d.userData.opacity * pulse;
     this.cursor.scale.setScalar(1.02 + Math.sin(this.time * 4) * 0.035);
-    this.renderer.render(this.scene, this.rig.camera);
+    this.draw();
     // fire and crystals bloom more after dark, and not at all through the dimming of a close-up
     const bloom = this.map === 'white' ? 0.95 + this.sky.night * 0.55 : 0.6 + this.sky.night * 0.55;
     if (this.fancy) this.glow.render(this.renderer, this.scene, this.rig.camera, bloom * (this.dim.visible ? 1 - this.dim.material.opacity : 1));
     if (this.leaves.mesh.visible) this.leaves.update(this.time);
     this.fx.draw(dt, this.rig.camera);
   };
+
+  /** The picture: the world, its surroundings softened, then whatever must stay sharp on top. */
+  private draw() {
+    const { renderer, scene } = this;
+    const camera = this.rig.camera;
+    if (!this.fancy) return renderer.render(scene, camera);
+    camera.layers.disable(FRONT_LAYER);
+    renderer.render(scene, camera);
+    // a close-up battle has the screen to itself, so the blur eases away with the dimming
+    this.focus.render(renderer, camera, this.dim.visible ? 1 - this.dim.material.opacity / 0.66 : 1, this.rig.closeness);
+    const mask = camera.layers.mask;
+    const { autoClear } = renderer;
+    camera.layers.set(FRONT_LAYER);
+    renderer.autoClear = false;
+    renderer.shadowMap.autoUpdate = false;
+    renderer.setRenderTarget(null);
+    renderer.render(scene, camera);
+    renderer.shadowMap.autoUpdate = true;
+    renderer.autoClear = autoClear;
+    camera.layers.mask = mask;
+    camera.layers.enable(FRONT_LAYER);
+  }
 
   private tall = () => this.container.clientWidth / this.container.clientHeight < PORTRAIT;
 

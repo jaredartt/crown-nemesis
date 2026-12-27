@@ -3,7 +3,7 @@
  * card's data, so a card edited in the Workshop wears the right icons by itself.
  */
 import {
-  IconArrowBackUpDouble, IconArrowBigDownLines, IconArrowBigRightLines, IconArrowBigUpLines, IconBolt, IconCards, IconCoinFilled,
+  IconArrowBackUpDouble, IconArrowBigDownLines, IconArrowBigRightLines, IconArrowBigUpLines, IconBolt, IconCards, IconCrownFilled,
   IconFeather, IconHeartPlus, IconRefresh, IconRun, IconSparkles, IconSword, IconSwords, IconUserPlus, IconVolumeOff,
 } from '@tabler/icons-react';
 import type { ReactNode } from 'react';
@@ -36,7 +36,7 @@ export const statusMark = (d: StatusDef): Mark => ({
 
 const DAMAGE: Mark = { key: 'damage', label: 'Damage', color: '#d93a55', icon: <IconSword /> };
 const HEAL: Mark = { key: 'heal', label: 'Heal', color: '#1f9d5c', icon: <IconHeartPlus /> };
-const COINS: Mark = { key: 'coins', label: 'Coins', color: '#c8900f', icon: <IconCoinFilled /> };
+const COINS: Mark = { key: 'coins', label: 'Coins', color: '#c8900f', icon: <IconCrownFilled /> };
 
 /** The statuses a card's ability hands out or asks about. */
 export function statusesIn(ctx: Ctx, card: CardDef): StatusDef[] {

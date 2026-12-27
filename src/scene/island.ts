@@ -10,7 +10,7 @@ import { TILE } from './meshes';
 import { instanced, modelSize, type Placement } from './models';
 import { dice, type Dice } from './random';
 import type { Surface } from './surface';
-import { mist, waterfall, waterNight, waterTime } from './water';
+import { banks, mist, pool, spout, waterfall, waterNight, waterTime } from './water';
 import { dress } from './wind';
 
 const GROUND = -0.3;
@@ -133,7 +133,7 @@ export function falls(width: number, height: number, snug: boolean, rand: Dice) 
   const hw = bw + (snug ? 0.52 : 1.9);
   const hd = bh + 2.2;
   const flip = rand.next() < 0.5 ? 1 : -1;
-  const list = [
+  const list: { angle: number; stream: number; width: number; spout?: boolean }[] = [
     { angle: Math.atan2(1, flip * 1.25), stream: 1.5, width: 0.62 },
     { angle: Math.atan2(1, -flip * 1.5), stream: 1.15, width: 0.5 },
     { angle: Math.atan2(1, flip * rand.range(0.2, 0.4)), stream: Math.min(1.25, hd - bh - 0.75), width: 0.46 },
@@ -143,7 +143,7 @@ export function falls(width: number, height: number, snug: boolean, rand: Dice) 
       // the place on the outline level with a spot a little up or down the board
       const z = side * flip * rand.range(0.15, 0.42) * bh;
       const a = Math.asin(Math.sign(z) * Math.abs(z / hd) ** (1 / 0.36));
-      list.push({ angle: side > 0 ? a : Math.PI - a, stream: hw - bw - 0.1, width: rand.range(0.72, 0.9) });
+      list.push({ angle: side > 0 ? a : Math.PI - a, stream: hw - bw - 0.1, width: rand.range(0.62, 0.78), spout: true });
     }
   return list;
 }
@@ -229,16 +229,14 @@ export function buildIsland(width: number, height: number, seed: number, snug = 
     group.add(fall.mesh, spray_.group);
     moving.push(spray_.update);
     for (const p of fall.path.slice(0, 11)) stay.push({ x: p.x, z: p.z, r: f.width * 0.55 });
-    // stones round the spring and along the banks
-    const side = new THREE.Vector2(-out.y, out.x);
-    for (let i = 0; i < 4; i++) {
-      const a = (i / 4) * Math.PI * 2 + rand.range(0, 1);
-      if (f.stream > 0.6) place('rock_tallA', fall.spring.x + Math.cos(a) * 0.24, fall.spring.z + Math.sin(a) * 0.24, rand.range(0.11, 0.24));
+    // where it comes from: a pool under an outcrop, or a mouth carved in the dais where there's no room
+    const bed = banks(fall, f.width, rand, !f.spout);
+    if (f.spout) group.add(spout(fall, f.width, GROUND, solid('#a49ca8', 'stone')));
+    else {
+      group.add(pool(fall.spring, bed.radius));
+      stay.push({ x: fall.spring.x, z: fall.spring.z, r: bed.radius + 0.2 });
     }
-    for (const p of [fall.path[3], fall.path[6], fall.path[9]]) {
-      const bank = (rand.next() < 0.5 ? -1 : 1) * (f.width * 0.5 + 0.09);
-      place('rock_tallA', p.x + side.x * bank, p.z + side.y * bank, rand.range(0.08, 0.17));
-    }
+    for (const s of bed.stones) place('rock_tallA', s.x, s.z, s.r * 1.6);
   }
 
   // ───── growing things, scattered afresh every match
@@ -309,7 +307,8 @@ export function buildIsland(width: number, height: number, seed: number, snug = 
     const { point, out } = rim(small_.edge, Math.atan2(1, -sx * 0.5));
     const fall = waterfall(point, out, r * 0.8, 0.3, GROUND, 0.08);
     const spray_ = mist(fall.foot, 0.3, spray);
-    islet.add(fall.mesh, spray_.group);
+    const bed = banks(fall, 0.3, rand);
+    islet.add(fall.mesh, spray_.group, pool(fall.spring, bed.radius), instanced(bed.stones.map((s) => ({ name: 'rock_tallA', x: s.x, y: GROUND - 0.01, z: s.z, height: s.r * 1.3, turn: rand.range(0, 6) }))));
     moving.push(spray_.update, (time) => (islet.position.y = at.y + Math.sin(time * 0.42 + sx) * 0.13));
     islet.position.copy(at);
     group.add(islet);

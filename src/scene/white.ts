@@ -10,7 +10,7 @@ import { falls, outline, rim, slab, type Island } from './island';
 import { TILE } from './meshes';
 import { boulder, porcelain } from './porcelain';
 import { dice } from './random';
-import { mist, waterfall, waterNight, waterTime } from './water';
+import { banks, mist, pool, spout, waterfall, waterNight, waterTime } from './water';
 
 const GROUND = -0.3;
 const NEAR = '#86a8ff';
@@ -130,11 +130,14 @@ export function buildWhiteIsland(width: number, height: number, seed: number, sn
     group.add(fall.mesh, spray_.group);
     moving.push(spray_.update);
     for (const p of fall.path.slice(0, 11)) stay.push({ x: p.x, z: p.z, r: f.width * 0.55 });
-    const side = new THREE.Vector2(-out.y, out.x);
-    for (const p of [fall.path[2], fall.path[7]]) {
-      const bank = (rand.next() < 0.5 ? -1 : 1) * (f.width * 0.5 + 0.1);
-      pebble(p.x + side.x * bank, p.z + side.y * bank, rand.range(0.045, 0.085));
+    // where it comes from: a pool under an outcrop, or a mouth carved in the plinth where there's no room
+    const bed = banks(fall, f.width, rand, !f.spout);
+    if (f.spout) group.add(spout(fall, f.width, GROUND, porcelain()));
+    else {
+      group.add(pool(fall.spring, bed.radius));
+      stay.push({ x: fall.spring.x, z: fall.spring.z, r: bed.radius + 0.2 });
     }
+    for (const s of bed.stones) pebble(s.x, s.z, s.r);
   }
 
   // ───── still shapes behind and beside the board: rocks, trees drawn as simply as can be, obelisks
@@ -190,7 +193,12 @@ export function buildWhiteIsland(width: number, height: number, seed: number, sn
     const { point, out } = rim(top, Math.atan2(1, -sx * 0.5));
     const fall = waterfall(point, out, r * 0.8, 0.3, GROUND * 0.38, 0.08);
     const spray_ = mist(fall.foot, 0.3, spray);
-    islet.add(fall.mesh, spray_.group);
+    const bed = banks(fall, 0.3, rand);
+    islet.add(fall.mesh, spray_.group, pool(fall.spring, bed.radius));
+    for (const s of bed.stones) {
+      const stone = add(boulder(rand, s.r * 0.8), facet, s.x, GROUND * 0.38 + s.r * 0.35, s.z, islet);
+      stone.rotation.set(rand.range(0, 6), rand.range(0, 6), rand.range(0, 6));
+    }
     moving.push(spray_.update, (time) => {
       islet.position.y = at.y + Math.sin(time * 0.42 + sx) * 0.13;
       gem.rotation.y = time * 0.4;

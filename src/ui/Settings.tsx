@@ -56,6 +56,7 @@ export function Settings() {
               <span>{label}</span>
               <input
                 type="range"
+                style={{ ['--v' as string]: volumes[key] }}
                 min={0}
                 max={100}
                 value={Math.round(volumes[key] * 100)}

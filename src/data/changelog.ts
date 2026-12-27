@@ -10,6 +10,17 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.12',
+    date: '2026-12-27',
+    notes: [
+      'A lens blur around the board: the surroundings go soft as you pan and zoom.',
+      'Cards with only slightly round corners, no white rims, and no shadow under the ones on the board.',
+      'Waterfalls rise from stone pools and carved mouths.',
+      'Your rival’s name and picture at the top, and a crown for coins.',
+      'Solid windows, new sliders, and pinch to zoom without buttons on phones.',
+    ],
+  },
+  {
     version: '0.11',
     date: '2026-12-27',
     notes: ['A second map: all white, with glowing crystals.', 'Version number and this list of updates in Settings.'],

@@ -1,6 +1,7 @@
 /** Board pieces: tiles, unit tokens, flying cards, highlight decals. */
 import * as THREE from 'three';
 import type { CardDef } from '../engine/types';
+import { FRONT_LAYER } from './focus';
 import type { Dice } from './random';
 import { canvasTexture, paintBack, paintCard, paintToken, type TokenInfo } from './textures';
 
@@ -48,7 +49,7 @@ const paintMark = (canvas: HTMLCanvasElement) => {
   g.strokeStyle = '#ffffff';
   g.lineWidth = s * 0.045;
   g.beginPath();
-  g.roundRect(s * 0.04, s * 0.04, s * 0.92, s * 0.92, s * 0.09);
+  g.roundRect(s * 0.04, s * 0.04, s * 0.92, s * 0.92, s * 0.045);
   g.fill();
   g.stroke();
 };
@@ -118,10 +119,9 @@ export class Token {
   ) {
     this.texture = canvasTexture(384, 384, (c) => paintToken(c, card, info));
     this.canvas = this.texture.image as HTMLCanvasElement;
-    // a flat card: no thickness, but it still throws a shadow where its picture is
+    // a flat card: no thickness and no shadow
     this.face = new THREE.Mesh(faceGeo, new THREE.MeshBasicMaterial({ map: this.texture, transparent: true, alphaTest: 0.5, toneMapped: false }));
     this.face.position.y = 0.02;
-    this.face.castShadow = true;
     this.group.add(this.face);
   }
 
@@ -153,7 +153,9 @@ export function makeFlyingCard(card: CardDef, owner: 0 | 1, backId?: string) {
   const face = new THREE.Mesh(geometry, materials[0]);
   const reverse = new THREE.Mesh(geometry, materials[1]);
   reverse.rotation.z = Math.PI;
-  face.castShadow = reverse.castShadow = true;
+  // drawn over the soft surroundings, so a card on its way is never out of focus
+  face.layers.set(FRONT_LAYER);
+  reverse.layers.set(FRONT_LAYER);
   mesh.add(face, reverse);
   return {
     mesh,

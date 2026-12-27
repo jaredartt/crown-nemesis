@@ -59,7 +59,10 @@ const icon = (name: string, color = '#ffffff') => {
 
 export const preloadIcons = (names: string[]) => Promise.all([...names, 'sword', 'heart'].map((n) => loadImage(iconUrl(n))));
 
-function roundRect(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
+/** Cards are only a little round: the corner, as a share of the width. */
+export const CORNER = 0.045;
+
+export function roundRect(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
   g.beginPath();
   g.moveTo(x + r, y);
   g.arcTo(x + w, y, x + w, y + h, r);
@@ -121,7 +124,7 @@ export function paintToken(canvas: HTMLCanvasElement, card: CardDef, info: Token
   const u = S / 512;
   g.clearRect(0, 0, S, S);
   g.save();
-  roundRect(g, 0, 0, S, S, 46 * u);
+  roundRect(g, 0, 0, S, S, S * CORNER);
   g.clip();
   drawArt(g, card.art, card.art.token, 0, 0, S, S);
   if (info.spent) {
@@ -132,25 +135,20 @@ export function paintToken(canvas: HTMLCanvasElement, card: CardDef, info: Token
     g.fillStyle = 'rgba(30,22,40,.34)';
     g.fillRect(0, 0, S, S);
   }
-  // shade under the life bar
-  const shade = g.createLinearGradient(0, S * 0.68, 0, S);
-  shade.addColorStop(0, 'rgba(18,14,24,0)');
-  shade.addColorStop(1, 'rgba(18,14,24,.82)');
-  g.fillStyle = shade;
-  g.fillRect(0, S * 0.68, S, S * 0.32);
   g.restore();
 
   // the team's colour, with a hair of black inside and out so it reads on any stone
   g.lineWidth = 12 * u;
   g.strokeStyle = info.spent ? '#6d6577' : TEAM[info.owner];
-  roundRect(g, 8 * u, 8 * u, S - 16 * u, S - 16 * u, 39 * u);
-  g.stroke();
+  const edge = (inset: number) => {
+    roundRect(g, inset * u, inset * u, S - 2 * inset * u, S - 2 * inset * u, S * CORNER - inset * u * 0.7);
+    g.stroke();
+  };
+  edge(8);
   g.lineWidth = 4 * u;
   g.strokeStyle = '#0c0912';
-  for (const [inset, radius] of [[2, 45], [16, 31]]) {
-    roundRect(g, inset * u, inset * u, S - 2 * inset * u, S - 2 * inset * u, radius * u);
-    g.stroke();
-  }
+  edge(2);
+  edge(16);
 
   // life: one continuous skewed bar, never a number
   const x0 = 46 * u;
@@ -168,12 +166,21 @@ export function paintToken(canvas: HTMLCanvasElement, card: CardDef, info: Token
     g.fillStyle = color;
     g.fill();
   };
+  // its own dark seat, so it reads over any picture without shading the card
+  g.fillStyle = '#0c0912';
+  g.beginPath();
+  g.moveTo(x0 + skew + 2 * u - 8 * u, y - 7 * u);
+  g.lineTo(x0 + width + skew + 14 * u, y - 7 * u);
+  g.lineTo(x0 + width - skew - 2 * u + 8 * u, y + h + 7 * u);
+  g.lineTo(x0 - skew - 14 * u, y + h + 7 * u);
+  g.closePath();
+  g.fill();
   bar(width, 'rgba(255,255,255,.22)');
   const share = Math.max(0, Math.min(1, info.life / Math.max(1, info.maxLife)));
   if (share > 0) bar(width * share, info.owner === 0 ? '#5b93ff' : '#ff6079');
 
   if (info.king) {
-    g.fillStyle = '#ffffff';
+    g.fillStyle = '#0c0912';
     rhombusPath(g, S / 2, 40 * u, 34 * u, 34 * u);
     g.fill();
     g.fillStyle = TEAM[info.owner];
@@ -184,7 +191,7 @@ export function paintToken(canvas: HTMLCanvasElement, card: CardDef, info: Token
   info.statuses.slice(0, 4).forEach((s, i) => {
     const cx = S - 66 * u;
     const cy = 68 * u + i * 90 * u;
-    g.fillStyle = '#ffffff';
+    g.fillStyle = '#0c0912';
     rhombusPath(g, cx, cy, 52 * u, 52 * u);
     g.fill();
     g.fillStyle = s.color;
@@ -200,7 +207,7 @@ function outline(g: CanvasRenderingContext2D, w: number, h: number) {
   const line = w * 0.012;
   g.lineWidth = line;
   g.strokeStyle = '#0c0912';
-  roundRect(g, line / 2, line / 2, w - line, h - line, w * 0.065);
+  roundRect(g, line / 2, line / 2, w - line, h - line, w * CORNER);
   g.stroke();
 }
 
@@ -211,7 +218,7 @@ export function paintCard(canvas: HTMLCanvasElement, card: CardDef, owner: 0 | 1
   const H = canvas.height;
   g.clearRect(0, 0, W, H);
   g.save();
-  roundRect(g, 0, 0, W, H, W * 0.07);
+  roundRect(g, 0, 0, W, H, W * CORNER);
   g.clip();
   const plate = H * 0.745; // the picture stops here
   drawArt(g, card.art, card.art.card, 0, 0, W, plate);
@@ -317,11 +324,12 @@ export function paintBack(canvas: HTMLCanvasElement, owner: 0 | 1, id?: string) 
   const plain = back.pattern === 'crest';
   g.clearRect(0, 0, W, H);
   g.fillStyle = plain ? (owner === 0 ? '#1d2c5e' : '#4a1d30') : back.ink;
-  roundRect(g, 0, 0, W, H, W * 0.07);
+  roundRect(g, 0, 0, W, H, W * CORNER);
   g.fill();
   if (!plain) {
     g.save();
-    roundRect(g, W * 0.07, W * 0.07, W * 0.86, H - W * 0.14, W * 0.04);
+    g.beginPath();
+    g.rect(W * 0.07, W * 0.07, W * 0.86, H - W * 0.14);
     g.clip();
     g.strokeStyle = g.fillStyle = back.trim;
     g.globalAlpha = back.pattern === 'rays' ? 0.14 : back.pattern === 'season' ? 0.85 : 0.34;
@@ -329,8 +337,7 @@ export function paintBack(canvas: HTMLCanvasElement, owner: 0 | 1, id?: string) 
     g.restore();
     g.strokeStyle = back.trim;
     g.lineWidth = W * 0.014;
-    roundRect(g, W * 0.07, W * 0.07, W * 0.86, H - W * 0.14, W * 0.04);
-    g.stroke();
+    g.strokeRect(W * 0.07, W * 0.07, W * 0.86, H - W * 0.14);
     // a clear field for the emblem
     g.fillStyle = back.ink;
     rhombusPath(g, W / 2, H / 2, W * 0.3, W * 0.3);

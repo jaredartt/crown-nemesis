@@ -6,6 +6,7 @@ import { LIFE_PER_TILE, tilesOf } from '../engine/obstacles';
 import { sfx } from '../audio/audio';
 import { chooseActions, randomDeck } from '../engine/ai';
 import { apply, newGame } from '../engine/game';
+import { botName } from '../net/mmr';
 import { mirrorAction, mirrorEvent, mirrorState } from '../engine/mirror';
 import { withoutLuck } from '../engine/rules';
 import {
@@ -104,6 +105,7 @@ interface BattleState {
   touch: boolean; // the last press was a finger, so cards open by holding them
   held: PreviewRef | null; // the card a finger is resting on
   coach: { step: number; miss: number } | null; // in the training battle: the lesson, and wrong tries at it
+  rival: { name: string; avatar: string } | null; // who you face offline; online, the match says
 }
 
 const initial = (): BattleState => ({
@@ -130,6 +132,7 @@ const initial = (): BattleState => ({
   touch: window.matchMedia?.('(pointer: coarse)').matches ?? false,
   held: null,
   coach: null,
+  rival: null,
 });
 
 export const useBattle = create<BattleState>(initial);
@@ -176,7 +179,9 @@ export function startBattle() {
   stage.backs = [deck.back, undefined];
   void stage.prepare();
   stage.sync(state);
-  set({ ...initial(), ctx, state, shown: state });
+  // the computer plays under a name and a picture of its own, like anyone else
+  const faces = Object.keys(ctx.lib);
+  set({ ...initial(), ctx, state, shown: state, rival: { name: botName(Math.random()), avatar: faces[Math.floor(Math.random() * faces.length)] } });
   startClock();
   stage.setMode('battle');
   app.go('battle');
@@ -205,7 +210,7 @@ export function startTutorial() {
   stage.backs = [];
   void stage.prepare();
   stage.sync(state);
-  set({ ...initial(), ctx, state, shown: state, coach: { step: 0, miss: 0 } });
+  set({ ...initial(), ctx, state, shown: state, coach: { step: 0, miss: 0 }, rival: { name: 'Sparring Bot', avatar: state.players[1].kingId } });
   stage.setMode('battle');
   app.go('battle');
   refresh();

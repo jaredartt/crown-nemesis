@@ -1,6 +1,6 @@
 /** The 2D heads-up display over the 3D battlefield. */
 import {
-  IconArrowBackUp, IconCards, IconCheck, IconCoinFilled, IconEye, IconFlag, IconHourglass, IconRefresh, IconSettings, IconShield, IconSparkles, IconSwords, IconX, IconZoomIn, IconZoomOut,
+  IconArrowBackUp, IconCards, IconCheck, IconCrownFilled, IconEye, IconFlag, IconHourglass, IconRefresh, IconSettings, IconShield, IconSparkles, IconSwords, IconX, IconZoomIn, IconZoomOut,
   IconCrown, IconArrowRight,
 } from '@tabler/icons-react';
 import { LESSONS } from '../store/tutorial';
@@ -195,7 +195,7 @@ export function Battle({ stage }: { stage: Stage }) {
           {!watching && (
             <div className="foe-info" title="Rival's coins and cards">
               <span>
-                <IconCoinFilled /> {foe.coins}
+                <IconCrownFilled /> {foe.coins}
               </span>
               <span>
                 <IconCards /> {foe.hand.length}
@@ -338,7 +338,7 @@ export function Battle({ stage }: { stage: Stage }) {
         </div>
         <div className="bank" hidden={watching}>
           <div className="coins" title="Your coins">
-            <IconCoinFilled />
+            <IconCrownFilled />
             <b key={me.coins}>{me.coins}</b>
           </div>
         </div>
@@ -435,7 +435,7 @@ function Result() {
 }
 
 function KingBar({ side }: { side: Side }) {
-  const { shown, ctx, online } = useBattle();
+  const { shown, ctx, online, rival } = useBattle();
   const mine = useApp((s) => s.avatar);
   const king = shown?.units.find((u) => u.owner === side && cardOf(ctx, u).type === 'king');
   const kingCard = shown ? ctx.lib[shown.players[side].kingId] : null;
@@ -444,19 +444,18 @@ function KingBar({ side }: { side: Side }) {
   const life = king ? king.life : shown.phase === 'placeKing' ? max : 0;
   return (
     <div className={`king-bar side-${side}`}>
-      <Avatar card={ctx.lib[online ? online.avatars[side] : side === 0 ? mine : ''] ?? kingCard} className="portrait" />
+      {/* the picture each one chose; their king until they have */}
+      <Avatar card={ctx.lib[online ? online.avatars[side] : side === 0 ? mine : (rival?.avatar ?? '')] ?? kingCard} className="portrait" />
       <div>
         {online ? (
           <h3 className="versus">
             <span>{online.names[side]}</span>
-            <span className="of">· {kingCard.name}</span>
+            {side === 0 && <span className="of">· {kingCard.name}</span>}
             <small>{online.mmr[side]}</small>
             <Title id={online.titles[side]} />
           </h3>
         ) : (
-          <h3>
-            {side === 0 ? 'You' : 'Rival'} · {kingCard.name}
-          </h3>
+          <h3>{side === 0 ? `You · ${kingCard.name}` : (rival?.name ?? 'Rival')}</h3>
         )}
         <LifeBar life={life} max={max} side={side} />
       </div>

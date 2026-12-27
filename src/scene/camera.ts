@@ -77,6 +77,11 @@ export class CameraRig {
     this.clampPan();
   }
 
+  /** How far the view is zoomed in: 0 with the whole board showing, 1 from about two and a half times. */
+  get closeness() {
+    return this.mode === 'battle' ? THREE.MathUtils.clamp((this.zoom - 1) / 1.5, 0, 1) : 0;
+  }
+
   resetView() {
     this.zoom = 1;
     this.pan.set(0, 0);
