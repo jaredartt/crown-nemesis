@@ -14,7 +14,7 @@ import { Birds } from './birds';
 import { CameraRig, PORTRAIT, type Insets } from './camera';
 import { buildIsland, type Island } from './island';
 import { Stone } from './stones';
-import { makeDecal, makeFlyingCard, makeTile, MARKS, TILE, TILT, REST_Y, Token, TOKEN, type MarkKind } from './meshes';
+import { makeDecal, makeFlyingCard, makeTile, MARKS, WHITE_MARKS, TILE, TILT, REST_Y, Token, TOKEN, type MarkKind } from './meshes';
 import { loadModels } from './models';
 import { dice } from './random';
 import { Sky } from './sky';
@@ -22,6 +22,10 @@ import { loadImage, tokenInfo } from './textures';
 import { easeBack, easeIn, easeInOut, easeOut, easeOutSoft, linear, Tweens } from './tween';
 import { Effects } from './vfx';
 import { dress, sunLight, windTime } from './wind';
+import { porcelain, porcelainNight } from './porcelain';
+import { buildWhiteIsland, gridLines } from './white';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import type { MapStyle } from '../net/settings';
 
 export interface Tile {
   x: number;
@@ -78,6 +82,7 @@ export class Stage {
   private leaves = new Leaves();
   private glow = new Glow();
   private fancy = true;
+  private map: MapStyle = 'classic';
   private sky: Sky;
   private fx!: Effects;
   private casting?: VfxName; // the look chosen for the ability being played
@@ -179,11 +184,23 @@ export class Stage {
   /** The settings switch: surface maps, occlusion, sky light, soft shadows, particles, scattering and grade. */
   setFancy(on: boolean) {
     this.fancy = on;
-    this.leaves.mesh.visible = on;
+    this.leaves.mesh.visible = on && this.map === 'classic';
     quality.value = on ? 1 : 0;
     this.sky.setFancy(on);
     setGrade(this.renderer, on);
     this.motes.points.visible = on;
+  }
+
+  /** Which island this is. Changed between matches only: it rebuilds the board. */
+  setMap(map: MapStyle) {
+    if (map === this.map) return;
+    this.map = map;
+    this.buildBoard(this.width, this.height);
+    this.buildLand();
+    // no wooden torches or falling leaves where everything is white
+    this.torches.group.visible = map === 'classic';
+    this.leaves.mesh.visible = this.fancy && map === 'classic';
+    this.cursor.material.color.set(map === 'white' ? '#2b2644' : '#ffffff');
   }
 
   /** Lay out a board of this size, on an island grown from `seed`. */
@@ -209,14 +226,17 @@ export class Stage {
     const rand = dice(this.seed + 1);
     this.marks = [];
     this.diamonds = [];
+    if (this.map === 'white') {
+      // one plain slab for the whole field, with the grid drawn on it
+      const slab = new THREE.Mesh(new RoundedBoxGeometry(width * TILE + 0.06, 0.1, height * TILE + 0.06, 2, 0.012), porcelain({ roughness: 0.5 }));
+      slab.position.y = -0.05;
+      slab.receiveShadow = true;
+      const lines = gridLines(width, height, porcelainNight);
+      slab.userData.tile = lines.userData.tile = true;
+      this.board.add(slab, lines);
+    }
     for (let y = 0; y < height; y++)
       for (let x = 0; x < width; x++) {
-        const light = (x + y) % 2 === 0;
-        const tile = makeTile(light ? '#e4dcd2' : '#c9bfbd', rand);
-        tile.userData.tile = true;
-        dress(tile.material, undefined, 'stone');
-        tile.position.x = this.wx(x);
-        tile.position.z = this.wz(y);
         const mark = makeDecal('mark') as THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
         mark.position.set(this.wx(x), 0.006, this.wz(y));
         this.marks.push(mark);
@@ -225,7 +245,14 @@ export class Stage {
         diamond.rotation.y = Math.PI / 4;
         diamond.scale.setScalar(0.5);
         this.diamonds.push(diamond);
-        this.board.add(tile, mark, diamond);
+        this.board.add(mark, diamond);
+        if (this.map === 'white') continue;
+        const tile = makeTile((x + y) % 2 === 0 ? '#e4dcd2' : '#c9bfbd', rand);
+        tile.userData.tile = true;
+        dress(tile.material, undefined, 'stone');
+        tile.position.x = this.wx(x);
+        tile.position.z = this.wz(y);
+        this.board.add(tile);
       }
   }
 
@@ -267,6 +294,7 @@ export class Stage {
     this.rig.update(dt);
     this.sky.update(this.time, this.rig.camera);
     windTime.value = this.time;
+    porcelainNight.value = this.sky.night;
     sunLight.direction.value.copy(this.sky.sunDirection);
     sunLight.colour.value.copy(this.sky.sunColour);
     this.torches.update(this.time, this.sky.night);
@@ -284,7 +312,8 @@ export class Stage {
     this.cursor.scale.setScalar(1.02 + Math.sin(this.time * 4) * 0.035);
     this.renderer.render(this.scene, this.rig.camera);
     // fire and crystals bloom more after dark, and not at all through the dimming of a close-up
-    if (this.fancy) this.glow.render(this.renderer, this.scene, this.rig.camera, (0.6 + this.sky.night * 0.55) * (this.dim.visible ? 1 - this.dim.material.opacity : 1));
+    const bloom = this.map === 'white' ? 0.95 + this.sky.night * 0.55 : 0.6 + this.sky.night * 0.55;
+    if (this.fancy) this.glow.render(this.renderer, this.scene, this.rig.camera, bloom * (this.dim.visible ? 1 - this.dim.material.opacity : 1));
     if (this.leaves.mesh.visible) this.leaves.update(this.time);
     this.fx.draw(dt, this.rig.camera);
   };
@@ -295,7 +324,7 @@ export class Stage {
   private buildLand() {
     this.snug = this.tall();
     this.island?.dispose();
-    this.island = buildIsland(this.width, this.height, this.seed, this.snug);
+    this.island = (this.map === 'white' ? buildWhiteIsland : buildIsland)(this.width, this.height, this.seed, this.snug);
     this.scene.add(this.island.group);
     this.torches.place(this.island.poles);
     this.sky.setReach(this.island.reach);
@@ -458,8 +487,9 @@ export class Stage {
         const kind = kinds.get(`${i % this.width},${Math.floor(i / this.width)}`);
         mesh.visible = !!kind;
         if (!kind) return;
-        mesh.material.color.set(MARKS[kind].color);
-        mesh.userData.opacity = Math.min(1, MARKS[kind].opacity + boost);
+        const look = (this.map === 'white' ? WHITE_MARKS : MARKS)[kind];
+        mesh.material.color.set(look.color);
+        mesh.userData.opacity = Math.min(1, look.opacity + boost);
         mesh.userData.kind = kind;
       });
     paint(this.marks, marks, 0);
@@ -486,7 +516,7 @@ export class Stage {
     if (!path || path.length < 2) return;
     const mesh = new THREE.Mesh(
       arrowGeometry(path.map(([x, y]) => new THREE.Vector2(this.wx(x), this.wz(y)))),
-      new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.92, depthTest: false, toneMapped: false, side: THREE.DoubleSide }),
+      new THREE.MeshBasicMaterial({ color: this.map === 'white' ? '#2f68f5' : '#ffffff', transparent: true, opacity: 0.92, depthTest: false, toneMapped: false, side: THREE.DoubleSide }),
     );
     mesh.position.y = 0.2;
     mesh.renderOrder = 8;
@@ -568,7 +598,7 @@ export class Stage {
     for (const o of s.obstacles) {
       let stone = this.stones.get(o.uid);
       if (!stone) {
-        stone = new Stone(o, this.seed);
+        stone = new Stone(o, this.seed, this.map);
         stone.group.position.set(this.wx(o.x + (o.w - 1) / 2), 0, this.wz(o.y + (o.h - 1) / 2));
         this.scene.add(stone.group);
         this.stones.set(o.uid, stone);
@@ -601,7 +631,7 @@ export class Stage {
     this.stones.delete(uid);
     sfx('death');
     const at = stone.group.position.clone();
-    void this.fx.play('burst', at.clone().setY(0.35), { size: 1.8, color: '#d9c8a8' });
+    void this.fx.play('burst', at.clone().setY(0.35), { size: 1.8, color: this.map === 'white' ? '#ffffff' : '#d9c8a8' });
     void this.fx.play('smoke', at.clone().setY(0.2), { size: 2.1, duration: 0.9 });
     await this.tweens.run(0.42, (k) => {
       stone.group.scale.set(1 - 0.4 * k, 1 - k, 1 - 0.4 * k);

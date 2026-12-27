@@ -741,7 +741,14 @@ ul { list-style: none; }
 
 /* ───────── settings */
 .settings { position: fixed; inset: 0; z-index: 15; display: grid; place-items: center; padding: 20px; background: rgba(14, 10, 24, 0.6); animation: fade 0.25s var(--ease); }
-.settings > div { width: min(440px, 100%); display: flex; flex-direction: column; gap: 18px; padding: 24px 26px 28px; background: #221c31; }
+.settings > div { width: min(440px, 100%); max-height: 100%; overflow-y: auto; display: flex; flex-direction: column; gap: 18px; padding: 24px 26px 28px; background: #221c31; }
+.settings > div > * { flex: none; }
+.settings nav small { margin-left: auto; font-size: 0.72rem; opacity: 0.6; }
+.updates { list-style: none; display: flex; flex-direction: column; gap: 16px; }
+.updates h3 { display: flex; align-items: baseline; gap: 10px; font-family: var(--title); font-weight: 500; font-size: 1.05rem; }
+.updates h3 small { font-family: var(--text, inherit); font-size: 0.68rem; opacity: 0.5; }
+.updates ul { margin: 6px 0 0; padding-left: 18px; font-size: 0.82rem; line-height: 1.5; opacity: 0.85; }
+.updates ul li::marker { content: '◆  '; color: var(--blue); font-size: 0.6rem; }
 .settings header { display: flex; justify-content: space-between; align-items: center; }
 .settings label { display: grid; grid-template-columns: 1fr auto; grid-template-areas: 'name value' 'slider slider'; row-gap: 4px; align-items: center; font-size: 0.85rem; }
 .settings label > span { grid-area: name; }

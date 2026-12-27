@@ -22,6 +22,8 @@ A change the owner asks for is meant to end up live. If this session works on a 
 
 ## What the owner wants
 
+- Every published change gets a version: add the next 0.x entry at the top of `src/data/changelog.ts`, in plain words. Settings shows it under Updates. No 1.0 until the owner says the game is finished.
+- There are two maps, the island (`island.ts`) and the all-white one (`white.ts`), chosen in Workshop → Board for everyone. A change to the board or the scenery has to work on both.
 - Minimalist, professional, competitive look. Smooth ease-out motion. 2D cards standing in a 3D world.
 - White and near-black with a blue accent, rhomboid shapes. Titles in Cinzel 500, text in Lexend 400, Tabler icons.
 - Low-poly scenery, not smoothed high-poly.

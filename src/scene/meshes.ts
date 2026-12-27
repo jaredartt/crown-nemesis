@@ -80,6 +80,14 @@ export const MARKS: Record<MarkKind, { color: string; opacity: number }> = {
   danger: { color: '#a1348f', opacity: 0.42 },
   selected: { color: '#ffd874', opacity: 0.62 },
 };
+/** On the white board, white and pale marks would vanish, so these are deeper. */
+export const WHITE_MARKS: typeof MARKS = {
+  ...MARKS,
+  reach: { color: '#ff4f66', opacity: 0.34 },
+  summon: { color: '#4a5da8', opacity: 0.6 },
+  heal: { color: '#12b877', opacity: 0.66 },
+  selected: { color: '#f2ae1c', opacity: 0.66 },
+};
 
 let markTex: THREE.Texture | null = null;
 let cursorTex: THREE.Texture | null = null;

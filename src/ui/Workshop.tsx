@@ -573,6 +573,19 @@ function BoardEditor() {
     <div className="editor rules">
       <Block title="Battlefield">
         <Shared />
+        <div className="pills" role="radiogroup" aria-label="Map">
+          <small>Map</small>
+          {(
+            [
+              ['classic', 'Island'],
+              ['white', 'All white'],
+            ] as const
+          ).map(([map, label]) => (
+            <button key={map} role="radio" aria-checked={config.map === map} className={`pill ${config.map === map ? 'on' : ''}`} onClick={() => set({ map })}>
+              {label}
+            </button>
+          ))}
+        </div>
         <div className="steppers">
           <Stepper label="Tiles across" value={config.width} min={LIMITS.width[0]} max={LIMITS.width[1]} onChange={(width) => set({ width })} />
           <Stepper label="Tiles deep" value={config.height} min={LIMITS.height[0]} max={LIMITS.height[1]} onChange={(height) => set({ height })} />
@@ -585,7 +598,7 @@ function BoardEditor() {
         </div>
       </Block>
       <div className="row">
-        <button className="btn small ghost" onClick={() => saveConfig(DEFAULT_CONFIG)}>
+        <button className="btn small ghost" onClick={() => saveConfig({ ...DEFAULT_CONFIG, map: config.map })}>
           <IconRestore /> Default board
         </button>
       </div>

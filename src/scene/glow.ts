@@ -1,7 +1,8 @@
 /**
  * Bloom, for the things that give off light and nothing else: fire, embers, gems and crystals sit on
  * their own layer, which is drawn small, blurred down and up again, and added over the picture. White
- * stone and card art never glow, and the colours of the frame underneath are left alone.
+ * stone and card art never glow, and the colours of the frame underneath are left alone. A solid thing
+ * can also be drawn there in black, so that light behind it does not shine through.
  */
 import * as THREE from 'three';
 
@@ -11,6 +12,14 @@ export const GLOW_LAYER = 1;
 export function glowing(object: THREE.Mesh, colour: string, strength = 1) {
   const material = new THREE.MeshBasicMaterial({ color: new THREE.Color(colour).multiplyScalar(strength), toneMapped: false });
   const copy = new THREE.Mesh(object.geometry, material);
+  copy.layers.set(GLOW_LAYER);
+  object.add(copy);
+  return object;
+}
+
+/** Let a solid object hide the glows behind it. */
+export function shading(object: THREE.Mesh) {
+  const copy = new THREE.Mesh(object.geometry, new THREE.MeshBasicMaterial({ color: '#000000' }));
   copy.layers.set(GLOW_LAYER);
   object.add(copy);
   return object;
@@ -41,7 +50,7 @@ void main() {
 const LEVELS = 5;
 
 export class Glow {
-  private targets = Array.from({ length: LEVELS }, () => new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false }));
+  private targets = Array.from({ length: LEVELS }, (_, i) => new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: i === 0 }));
   private camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   private quad: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
   private down: THREE.ShaderMaterial;

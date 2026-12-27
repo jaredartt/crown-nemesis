@@ -10,12 +10,16 @@ export interface Board {
   obstacles: number; // percent of the tiles with rocks on them, two rocks at most
 }
 
+/** How the island looks: the green one, or all white. */
+export type MapStyle = 'classic' | 'white';
+
 export interface Reward {
   level: number;
   crowns: number;
 }
 
 export interface GameConfig extends Board {
+  map: MapStyle;
   rewards: Reward[];
 }
 
@@ -26,6 +30,7 @@ export const DEFAULT_CONFIG: GameConfig = {
   width: 4,
   height: 5,
   obstacles: 12,
+  map: 'classic',
   rewards: [
     { level: 2, crowns: 2 },
     { level: 5, crowns: 3 },
@@ -49,6 +54,7 @@ export function cleanConfig(raw: unknown): GameConfig {
     width: num(c.width, LIMITS.width, DEFAULT_CONFIG.width),
     height: num(c.height, LIMITS.height, DEFAULT_CONFIG.height),
     obstacles: num(c.obstacles, LIMITS.obstacles, DEFAULT_CONFIG.obstacles),
+    map: c.map === 'white' ? 'white' : 'classic',
     rewards: Array.isArray(c.rewards) ? [...byLevel].sort((a, b) => a[0] - b[0]).map(([level, crowns]) => ({ level, crowns })) : DEFAULT_CONFIG.rewards,
   };
 }

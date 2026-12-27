@@ -1,0 +1,81 @@
+/**
+ * What changed, newest first. The top entry is the version the game shows.
+ * Every published change adds one: the next 0.x number. There is no 1.0 until the game is finished.
+ */
+export interface Release {
+  version: string;
+  date: string; // year-month-day
+  notes: string[];
+}
+
+export const CHANGELOG: Release[] = [
+  {
+    version: '0.11',
+    date: '2026-12-27',
+    notes: ['A second map: all white, with glowing crystals.', 'Version number and this list of updates in Settings.'],
+  },
+  {
+    version: '0.10',
+    date: '2026-12-27',
+    notes: ['New players start in the tutorial and are asked to make an account after it.'],
+  },
+  {
+    version: '0.9',
+    date: '2026-12-27',
+    notes: [
+      'Ranked seasons with rewards, titles and a player market.',
+      'At most two rocks on the board; their health shows only when you aim at them.',
+      'A Discord button, and waterfalls you can see on a phone.',
+    ],
+  },
+  {
+    version: '0.8',
+    date: '2026-12-27',
+    notes: ['The floating island, with obstacles on the board.', 'Card backs, seasons and a new tutorial battle.'],
+  },
+  {
+    version: '0.7',
+    date: '2026-12-27',
+    notes: ['MMR and ranks.', 'A bot steps in when no one is found.', 'Match chat, and cleaner cards.'],
+  },
+  {
+    version: '0.6',
+    date: '2026-12-27',
+    notes: [
+      'Stats in steps of five, and a small random roll on hits and heals.',
+      'Profile pictures from any card.',
+      'The deck builder groups cards by kind.',
+    ],
+  },
+  {
+    version: '0.5',
+    date: '2026-12-27',
+    notes: [
+      'Online play: accounts, Ranked and Watch.',
+      'Sign in with Google or Discord.',
+      'Critical hits, parries and easier play on phones.',
+    ],
+  },
+  {
+    version: '0.4',
+    date: '2026-12-27',
+    notes: ['New main menu, tutorial, player names and deck builder.', 'Better lighting, torches, effects and Protect.'],
+  },
+  {
+    version: '0.3',
+    date: '2026-12-26',
+    notes: ['Drag cards onto the board and zoom in on them.', 'Three difficulty levels and new battle effects.'],
+  },
+  {
+    version: '0.2',
+    date: '2026-12-26',
+    notes: ['A sky with day and night, music and sounds.', 'Defend, a turn timer and the battle history.'],
+  },
+  {
+    version: '0.1',
+    date: '2026-12-26',
+    notes: ['The first playable game.'],
+  },
+];
+
+export const VERSION = CHANGELOG[0].version;

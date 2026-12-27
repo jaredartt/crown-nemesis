@@ -35,7 +35,7 @@ npm run build    # static site in dist/
 
 ## Editing cards
 
-**Workshop** (the hammer beside Settings, shown only to the player named `jaredartt`) edits every card: name, type, stats, art, traits, and its ability or passive, built from *when / who / if / does* pills. Nothing about a card is hard-coded, down to the effect it shows in battle; `src/data/cards.ts` is plain data. The **Rules** tab holds the rule numbers and status effects, **Board** the battlefield's size and how many tiles are blocked, and **Season** the level rewards. Board and Season apply to everyone when saved while signed in as `jaredartt`.
+**Workshop** (the hammer beside Settings, shown only to the player named `jaredartt`) edits every card: name, type, stats, art, traits, and its ability or passive, built from *when / who / if / does* pills. Nothing about a card is hard-coded, down to the effect it shows in battle; `src/data/cards.ts` is plain data. The **Rules** tab holds the rule numbers and status effects, **Board** the map (the green island or the all-white one), the battlefield's size and how many tiles are blocked, and **Season** the level rewards. Board and Season apply to everyone when saved while signed in as `jaredartt`.
 
 Edits are saved in your browser only. Use **Export** and **Import** to move them between devices, or copy them into `src/data/cards.ts` to change the game for everyone.
 

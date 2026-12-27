@@ -1,9 +1,11 @@
-/** The rocks standing on the board, from the kit, with their health. */
+/** The rocks standing on the board, with their health: from the kit, or cut white for the white map. */
 import * as THREE from 'three';
 import { LIFE_PER_TILE, tilesOf } from '../engine/obstacles';
 import type { Obstacle } from '../engine/types';
+import type { MapStyle } from '../net/settings';
 import { TILE } from './meshes';
 import { instanced, modelSize, type Placement } from './models';
+import { boulder, porcelain } from './porcelain';
 import { dice, type Dice } from './random';
 import { canvasTexture } from './textures';
 
@@ -34,6 +36,26 @@ function build(o: Obstacle, rand: Dice): Placement[] {
   return out;
 }
 
+/** The same group of three, cut in white. */
+function carve(o: Obstacle, rand: Dice) {
+  const group = new THREE.Group();
+  const material = porcelain({ flatShading: true });
+  const mx = o.x + (o.w - 1) / 2;
+  const my = o.y + (o.h - 1) / 2;
+  for (const [tx, ty] of tilesOf(o)) {
+    const lean = rand.next() < 0.5 ? -1 : 1;
+    for (const [dx, dz, r, tall] of [[-0.1, -0.05, 0.22, 1.35], [0.17, 0.14, 0.17, 0.85], [0.26, -0.18, 0.09, 1.2]]) {
+      const mesh = new THREE.Mesh(boulder(rand, r), material);
+      mesh.scale.y = tall;
+      mesh.position.set((tx - mx) * TILE + dx * lean, r * tall * 0.72, (ty - my) * TILE - 0.06 + dz);
+      mesh.rotation.y = rand.range(0, Math.PI * 2);
+      mesh.castShadow = mesh.receiveShadow = true;
+      group.add(mesh);
+    }
+  }
+  return group;
+}
+
 export class Stone {
   group = new THREE.Group();
   life: number;
@@ -47,9 +69,11 @@ export class Stone {
   constructor(
     public o: Obstacle,
     seed: number,
+    private map: MapStyle = 'classic',
   ) {
     this.life = o.life;
-    this.body = instanced(build(o, dice(seed + o.uid * 7919)));
+    const rand = dice(seed + o.uid * 7919);
+    this.body = map === 'white' ? carve(o, rand) : instanced(build(o, rand));
     this.texture = canvasTexture(256, 32, (c) => this.paint(c));
     this.canvas = this.texture.image as HTMLCanvasElement;
     const width = 0.62 + (o.w - 1) * TILE * 0.5;
@@ -104,8 +128,14 @@ export class Stone {
 
   dispose() {
     this.group.removeFromParent();
-    // the shapes belong to the kit: only the copies go
-    for (const mesh of this.body.children) (mesh as THREE.InstancedMesh).dispose();
+    for (const mesh of this.body.children) {
+      // the kit's shapes are shared, so only the copies go; the white ones are this rock's own
+      if (this.map === 'classic') (mesh as THREE.InstancedMesh).dispose();
+      else {
+        (mesh as THREE.Mesh).geometry.dispose();
+        ((mesh as THREE.Mesh).material as THREE.Material).dispose();
+      }
+    }
     this.texture.dispose();
     this.bar.geometry.dispose();
     this.bar.material.dispose();

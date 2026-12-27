@@ -26,7 +26,7 @@ function mesh(geometry: THREE.BufferGeometry, material: THREE.Material, x = 0, y
 }
 
 /** The island's irregular edge: a squarish loop with a few lumps in it. */
-function outline(hw: number, hd: number, rand: Dice, points = 56, square = 0.56, lumpy = 1) {
+export function outline(hw: number, hd: number, rand: Dice, points = 56, square = 0.56, lumpy = 1) {
   const phase = [rand.range(0, 6), rand.range(0, 6)];
   return Array.from({ length: points }, (_, i) => {
     const a = (i / points) * Math.PI * 2;
@@ -38,7 +38,7 @@ function outline(hw: number, hd: number, rand: Dice, points = 56, square = 0.56,
 }
 
 /** A slab cut to the outline, tapering downwards, darker towards its underside. */
-function slab(edge: THREE.Vector2[], top: number, bottom: number, wide: number, narrow: number, rand: Dice, rough: number) {
+export function slab(edge: THREE.Vector2[], top: number, bottom: number, wide: number, narrow: number, rand: Dice, rough: number) {
   const upper = edge.map((p) => new THREE.Vector3(p.x * wide, top, p.y * wide));
   const lower = edge.map((p) => new THREE.Vector3(p.x * narrow + rand.range(-rough, rough), bottom + rand.range(-rough, rough), p.y * narrow + rand.range(-rough, rough)));
   const positions: number[] = [];
@@ -87,7 +87,7 @@ function rock(hw: number, hd: number, rand: Dice, square?: number, lumpy?: numbe
 }
 
 /** The point on the edge lying in a direction, and which way is outwards there. */
-function rim(edge: THREE.Vector2[], angle: number) {
+export function rim(edge: THREE.Vector2[], angle: number) {
   const i = Math.round((((angle / (Math.PI * 2)) % 1) + 1) * edge.length) % edge.length;
   const before = edge[(i + edge.length - 2) % edge.length];
   const after = edge[(i + 2) % edge.length];
@@ -124,6 +124,28 @@ function banner(x: number, z: number, colour: string) {
     group.add(flag);
   }
   return group;
+}
+
+/** Where the water goes over: three falls on the near edge, and on a tall screen one over each side. */
+export function falls(width: number, height: number, snug: boolean, rand: Dice) {
+  const bw = (width * TILE) / 2;
+  const bh = (height * TILE) / 2;
+  const hw = bw + (snug ? 0.52 : 1.9);
+  const hd = bh + 2.2;
+  const flip = rand.next() < 0.5 ? 1 : -1;
+  const list = [
+    { angle: Math.atan2(1, flip * 1.25), stream: 1.5, width: 0.62 },
+    { angle: Math.atan2(1, -flip * 1.5), stream: 1.15, width: 0.5 },
+    { angle: Math.atan2(1, flip * rand.range(0.2, 0.4)), stream: Math.min(1.25, hd - bh - 0.75), width: 0.46 },
+  ];
+  if (snug)
+    for (const side of [-1, 1]) {
+      // the place on the outline level with a spot a little up or down the board
+      const z = side * flip * rand.range(0.15, 0.42) * bh;
+      const a = Math.asin(Math.sign(z) * Math.abs(z / hd) ** (1 / 0.36));
+      list.push({ angle: side > 0 ? a : Math.PI - a, stream: hw - bw - 0.1, width: rand.range(0.72, 0.9) });
+    }
+  return list;
 }
 
 export interface Island {
@@ -200,20 +222,7 @@ export function buildIsland(width: number, height: number, seed: number, snug = 
   ];
   const place = (name: string, x: number, z: number, tall: number, y = GROUND - 0.01) => places.push({ name, x, y, z, height: tall, turn: rand.range(0, Math.PI * 2) });
 
-  const flip = rand.next() < 0.5 ? 1 : -1;
-  const falls = [
-    { angle: Math.atan2(1, flip * 1.25), stream: 1.5, width: 0.62 },
-    { angle: Math.atan2(1, -flip * 1.5), stream: 1.15, width: 0.5 },
-    { angle: Math.atan2(1, flip * rand.range(0.2, 0.4)), stream: Math.min(1.25, hd - bh - 0.75), width: 0.46 },
-  ];
-  if (snug)
-    for (const side of [-1, 1]) {
-      // the place on the outline level with a spot a little up or down the board
-      const z = side * flip * rand.range(0.15, 0.42) * bh;
-      const a = Math.asin(Math.sign(z) * Math.abs(z / hd) ** (1 / 0.36));
-      falls.push({ angle: side > 0 ? a : Math.PI - a, stream: hw - bw - 0.1, width: rand.range(0.72, 0.9) });
-    }
-  for (const f of falls) {
+  for (const f of falls(width, height, snug, rand)) {
     const { point, out } = rim(main.edge, f.angle);
     const fall = waterfall(point, out, f.stream, f.width, GROUND, rand.range(-0.22, 0.22));
     const spray_ = mist(fall.foot, f.width, spray);
