@@ -14,7 +14,7 @@ import { useNet } from '../net/client';
 import { useApp } from '../store/app';
 import { useIntro } from '../store/intro';
 import {
-  cancel, canSwap, chooseMenu, clearPinned, clickHand, confirm, endDrag, endTurn, holdCard, hoverHand, leaveBattle, menuOptions, moveDrag, pressSwap, nextLesson,
+  cancel, canSwap, chooseMenu, clearPinned, clickHand, confirm, endDrag, endTurn, holdCard, hoverHand, leaveBattle, menuOptions, moveDrag, openCard, pressSwap, nextLesson,
   refresh, releaseHold, startBattle, startDrag, TURN_WARNING, useBattle,
 } from '../store/battle';
 import { Avatar } from './Avatar';
@@ -240,6 +240,7 @@ export function Battle({ stage }: { stage: Stage }) {
 
       {!duel && <ActionMenu stage={stage} />}
       {!duel && <ForecastPanel />}
+      <UnitWindow />
       {duel && <DuelHud />}
 
       {banner && !over && (
@@ -251,6 +252,7 @@ export function Battle({ stage }: { stage: Stage }) {
       {/* one place for what to do next and how long is left */}
       <div className="status">
         {hint && !busy && !coach && <div className="hint">{hint}</div>}
+        {!over && <Aiming />}
         {lesson && !busy && !over && (
           <div key={`${coach!.step}-${coach!.miss}`} className={`coach ${coach!.miss ? 'again' : ''}`} role="status">
             <p>{lesson.text}</p>
@@ -480,11 +482,43 @@ function LifeBar({ life, max, side, ghost }: { life: number; max: number; side: 
   );
 }
 
+/** Whether the card is now waiting for you to point at something. */
+function aims(sel: { mode: string }) {
+  return sel.mode === 'attack' || sel.mode === 'protect' || (sel.mode === 'ability' && !!menuOptions()?.ability?.needsPick);
+}
+
+/** While choosing a target: what the ability does, and the way back, under the board. */
+function Aiming() {
+  const { selection: sel, busy, ctx, forecast } = useBattle();
+  if (sel?.kind !== 'unit' || sel.mode === 'move' || busy || !aims(sel)) return null;
+  if (forecast && sel.mode === 'attack' && sel.target !== null) return null;
+  const options = menuOptions();
+  if (!options) return null;
+  return (
+    <div className="aim">
+      {sel.mode === 'ability' && <p>{rich(ctx, describeAbility(ctx, cardOf(ctx, options.unit)))}</p>}
+      <div>
+        <button className="btn small ghost" onClick={cancel}>
+          <IconX /> Back
+        </button>
+        {sel.mode === 'ability' && (
+          <button className="btn small primary" disabled={sel.target === null && !sel.tile} onClick={confirm}>
+            <IconCheck /> Confirm
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
 /** The orders for the unit that just moved, listed right beside it. */
 function ActionMenu({ stage }: { stage: Stage }) {
-  const { selection, busy, ctx } = useBattle();
+  const { selection, busy, ctx, forecast } = useBattle();
   const ref = useRef<HTMLDivElement>(null);
-  const sel = selection?.kind === 'unit' && selection.mode !== 'move' && !busy ? selection : null;
+  // once a target is chosen the forecast takes over, with its own Attack and Back
+  const forecasting = !!forecast && selection?.kind === 'unit' && selection.mode === 'attack' && selection.target !== null;
+  // while a target is being chosen the menu gets out of the way, so it never covers one (see Aiming)
+  const sel = selection?.kind === 'unit' && selection.mode !== 'move' && !busy && !forecasting && !aims(selection) ? selection : null;
 
   // follow the card as the camera drifts
   useEffect(() => {
@@ -510,17 +544,6 @@ function ActionMenu({ stage }: { stage: Stage }) {
   const options = menuOptions();
   if (!options) return null;
   const ab = cardOf(ctx, options.unit).ability;
-
-  let needsConfirm = false;
-  let locked = false;
-  if (sel.mode === 'ability') {
-    needsConfirm = true;
-    locked = !options.ability?.needsPick || sel.target !== null || !!sel.tile;
-  }
-  if (sel.mode === 'attack') {
-    needsConfirm = true;
-    locked = sel.target !== null;
-  }
 
   return (
     <div className="action-menu" ref={ref}>
@@ -549,10 +572,10 @@ function ActionMenu({ stage }: { stage: Stage }) {
           </>
         )}
         {sel.mode === 'ability' && ab && <p>{rich(ctx, describeAbility(ctx, cardOf(ctx, options.unit)))}</p>}
-        {sel.mode === 'protect' && <p>Choose an ally next to this card</p>}
-        {needsConfirm && (
-          <button className="go" disabled={!locked} onClick={confirm}>
-            <IconCheck /> {locked ? 'Confirm' : 'Pick a target'}
+        {/* only an ability with nothing to pick is left here to confirm */}
+        {sel.mode === 'ability' && (
+          <button className="go" onClick={confirm}>
+            <IconCheck /> Confirm
           </button>
         )}
         <button className="back" onClick={cancel}>
@@ -563,31 +586,119 @@ function ActionMenu({ stage }: { stage: Stage }) {
   );
 }
 
+/** The combat forecast: you on the left, your target on the right, what each will do between them. */
 function ForecastPanel() {
-  const { forecast, busy, selection } = useBattle();
-  if (!forecast || busy || selection?.kind !== 'unit') return null;
-  const row = (f: typeof forecast.attacker, side: Side, label: string) => (
-    <div className={`fore side-${side}`}>
-      <small>{label}</small>
+  const { forecast, busy, selection, shown, ctx } = useBattle();
+  if (!forecast || busy || selection?.kind !== 'unit' || !shown) return null;
+  const { attacker, defender } = forecast;
+  const chosen = selection.mode === 'attack' && selection.target !== null;
+  const head = (f: typeof attacker, team: 'ally' | 'foe') => (
+    <div className={`fore-who ${team}`}>
+      {f.cardId ? <Avatar card={ctx.lib[f.cardId]} /> : <span className="rock" aria-hidden />}
       <strong>{f.name}</strong>
-      <div className="num">
-        {f.before}
-        <span>→</span>
-        <b className={f.after < f.before ? 'down' : ''}>{f.low === f.high ? f.after : `${f.low}–${f.high}`}</b>
-      </div>
-      <LifeBar life={f.before} ghost={f.after} max={Math.max(f.max, f.before)} side={side} />
-      {f.low === 0 && <em>{f.high === 0 ? 'Defeated' : 'May fall'}</em>}
+      {f.high === 0 ? <em>KO</em> : f.low === 0 ? <em>May fall</em> : null}
+      <LifeBar life={f.before} ghost={f.after} max={Math.max(f.max, f.before)} side={team === 'ally' ? 0 : 1} />
     </div>
   );
+  const strike = (f: typeof attacker) => (f.damage === null ? '–' : f.blows > 1 ? `${f.damage} ×${f.blows}` : f.damage);
+  const percent = (v: number | null) => (v === null ? '–' : `${v}%`);
+  const rows = [
+    ['HP', ...[attacker, defender].map((f) => (
+      <>
+        {f.before}
+        <i>→</i>
+        <b className={f.after < f.before ? 'down' : ''}>{f.after}</b>
+      </>
+    ))],
+    ['Dmg', strike(attacker), strike(defender)],
+    ['Hit', percent(attacker.hit), percent(defender.hit)],
+    ['Crit', percent(attacker.crit), percent(defender.crit)],
+  ] as const;
   return (
-    <div className="forecast">
-      {row(forecast.attacker, 0, 'Attacker')}
-      <div className="vs">
-        <IconSwords />
-        <small>{forecast.counter ? 'Counter' : 'No counter'}</small>
-      </div>
-      {row(forecast.defender, 1, 'Target')}
+    <div className="forecast" role="group" aria-label="Combat forecast">
+      {head(attacker, 'ally')}
+      {head(defender, 'foe')}
+      <table>
+        <tbody>
+          {rows.map(([label, mine, theirs]) => (
+            <tr key={label}>
+              <td>{mine}</td>
+              <th scope="row">{label}</th>
+              <td>{theirs}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p>
+        {forecast.strikesFirst ? 'The target strikes first. ' : ''}
+        {forecast.spread > 0 ? `Damage can vary by ${forecast.spread}.` : ''}
+      </p>
+      {chosen && (
+        <div className="orders">
+          <button className="btn small ghost" onClick={cancel}>
+            <IconX /> Back
+          </button>
+          <button className="btn small primary" onClick={confirm}>
+            <IconSwords /> Attack
+          </button>
+        </div>
+      )}
     </div>
+  );
+}
+
+const KINDS = { king: 'King', unit: 'Unit', structure: 'Structure', item: 'Item' };
+
+/** The card on the board you are looking at, in brief: who it is, its health and its numbers. */
+function UnitWindow() {
+  const { shown, ctx, selection, tracked, hoverCard, pinned, busy, duel, drag, forecast, touch } = useBattle();
+  const uid = hoverCard?.uid ?? (selection?.kind === 'unit' ? selection.uid : selection ? undefined : (tracked ?? undefined));
+  if (busy || duel || drag || forecast || !shown || uid === undefined || pinned?.full) return null;
+  const unit = unitById(shown, uid);
+  if (!unit || unit.life <= 0) return null;
+  const card = cardOf(ctx, unit);
+  const max = maxLife(ctx, unit);
+  const statuses = statusesOf(ctx, unit);
+  const numbers = [
+    ['Atk', stat(ctx, shown, unit, 'strength'), card.strength],
+    ['Mov', stat(ctx, shown, unit, 'speed'), card.speed],
+    ['Rng', stat(ctx, shown, unit, 'reach'), card.reach],
+  ] as const;
+  return (
+    <aside className={`unit-window ${unit.owner === 0 ? 'ally' : 'foe'}`} key={unit.uid}>
+      <Avatar card={card} />
+      <div className="about">
+        <h3>{card.name}</h3>
+        <small>
+          {[KINDS[card.type], ...card.tags].join(' · ')}
+          {statuses.map((d) => (
+            <em key={d.id} style={{ color: d.color }}>
+              {d.name}
+            </em>
+          ))}
+          {!touch && (
+            <button className="more" onClick={() => openCard({ cardId: unit.cardId, uid: unit.uid })}>
+              See card
+            </button>
+          )}
+        </small>
+        <div className="hp">
+          <span>HP</span>
+          <b>{unit.life}</b>
+          <i>/ {max}</i>
+          <LifeBar life={unit.life} max={Math.max(max, unit.life)} side={unit.owner} />
+        </div>
+      </div>
+      <dl>
+        {numbers.map(([label, value, base]) => (
+          <div key={label}>
+            <dt>{label}</dt>
+            <dd className={value > base ? 'up' : value < base ? 'down' : ''}>{value}</dd>
+          </div>
+        ))}
+      </dl>
+      {card.ability && <p>{card.ability.name}</p>}
+    </aside>
   );
 }
 

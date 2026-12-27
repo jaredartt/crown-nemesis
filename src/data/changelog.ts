@@ -10,6 +10,17 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.15',
+    date: '2026-12-27',
+    notes: [
+      'Cards on the board now play like Fire Emblem: blue tiles where they can walk, red tiles where they can strike.',
+      'Clicking a card shows a small window with its health, attack, movement and reach.',
+      'Before attacking you see a combat forecast: health before and after, damage, chance to hit and to crit, with Attack and Back.',
+      'While you choose a target the menu moves out of the way.',
+      'A new Ranked screen: your rank in the middle, your deck below it and one big Find match button.',
+    ],
+  },
+  {
     version: '0.14',
     date: '2026-12-27',
     notes: [

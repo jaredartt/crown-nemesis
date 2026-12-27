@@ -1,5 +1,5 @@
 /** Ranked: sign in, pick a deck and wait for a rival. */
-import { IconArrowRight, IconBrandDiscord, IconBrandGoogle, IconLogout, IconSwords, IconX } from '@tabler/icons-react';
+import { IconArrowRight, IconBrandDiscord, IconBrandGoogle, IconChevronLeft, IconChevronRight, IconInfoCircle, IconLogout, IconSwords, IconX } from '@tabler/icons-react';
 import { useEffect, useMemo, useState } from 'react';
 import { connect, findMatch, finishSignIn, signOut, stopSearching, useNet } from '../net/client';
 import { BOT_WAIT_MS } from '../net/mmr';
@@ -10,15 +10,17 @@ import { NAME_RULE, SignIn } from './Account';
 import { AvatarButton } from './Avatar';
 import { Art } from './CardFace';
 import { Page } from './Pages';
-import { RankLine } from './Rank';
+import { RankCrest } from './Rank';
 import { Title } from './Title';
 
 export function Ranked() {
   const { me, searching, connected, notice, returned } = useNet();
   const { decks, activeDeck, selectDeck, go } = useApp();
+  const [about, setAbout] = useState(false);
   const deck = decks.find((d) => d.id === activeDeck) ?? decks[0];
   const playable = useMemo(() => validDeck(ONLINE_CTX, deck), [deck]);
   const king = ONLINE_CTX.lib[deck.kingId];
+  const turn = (by: number) => selectDeck(decks[(decks.indexOf(deck) + by + decks.length) % decks.length].id);
 
   useEffect(() => {
     connect();
@@ -29,89 +31,97 @@ export function Ranked() {
 
   return (
     <Page title="Ranked">
-      <div className="empty">
-        {!me ? (
-          returned ? (
-            <ChooseName returned={returned} />
-          ) : (
-            <SignIn why="Ranked keeps your name and MMR, so it needs an account." />
-          )
-        ) : (
-          <div className="sheet lobby">
-            <header>
-              <AvatarButton fallback={deck.kingId} />
-              <div className="who">
-                <h2>{me.name}</h2>
-                <Title id={me.title} />
-                <small>
-                  {me.wins} won · {me.losses} lost
-                </small>
-              </div>
-              <div className="rating">
-                <b>{me.mmr}</b>
-                <small>MMR</small>
-              </div>
-            </header>
-            <RankLine mmr={me.mmr} played={me.record.games} />
-
-            <div className="pills">
-              <small>Your deck</small>
-              {decks.map((d) => (
-                <button key={d.id} className={`pill ${d.id === deck.id ? 'on' : ''}`} disabled={searching} onClick={() => selectDeck(d.id)}>
-                  {d.name}
-                </button>
-              ))}
+      {!me ? (
+        <div className="empty">{returned ? <ChooseName returned={returned} /> : <SignIn why="Ranked keeps your name and MMR, so it needs an account." />}</div>
+      ) : (
+        <div className="ranked">
+          <header className="player">
+            <AvatarButton fallback={deck.kingId} />
+            <div className="who">
+              <h3>{me.name}</h3>
+              <Title id={me.title} />
+              <small>
+                {me.wins} won · {me.losses} lost
+              </small>
             </div>
-            {king && (
-              <div className="banner-king">
-                <Art card={king} crop={{ ...king.art.token, zoom: 1 }} ratio={3} />
-                <span>{king.name}</span>
-              </div>
-            )}
+            <div className="rating">
+              <b>{me.mmr}</b>
+              <small>MMR</small>
+            </div>
+          </header>
 
+          <RankCrest mmr={me.mmr} played={me.record.games} />
+
+          {/* one deck at a time, turned with the arrows */}
+          <div className="deck-pick">
+            {decks.length > 1 && (
+              <button onClick={() => turn(-1)} disabled={searching} aria-label="Previous deck">
+                <IconChevronLeft />
+              </button>
+            )}
+            <div>
+              {king && <Art card={king} crop={king.art.token} ratio={1} />}
+              <span>
+                <small>Your deck</small>
+                <b>{deck.name}</b>
+                <small>{king?.name}</small>
+              </span>
+            </div>
+            {decks.length > 1 && (
+              <button onClick={() => turn(1)} disabled={searching} aria-label="Next deck">
+                <IconChevronRight />
+              </button>
+            )}
+          </div>
+
+          {/* one big button in one place, whatever it is doing */}
+          <div className="queue">
+            {notice && <p className="notice">{notice}</p>}
             {searching ? (
-              <>
-                <div className="searching" role="status">
-                  <div className="emblem">
-                    <i />
-                    <i />
-                  </div>
-                  <Looking />
-                </div>
-                <button className="btn" onClick={stopSearching}>
-                  <IconX /> Cancel
-                </button>
-              </>
+              <button className="find searching" onClick={stopSearching}>
+                <span className="emblem" aria-hidden>
+                  <i />
+                  <i />
+                </span>
+                <Looking />
+                <IconX aria-label="Cancel" />
+              </button>
             ) : playable ? (
-              <button className="btn primary" disabled={!connected} onClick={() => findMatch(deck)}>
-                <IconSwords /> {connected ? 'Find a match' : 'Connecting…'}
+              <button className="find" disabled={!connected} onClick={() => findMatch(deck)}>
+                <IconSwords /> {connected ? 'Find match' : 'Connecting…'}
               </button>
             ) : (
-              <button className="btn primary" onClick={() => go('decks')}>
+              <button className="find" onClick={() => go('decks')}>
                 Finish this deck <IconArrowRight />
               </button>
             )}
-            {notice && <p className="notice">{notice}</p>}
-            <p className="fine">
-              Online matches use the published cards. You have 60 seconds a turn. If nobody is found in {BOT_WAIT_MS / 1000} seconds you play a bot, which counts for half.
-            </p>
-            {!searching &&
-              PROVIDERS.filter((p) => !me.linked?.includes(p)).map((p) => (
-                <button key={p} className="quiet" onClick={() => startSignIn(p, true)}>
-                  {p === 'google' ? <IconBrandGoogle /> : <IconBrandDiscord />} Also sign in with {NAMES[p]}
-                </button>
-              ))}
-            <button className="quiet" onClick={signOut}>
-              <IconLogout /> Sign out
+            <button className="about" aria-expanded={about} onClick={() => setAbout(!about)}>
+              <IconInfoCircle /> Rules and account
             </button>
+            {about && (
+              <div className="about-panel">
+                <p>
+                  Online matches use the published cards. You have 60 seconds a turn. If nobody is found in {BOT_WAIT_MS / 1000} seconds you play a bot, which counts for half.
+                </p>
+                {!searching &&
+                  PROVIDERS.filter((p) => !me.linked?.includes(p)).map((p) => (
+                    <button key={p} onClick={() => startSignIn(p, true)}>
+                      {p === 'google' ? <IconBrandGoogle /> : <IconBrandDiscord />} Also sign in with {NAMES[p]}
+                    </button>
+                  ))}
+                <button onClick={signOut}>
+                  <IconLogout /> Sign out
+                </button>
+              </div>
+            )}
           </div>
-        )}
-      </div>
+        </div>
+      )}
     </Page>
   );
 }
 
-/** How long until the computer steps in. */
+/** How long you have waited, and how long until the computer steps in. */
 function Looking() {
   const since = useNet((s) => s.since);
   const [now, setNow] = useState(() => Date.now());
@@ -120,11 +130,12 @@ function Looking() {
     return () => clearInterval(tick);
   }, []);
   const left = Math.ceil((since + BOT_WAIT_MS - now) / 1000);
+  const waited = Math.max(0, Math.floor((now - since) / 1000));
   return (
-    <p>
-      Looking for an opponent…
+    <span role="status">
+      Searching… {Math.floor(waited / 60)}:{String(waited % 60).padStart(2, '0')}
       <small>{left > 0 ? `A bot steps in after ${left} s` : 'Bringing in a bot…'}</small>
-    </p>
+    </span>
   );
 }
 

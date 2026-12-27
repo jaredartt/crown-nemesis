@@ -70,10 +70,11 @@ const paintCursor = (canvas: HTMLCanvasElement) => {
 
 export type MarkKind = 'move' | 'foe' | 'attack' | 'reach' | 'heal' | 'summon' | 'danger' | 'selected';
 export const MARKS: Record<MarkKind, { color: string; opacity: number }> = {
-  move: { color: '#3f86ff', opacity: 0.62 },
-  foe: { color: '#8b45d6', opacity: 0.6 },
-  attack: { color: '#ff3b57', opacity: 0.72 },
-  reach: { color: '#ff6f81', opacity: 0.36 },
+  // as in Fire Emblem: blue where a card can walk, red where it can strike, for either side
+  move: { color: '#1f6bff', opacity: 0.98 },
+  foe: { color: '#1f6bff', opacity: 0.82 },
+  attack: { color: '#f5102f', opacity: 1 },
+  reach: { color: '#ff1f40', opacity: 0.9 },
   heal: { color: '#3ee0a0', opacity: 0.66 },
   summon: { color: '#ffffff', opacity: 0.6 },
   danger: { color: '#a1348f', opacity: 0.42 },
@@ -82,7 +83,7 @@ export const MARKS: Record<MarkKind, { color: string; opacity: number }> = {
 /** On the white board, white and pale marks would vanish, so these are deeper. */
 export const WHITE_MARKS: typeof MARKS = {
   ...MARKS,
-  reach: { color: '#ff4f66', opacity: 0.34 },
+  reach: { color: '#ff1f40', opacity: 0.9 },
   summon: { color: '#4a5da8', opacity: 0.6 },
   heal: { color: '#12b877', opacity: 0.66 },
   selected: { color: '#f2ae1c', opacity: 0.66 },

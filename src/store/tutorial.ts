@@ -56,7 +56,7 @@ const attack = (who: string, at: string | number) => (a: Action, s: GameState) =
 export const LESSONS: Lesson[] = [
   { text: 'Drag your king here. Lose your king, lose the game.', wants: (a) => a.type === 'placeKing' && a.x === 1, tile: [1, 4] },
   { text: 'Cards cost coins. Drag Mako next to your king.', wants: (a) => a.type === 'summon' && a.cardId === 'mako' && a.x === 1 && a.y === 3, card: 'mako', tile: [1, 3] },
-  { text: 'Mako can act at once (most cards wait a turn). Tap Mako, the enemy, then Confirm.', wants: attack('mako', 'himanta'), tile: [1, 1] },
+  { text: 'Mako can act at once (most cards wait a turn). Tap Mako, the enemy, then Attack.', wants: attack('mako', 'himanta'), tile: [1, 1] },
   { text: 'Enemies strike back. That hit poisoned you: it hurts every turn.' },
   { text: 'End your turn.', wants: (a) => a.type === 'endTurn', button: 'end', rival: [{ type: 'summon', cardId: 'stone-wall', x: 2, y: 0 }, { type: 'endTurn' }] },
   { text: 'Items work at once. Drag the potion onto Marin.', wants: (a, s) => a.type === 'item' && a.cardId === 'healing-potion' && a.target === uidOf(s, 'marin'), card: 'healing-potion', tile: [0, 4] },
@@ -77,6 +77,6 @@ export const LESSONS: Lesson[] = [
     tile: [0, 2],
   },
   { text: 'Bad card? Drag it onto Swap, once a turn.', wants: (a) => a.type === 'cycle', button: 'swap' },
-  { text: 'Press and hold a card to read it. Pinch or + − to zoom.' },
+  { text: 'Press and hold a card to read it. Pinch or scroll to zoom.' },
   { text: 'Now take down the queen!', wants: attack('mako', 'aurelle'), tile: [1, 0] },
 ];

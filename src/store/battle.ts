@@ -10,7 +10,7 @@ import { botName } from '../net/mmr';
 import { mirrorAction, mirrorEvent, mirrorState } from '../engine/mirror';
 import { withoutLuck } from '../engine/rules';
 import {
-  abilityOptions, attackTargets, canAct, cardOf, dist, distTo, itemTargets, obstacleAt, obstacleById, obstacleTargets, protectTargets, reachable, stat, summonTiles, threatTiles, unitAt, unitById,
+  abilityOptions, attackTargets, canAct, cardOf, dist, distTo, hasKeyword, itemTargets, maxLife, obstacleAt, obstacleById, obstacleTargets, protectTargets, reachable, stat, statusesOf, summonTiles, threatTiles, unitAt, unitById,
 } from '../engine/query';
 import type { Action, Ctx, GameEvent, GameState, Side, Unit } from '../engine/types';
 import { hasSession, listenToMatches, send } from '../net/client';
@@ -28,6 +28,7 @@ export interface PreviewRef {
   cardId: string;
   uid?: number;
   entry?: number; // the history line it was opened from
+  full?: boolean; // the large card was asked for, from the little window of a card on the board
 }
 
 /** A card being dragged from the hand. `over` is the tile under the pointer, if it may be dropped there. */
@@ -62,12 +63,19 @@ export interface ForecastSide {
   low: number;
   high: number;
   max: number;
+  cardId: string | null; // null for a rock
+  damage: number | null; // of each blow; null when it cannot strike back
+  blows: number;
+  hit: number | null; // per cent
+  crit: number | null; // per cent
 }
 
 export interface Forecast {
   attacker: ForecastSide;
   defender: ForecastSide;
   counter: boolean;
+  strikesFirst: boolean; // the target answers before the blow lands
+  spread: number; // every blow lands up to this far above or below
 }
 
 /** A match against another person, or one being watched. */
@@ -620,36 +628,53 @@ const OBSTACLE_NAMES = { rock: 'Rock' };
 
 function forecastFor(sel: Extract<Selection, { kind: 'unit' }>, targetUid: number): Forecast | null {
   const ctx = withoutLuck(get().ctx);
+  const { critChance, parryChance, variance } = get().ctx.rules;
   const { state: s, unit } = standing(sel);
+  const crit = Math.round(critChance * 100);
+  const blows = hasKeyword(ctx, s, unit, 'doubleStrike') ? 2 : 1;
   const rock = obstacleById(s, targetUid);
   if (rock) {
     if (!obstacleTargets(ctx, s, unit).some((o) => o.uid === targetUid)) return null;
-    const v = ctx.rules.variance;
-    const lives = [0, v, -v].map(
+    const lives = [0, variance, -variance].map(
       (luck) => obstacleById(apply({ ...ctx, roll: () => luck }, s, { type: 'attack', uid: unit.uid, target: targetUid }).state, targetUid)?.life ?? 0,
     );
-    const name = cardOf(ctx, unit).name;
     return {
-      attacker: { uid: unit.uid, name, before: unit.life, after: unit.life, low: unit.life, high: unit.life, max: cardOf(ctx, unit).life },
-      defender: { uid: rock.uid, name: OBSTACLE_NAMES[rock.kind], before: rock.life, after: lives[0], low: Math.min(...lives), high: Math.max(...lives), max: LIFE_PER_TILE * rock.w * rock.h },
+      attacker: {
+        uid: unit.uid, cardId: unit.cardId, name: cardOf(ctx, unit).name, before: unit.life, after: unit.life, low: unit.life, high: unit.life,
+        max: maxLife(ctx, unit), damage: stat(ctx, s, unit, 'strength'), blows, hit: 100, crit: 0, // a rock is never a critical hit
+      },
+      defender: {
+        uid: rock.uid, cardId: null, name: OBSTACLE_NAMES[rock.kind], before: rock.life, after: lives[0], low: Math.min(...lives), high: Math.max(...lives),
+        max: LIFE_PER_TILE * rock.w * rock.h, damage: null, blows: 1, hit: null, crit: null,
+      },
       counter: false,
+      strikesFirst: false,
+      spread: variance,
     };
   }
   const target = unitById(s, targetUid);
   if (!target || !attackTargets(ctx, s, unit).some((t) => t.uid === targetUid)) return null;
-  const v = ctx.rules.variance;
   // the expected fight, then the best and the worst rolls the attacker could get
-  const runs = [0, v, -v].map((luck) =>
+  const runs = [0, variance, -variance].map((luck) =>
     apply({ ...ctx, roll: (uid) => (uid === targetUid ? luck : -luck) }, s, { type: 'attack', uid: unit.uid, target: targetUid }),
   );
+  const blow = (from: number, kind: 'attack' | 'counter') => {
+    const hit = runs[0].events.find((e) => e.type === 'hit' && e.from === from && e.kind === kind);
+    return hit?.type === 'hit' ? hit.amount : null;
+  };
+  const answer = blow(target.uid, 'counter');
+  // a card that cannot act cannot parry either
+  const parry = statusesOf(ctx, target).some((d) => d.blocksAction) ? 0 : parryChance;
   const side = (u: Unit) => {
     const lives = runs.map((r) => unitById(r.state, u.uid)?.life ?? 0);
-    return { uid: u.uid, name: cardOf(ctx, u).name, before: u.life, after: lives[0], low: Math.min(...lives), high: Math.max(...lives), max: cardOf(ctx, u).life };
+    return { uid: u.uid, cardId: u.cardId, name: cardOf(ctx, u).name, before: u.life, after: lives[0], low: Math.min(...lives), high: Math.max(...lives), max: maxLife(ctx, u) };
   };
   return {
-    attacker: side(unit),
-    defender: side(target),
-    counter: runs.some((r) => r.events.some((e: GameEvent) => e.type === 'hit' && e.kind === 'counter')),
+    attacker: { ...side(unit), damage: blow(unit.uid, 'attack') ?? 0, blows, hit: Math.round((1 - parry) * 100), crit },
+    defender: { ...side(target), damage: answer, blows: 1, hit: answer === null ? null : 100, crit: answer === null ? null : crit },
+    counter: answer !== null,
+    strikesFirst: answer !== null && hasKeyword(ctx, s, target, 'strikeFirst') && !hasKeyword(ctx, s, unit, 'strikeFirst'),
+    spread: variance,
   };
 }
 
@@ -972,6 +997,9 @@ export function clickHand(cardId: string, element: HTMLElement) {
   refresh();
 }
 
+/** The whole card behind the little window of one on the board. */
+export const openCard = (ref: PreviewRef) => set({ pinned: { ...ref, full: true } });
+
 /** Put the zoomed card away without dropping what is selected. */
 export const dismissZoom = () => set({ pinned: null, hoverCard: null });
 
@@ -1092,6 +1120,13 @@ export function refresh() {
       } else {
         mark(sel.to.x, sel.to.y, 'selected');
         if (sel.mode === 'attack' || sel.mode === 'menu') {
+          // the red of its reach, from where it now stands
+          const reach = stat(ctx, s, unit, 'strength') > 0 ? stat(ctx, s, unit, 'reach') : 0;
+          for (let y = 0; y < ctx.rules.height; y++)
+            for (let x = 0; x < ctx.rules.width; x++) {
+              const d = dist({ x, y }, sel.to);
+              if (d > 0 && d <= reach && !unitAt(s, x, y)) mark(x, y, 'reach');
+            }
           for (const t of attackTargets(ctx, s, unit)) mark(t.x, t.y, 'attack');
           for (const o of obstacleTargets(ctx, s, unit)) tileMarks(tilesOf(o), 'attack');
         }
@@ -1134,6 +1169,10 @@ export function refresh() {
   if (point) pointed.set(`${point[0]},${point[1]}`, 'summon');
   stage.setMarks(marks, pointed);
   stage.setPath(path);
-  stage.setCursor(state && !busy ? hover : null);
+  // the cursor rests on the chosen target, or else on the card you are commanding, until you point somewhere else
+  const commanded = !busy && sel?.kind === 'unit' ? sel : null;
+  stage.pick(commanded?.uid ?? null);
+  const aimed = state && commanded && commanded.target !== null ? unitById(state, commanded.target) : undefined;
+  stage.setCursor(state && !busy ? (hover ?? aimed ?? commanded?.to ?? null) : null);
 }
 

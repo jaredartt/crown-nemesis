@@ -91,6 +91,7 @@ export class Stage {
   private flying = new Set<ReturnType<typeof makeFlyingCard>>(); // cards still in the air
   private observer: ResizeObserver;
   private frame = 0;
+  private picked: number | null = null;
   private generation = 0; // bumped on reset so a stale animation stops itself
   private last = performance.now();
   private time = 0;
@@ -316,6 +317,11 @@ export class Stage {
     });
     for (const d of this.diamonds) if (d.visible) d.material.opacity = d.userData.opacity * pulse;
     this.cursor.scale.setScalar(1.02 + Math.sin(this.time * 4) * 0.035);
+    for (const [uid, token] of this.tokens) {
+      const on = uid === this.picked;
+      token.face.scale.setScalar(on ? 1.07 + Math.sin(this.time * 5) * 0.035 : 1);
+      token.face.position.y = on ? 0.07 : 0.02;
+    }
     this.draw();
     // fire and crystals bloom more after dark, and not at all through the dimming of a close-up
     const bloom = this.map === 'white' ? 0.95 + this.sky.night * 0.55 : 0.6 + this.sky.night * 0.55;
@@ -536,6 +542,11 @@ export class Stage {
   /** Obstacles keep their health to themselves until one of these asks for it. */
   focusStones(uids: Set<number>) {
     this.focused = uids;
+  }
+
+  /** The card being commanded stands a little proud and breathes. */
+  pick(uid: number | null) {
+    this.picked = uid;
   }
 
   setCursor(tile: Tile | null) {

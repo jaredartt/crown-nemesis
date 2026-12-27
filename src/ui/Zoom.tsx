@@ -20,14 +20,19 @@ export function Zooms({ stage, wide }: { stage: Stage; wide: boolean }) {
   // on a phone the command list needs the room
   if (!wide && selection?.kind === 'unit' && selection.mode !== 'move') return null;
 
-  if (wide && pinned)
+  // a card on the board has its own little window; the large copy opens only when asked for
+  const large = (r: PreviewRef | null) => (r && (r.uid === undefined || r.full) ? r : null);
+  const pin = large(pinned);
+  const over = large(hoverCard);
+
+  if (wide && pin)
     return (
       <>
-        <Zoom key="pinned" of={pinned} dock="right" stage={stage} wide />
-        {hoverCard && !same(hoverCard, pinned) && <Zoom key="compare" of={hoverCard} dock="left" stage={stage} wide />}
+        <Zoom key="pinned" of={pin} dock="right" stage={stage} wide />
+        {over && !same(over, pin) && <Zoom key="compare" of={over} dock="left" stage={stage} wide />}
       </>
     );
-  const ref = pinned ?? hoverCard;
+  const ref = pin ?? over;
   return ref ? <Zoom of={ref} stage={stage} wide={wide} /> : null;
 }
 
