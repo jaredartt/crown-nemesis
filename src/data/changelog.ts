@@ -10,6 +10,15 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.19',
+    date: '2026-12-27',
+    notes: [
+      'Light now plays on the cards: the sun, the torches and nightfall change them, and shadows fall across them.',
+      'Each card has a surface relief made from its own picture, so the light has something to catch.',
+      'Cards on the board are a little smaller again, with a gap between them and a soft shadow round their edges.',
+    ],
+  },
+  {
     version: '0.18',
     date: '2026-12-27',
     notes: [

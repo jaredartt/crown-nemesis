@@ -28,6 +28,7 @@ A change the owner asks for is meant to end up live. If this session works on a 
 - White and near-black with a blue accent, rhomboid shapes. Titles in Cinzel 500, text in Lexend 400, Tabler icons.
 - Low-poly scenery, not smoothed high-poly.
 - The camera never moves with the mouse.
+- Cards on the board are a little smaller than their tile, with a soft shadow round the edges and no outline. The sun, torches, night and scenery shadows light them (`src/scene/cardlight.ts`).
 - Health bars on the board show no numbers.
 - With a finger, a card opens only while it is pressed and held; a tap just selects it.
 - Clicking a card on the board keeps its move and reach marked; pointing at another adds its tiles as diamonds on top.

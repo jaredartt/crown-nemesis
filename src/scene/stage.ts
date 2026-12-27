@@ -6,6 +6,7 @@ import { DEFAULT_RULES } from '../engine/rules';
 import type { Ctx, GameEvent, GameState, Side, VfxName } from '../engine/types';
 import { arrowGeometry } from './arrow';
 import { Motes, Torches } from './atmosphere';
+import { cardNight } from './cardlight';
 import { Focus, FRONT_LAYER } from './focus';
 import { Glow } from './glow';
 import { setGrade } from './grade';
@@ -311,31 +312,15 @@ export class Stage {
     this.birds.update(this.time);
     this.island?.update(this.time, this.sky.night);
     const pulse = 0.86 + Math.sin(this.time * 3.4) * 0.14;
-    // a card covers its whole square, so a highlight under one is washed over the card instead
-    const covered = new Set<number>();
-    for (const { group } of this.tokens.values()) {
-      if (!group.visible) continue;
-      const x = Math.round(group.position.x / TILE + (this.width - 1) / 2);
-      const y = Math.round(group.position.z / TILE + (this.height - 1) / 2);
-      covered.add(y * this.width + x);
-    }
-    const lay = (mesh: Stage['marks'][number], i: number) => {
-      const over = covered.has(i);
-      mesh.renderOrder = over ? 6 : 0;
-      mesh.material.depthTest = !over;
-      if (over) mesh.material.opacity *= 0.42;
-    };
     this.marks.forEach((mark, i) => {
       if (!mark.visible) return;
       // tiles you may summon onto breathe white, one after the next
       const wave = 0.5 + 0.5 * Math.sin(this.time * 2.7 - ((i % this.width) + Math.floor(i / this.width)) * 0.55);
       this.spread(mark, i, 1, mark.userData.kind === 'summon' ? 0.16 + 0.62 * wave * wave : mark.userData.opacity * pulse);
-      lay(mark, i);
     });
     this.diamonds.forEach((d, i) => {
       if (!d.visible) return;
       this.spread(d, i, 0.42, d.userData.opacity * pulse);
-      lay(d, i);
     });
     this.cursor.scale.setScalar(1.02 + Math.sin(this.time * 4) * 0.035);
     for (const [uid, token] of this.tokens) {
@@ -343,6 +328,7 @@ export class Stage {
       token.face.scale.setScalar(on ? 1.07 + Math.sin(this.time * 5) * 0.035 : 1);
       token.face.position.y = on ? 0.07 : 0.02;
     }
+    cardNight.value = this.sky.night;
     this.draw();
     // fire and crystals bloom more after dark, and not at all through the dimming of a close-up
     const bloom = this.map === 'white' ? 0.95 + this.sky.night * 0.55 : 0.6 + this.sky.night * 0.55;

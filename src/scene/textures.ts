@@ -117,7 +117,17 @@ export function tokenInfo(ctx: Ctx, s: GameState, u: Unit): TokenInfo {
   };
 }
 
-/** The square face of a unit on the board: art, frame, a number-free life bar and status marks. */
+/** The pixels of a card's board picture, or null while it is still loading. */
+export function artPixels(card: CardDef, size: number) {
+  if (!images.get(card.art.src)?.width) return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const g = canvas.getContext('2d', { willReadFrequently: true })!;
+  drawArt(g, card.art, card.art.token, 0, 0, size, size);
+  return g.getImageData(0, 0, size, size).data;
+}
+
+/** The square face of a unit on the board: its picture, which the light falls on. */
 export function paintToken(canvas: HTMLCanvasElement, card: CardDef, info: TokenInfo) {
   const S = canvas.width;
   const g = canvas.getContext('2d')!;
@@ -136,7 +146,14 @@ export function paintToken(canvas: HTMLCanvasElement, card: CardDef, info: Token
     g.fillRect(0, 0, S, S);
   }
   g.restore();
+}
 
+/** What is written over a unit, always clear whatever the light: a number-free life bar and status marks. */
+export function paintMarks(canvas: HTMLCanvasElement, info: TokenInfo) {
+  const S = canvas.width;
+  const g = canvas.getContext('2d')!;
+  const u = S / 512;
+  g.clearRect(0, 0, S, S);
   // no edge round the picture: whose it is shows in the colour of the life bar
   // life: one continuous skewed bar, never a number
   const x0 = 46 * u;

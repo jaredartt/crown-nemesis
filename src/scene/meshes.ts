@@ -3,10 +3,11 @@ import * as THREE from 'three';
 import type { CardDef } from '../engine/types';
 import { FRONT_LAYER } from './focus';
 import type { Dice } from './random';
-import { canvasTexture, paintBack, paintCard, paintToken, type TokenInfo } from './textures';
+import { cardMaterial } from './cardlight';
+import { canvasTexture, CORNER, paintBack, paintCard, paintMarks, paintToken, type TokenInfo } from './textures';
 
 export const TILE = 1.08;
-export const TOKEN = TILE; // a card covers its whole square
+export const TOKEN = 0.9; // a little smaller than its square, so the board shows between cards
 export const REST_Y = 0.045;
 export const TILT = 0.11;
 
@@ -31,6 +32,26 @@ function stoneSlab(rand: Dice) {
 }
 
 const faceGeo = new THREE.PlaneGeometry(TOKEN, TOKEN).rotateX(-Math.PI / 2);
+const SPILL = 0.085; // how far a card's shadow reaches past its edges
+const shadowGeo = new THREE.PlaneGeometry(TOKEN + SPILL * 2, TOKEN + SPILL * 2).rotateX(-Math.PI / 2);
+let shadowTex: THREE.Texture | null = null;
+
+/** A card's own outline, fading out softly. */
+const paintShadow = (canvas: HTMLCanvasElement) => {
+  const g = canvas.getContext('2d')!;
+  const s = canvas.width;
+  const unit = s / (TOKEN + SPILL * 2);
+  const corner = TOKEN * CORNER * unit;
+  const inner = (TOKEN / 2) * unit - corner; // where the rounded corners turn
+  const image = g.createImageData(s, s);
+  for (let y = 0; y < s; y++)
+    for (let x = 0; x < s; x++) {
+      const out = Math.hypot(Math.max(0, Math.abs(x + 0.5 - s / 2) - inner), Math.max(0, Math.abs(y + 0.5 - s / 2) - inner)) - corner;
+      const fade = 1 - Math.max(0, Math.min(1, out / (SPILL * unit)));
+      image.data[(y * s + x) * 4 + 3] = 255 * fade * fade;
+    }
+  g.putImageData(image, 0, 0);
+};
 const decalGeo = new THREE.PlaneGeometry(0.96, 0.96).rotateX(-Math.PI / 2);
 // highlights fill their whole square, so neighbours touch and read as one area
 const markGeo = new THREE.PlaneGeometry(TILE, TILE).rotateX(-Math.PI / 2);
@@ -107,7 +128,10 @@ export class Token {
   group = new THREE.Group();
   private canvas: HTMLCanvasElement;
   private texture: THREE.CanvasTexture;
-  face: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
+  private marks: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
+  private marksTexture: THREE.CanvasTexture;
+  private shadow: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
+  face: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshLambertMaterial>;
 
   constructor(
     public uid: number,
@@ -118,26 +142,43 @@ export class Token {
   ) {
     this.texture = canvasTexture(384, 384, (c) => paintToken(c, card, info));
     this.canvas = this.texture.image as HTMLCanvasElement;
-    // a flat card: no thickness and no shadow
-    this.face = new THREE.Mesh(faceGeo, new THREE.MeshBasicMaterial({ map: this.texture, transparent: true, alphaTest: 0.5, toneMapped: false }));
+    // a flat card with no thickness, a soft shadow round its edges, and the scenery's shadows falling on it
+    this.face = new THREE.Mesh(faceGeo, cardMaterial(card, this.texture));
+    this.face.receiveShadow = true;
     this.face.position.y = 0.02;
-    this.group.add(this.face);
+    this.marksTexture = canvasTexture(384, 384, (c) => paintMarks(c, info));
+    this.marks = new THREE.Mesh(faceGeo, new THREE.MeshBasicMaterial({ map: this.marksTexture, transparent: true, depthWrite: false, toneMapped: false }));
+    this.marks.position.y = 0.002;
+    this.face.add(this.marks);
+    shadowTex ??= canvasTexture(128, 128, paintShadow);
+    this.shadow = new THREE.Mesh(shadowGeo, new THREE.MeshBasicMaterial({ map: shadowTex, color: '#000000', transparent: true, opacity: 0.55, depthWrite: false, toneMapped: false }));
+    // level with the ground though the card leans, and drawn a touch towards the player
+    this.shadow.rotation.x = -TILT;
+    this.shadow.position.set(0, -0.03, 0.012);
+    this.setOrder(0);
+    this.group.add(this.shadow, this.face);
   }
 
   update(patch: Partial<TokenInfo>) {
     Object.assign(this.info, patch);
     paintToken(this.canvas, this.card, this.info);
-    this.texture.needsUpdate = true;
+    paintMarks(this.marksTexture.image as HTMLCanvasElement, this.info);
+    this.texture.needsUpdate = this.marksTexture.needsUpdate = true;
   }
 
   setOrder(order: number) {
     this.face.renderOrder = order;
+    this.marks.renderOrder = order + 0.1;
+    this.shadow.renderOrder = order - 0.1;
   }
 
   dispose() {
     this.group.removeFromParent();
     this.texture.dispose();
-    this.face.material.dispose();
+    this.marksTexture.dispose();
+    this.face.material.dispose(); // the relief map stays: other copies of the card share it
+    this.marks.material.dispose();
+    this.shadow.material.dispose();
   }
 }
 
