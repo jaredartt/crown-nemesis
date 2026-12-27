@@ -12,6 +12,9 @@ import { PRICE_MAX, after, earned, softReset, type Item, type ItemKind, type Lis
 import { CARD_BACKS } from '../../src/net/backs';
 import { award, current, seasonOf, type Gain, type Purse } from '../../src/net/season';
 import { DEFAULT_CONFIG, cleanConfig, onBoard, type GameConfig } from '../../src/net/settings';
+import {
+  CHALLENGE_MS, MATCHES_KEPT, recorded, type Frame, type PlayerCard, type Profile, type Relation, type Replay, type ReplayMeta,
+} from '../../src/net/social';
 import { identify, type ProviderIds } from './signin';
 import {
   CARDS_VERSION, CHAT_MAX, ONLINE_CTX, validDeck,
@@ -52,7 +55,7 @@ export default {
     if (!originAllowed(env, origin)) return new Response('Not allowed', { status: 403 });
     const cors = {
       'Access-Control-Allow-Origin': origin!,
-      'Access-Control-Allow-Methods': 'POST, OPTIONS',
+      'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
       'Access-Control-Allow-Headers': 'Content-Type',
       Vary: 'Origin',
     };
@@ -60,6 +63,12 @@ export default {
     const hub = env.HUB.get(env.HUB.idFromName('hub'));
     if (request.headers.get('Upgrade') === 'websocket') return hub.fetch(request);
     const path = new URL(request.url).pathname;
+    // a recording is downloaded whole and played back in the browser
+    if (request.method === 'GET' && path === '/api/replay') {
+      const replay = await hub.replay(new URL(request.url).searchParams.get('id') ?? '');
+      if (!replay) return new Response('Not found', { status: 404, headers: cors });
+      return new Response(replay, { headers: { ...cors, 'Content-Type': 'application/json' } });
+    }
     if (request.method !== 'POST' || !['/api/register', '/api/login', '/api/oauth'].includes(path)) return new Response('Not found', { status: 404, headers: cors });
     const text = await request.text();
     if (text.length > 4000) return new Response('Too large', { status: 413, headers: cors });
@@ -87,12 +96,14 @@ interface Seat {
   name?: string; // lower case, once signed in
   queued?: Deck;
   since?: number; // when the search began
+  casual?: boolean; // looking for an informal match
   match?: string;
   room?: string; // the match whose chat this socket hears, which outlives the match itself
   was?: Side; // the chair you had in a match that has ended
   side?: Side; // absent for spectators
   listing?: boolean;
   market?: boolean; // looking at what is for sale
+  challenge?: { to: string; deck: Deck; at: number }; // a friend you are waiting on
 }
 
 interface Match {
@@ -101,6 +112,8 @@ interface Match {
   bot?: { side: Side; skill: Skill; at: number }; // a computer opponent, and when it next moves
   chat: ChatLine[];
   setup: MatchSetup; // setup.actions is the whole story
+  friendly?: boolean; // a challenge: it moves no MMR and pays nothing
+  casual?: boolean; // informal: it pays as usual but moves no MMR and counts towards no rank
   deadline: number;
   away: [number, number]; // when each player vanished, 0 while connected
 }
@@ -137,6 +150,7 @@ export class Hub extends DurableObject<Env> {
   private tries = new Map<string, { n: number; until: number }>();
   private seeking = new Map<string, number>(); // when each search was last announced
   private talk = new Map<string, { n: number; until: number }>(); // chat messages lately, per player
+  private looks = new Map<string, { n: number; until: number }>(); // searches and profiles lately, per player
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -146,6 +160,13 @@ export class Hub extends DurableObject<Env> {
     sql.exec(`CREATE TABLE IF NOT EXISTS matches (id TEXT PRIMARY KEY, data TEXT)`);
     sql.exec(`CREATE TABLE IF NOT EXISTS identities (id TEXT PRIMARY KEY, key TEXT)`);
     sql.exec(`CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT)`);
+    // friends are kept both ways round; requests and blocks only from the one who made them
+    sql.exec(`CREATE TABLE IF NOT EXISTS friends (key TEXT, other TEXT, PRIMARY KEY (key, other))`);
+    sql.exec(`CREATE TABLE IF NOT EXISTS requests (key TEXT, other TEXT, PRIMARY KEY (key, other))`);
+    sql.exec(`CREATE TABLE IF NOT EXISTS blocks (key TEXT, other TEXT, PRIMARY KEY (key, other))`);
+    // recordings: a row per match, and a row per action so no match is ever too long to keep
+    sql.exec(`CREATE TABLE IF NOT EXISTS replays (id TEXT PRIMARY KEY, a TEXT, b TEXT, at INTEGER, meta TEXT, head TEXT)`);
+    sql.exec(`CREATE TABLE IF NOT EXISTS frames (match TEXT, n INTEGER, data TEXT, PRIMARY KEY (match, n))`);
     // added after the first players signed up
     const has = (column: string) => sql.exec('SELECT * FROM players LIMIT 0').columnNames.includes(column);
     if (!has('avatar')) sql.exec('ALTER TABLE players ADD COLUMN avatar TEXT');
@@ -391,6 +412,10 @@ export class Hub extends DurableObject<Env> {
       const me = row ? this.profile(row.key) : null;
       this.sit(ws, { name: me ? row!.key : undefined, room: seat.room });
       this.welcome(ws, me);
+      if (me) {
+        this.showSocial(row!.key);
+        this.tellFriends(row!.key);
+      }
       // back after a dropped connection: hand over the match where it stands
       const match = me && this.matches().find((m) => m.players.includes(row!.key));
       if (match) {
@@ -410,15 +435,15 @@ export class Hub extends DurableObject<Env> {
     if (msg.t === 'watch') {
       const match = this.match(String(msg.match));
       if (!match) return this.send(ws, { t: 'error', code: 'gone', message: 'That match has ended.' });
-      this.sit(ws, { name: seat.name, match: match.id, room: match.id });
+      this.sit(ws, { name: seat.name, match: match.id, room: match.id, challenge: seat.challenge });
       this.send(ws, { t: 'watching', ...match.setup, chat: match.chat });
       return this.publish();
     }
     if (msg.t === 'leave') {
-      if (seat.side === undefined) this.sit(ws, { name: seat.name });
+      if (seat.side === undefined) this.sit(ws, { name: seat.name, challenge: seat.challenge });
       return this.publish();
     }
-    if (msg.t === 'unqueue') return this.sit(ws, { name: seat.name });
+    if (msg.t === 'unqueue') return this.sit(ws, { name: seat.name, challenge: seat.challenge });
     if (msg.t === 'market') {
       this.sit(ws, { ...seat, market: true });
       return this.send(ws, { t: 'market', list: this.listings() });
@@ -452,7 +477,15 @@ export class Hub extends DurableObject<Env> {
       return;
     }
 
-    if (msg.t === 'queue') return this.queue(ws, seat.name, msg.deck, String(msg.version));
+    if (msg.t === 'queue') return this.queue(ws, seat.name, msg.deck, String(msg.version), !!msg.casual);
+    if (msg.t === 'social') return this.showSocial(seat.name);
+    if (msg.t === 'find') return this.find(ws, seat.name, String(msg.q));
+    if (msg.t === 'profile') return this.look(ws, seat.name, String(msg.name));
+    if (msg.t === 'friend' || msg.t === 'unfriend' || msg.t === 'block' || msg.t === 'unblock') return this.relate(ws, seat.name, msg.t, String(msg.name).toLowerCase());
+    if (msg.t === 'challenge') return this.challenge(ws, seat.name, String(msg.name).toLowerCase(), msg.deck, String(msg.version));
+    if (msg.t === 'unchallenge') return this.withdraw(seat.name);
+    if (msg.t === 'accept') return this.accept(ws, seat.name, String(msg.name).toLowerCase(), msg.deck, String(msg.version));
+    if (msg.t === 'decline') return this.decline(seat.name, String(msg.name).toLowerCase());
     if (msg.t === 'chat') return this.say(seat, String(msg.match), String(msg.text));
 
     if (msg.t === 'action' || msg.t === 'resign') {
@@ -475,6 +508,10 @@ export class Hub extends DurableObject<Env> {
   private async gone(ws: WebSocket) {
     const seat = this.seat(ws);
     this.sit(ws, {});
+    if (seat.name) {
+      if (seat.challenge) this.showSocial(seat.challenge.to);
+      this.tellFriends(seat.name);
+    }
     if (!seat.match) return;
     const match = this.match(seat.match);
     if (!match) return;
@@ -510,19 +547,19 @@ export class Hub extends DurableObject<Env> {
     return game;
   }
 
-  private async queue(ws: WebSocket, name: string, deck: Deck, version: string) {
+  private async queue(ws: WebSocket, name: string, deck: Deck, version: string, casual: boolean) {
     if (version !== CARDS_VERSION) return this.send(ws, { t: 'error', code: 'version', message: 'The game and its server are on different versions. Reload, or try again soon.' });
     if (!validDeck(ONLINE_CTX, deck)) return this.send(ws, { t: 'error', code: 'deck', message: 'This deck cannot be played online.' });
     if (this.matches().some((m) => m.players.includes(name))) return this.send(ws, { t: 'error', code: 'gone', message: 'You are already in a match.' });
-    // a back that was never bought is left behind
-    const back = this.backs(name).includes(String(deck.back)) ? deck.back : undefined;
-    const clean: Deck = { kingId: deck.kingId, cards: [...deck.cards], back };
-    const rival = this.sockets((s) => !!s.queued && s.name !== name)[0];
+    this.withdraw(name);
+    const clean = this.ownDeck(name, deck);
+    // informal and ranked players are kept apart
+    const rival = this.sockets((s) => !!s.queued && s.name !== name && !!s.casual === casual)[0];
     if (!rival) {
-      this.sit(ws, { name, queued: clean, since: Date.now() });
+      this.sit(ws, { name, queued: clean, since: Date.now(), casual });
       if (Date.now() - (this.seeking.get(name) ?? 0) > SEEKING_EVERY) {
         this.seeking.set(name, Date.now());
-        this.tell(`⚔️ **${this.shown(name)}** is looking for a match: https://crownnemesis.com`);
+        this.tell(`⚔️ **${this.shown(name)}** is looking for ${casual ? 'an informal' : 'a'} match: https://crownnemesis.com`);
       }
       this.send(ws, { t: 'queued' });
       return this.schedule(); // for the computer to step in
@@ -536,12 +573,19 @@ export class Hub extends DurableObject<Env> {
       mmr: [a.mmr, b.mmr],
       avatars: [a.avatar ?? '', b.avatar ?? ''],
       titles: [a.title ?? '', b.title ?? ''],
+      casual,
     });
     this.tell(`🔵 **${this.shown(people[0])}** (${a.mmr}) vs 🔴 **${this.shown(people[1])}** (${b.mmr}) has started. Watch at https://crownnemesis.com`);
   }
 
+  /** A deck as it is played: a card back that was never bought is left behind. */
+  private ownDeck(name: string, deck: Deck): Deck {
+    const back = this.backs(name).includes(String(deck.back)) ? deck.back : undefined;
+    return { kingId: deck.kingId, cards: [...deck.cards], back };
+  }
+
   /** Nobody came: a computer with about the same MMR takes the other chair. */
-  private async startBot(ws: WebSocket, name: string, deck: Deck) {
+  private async startBot(ws: WebSocket, name: string, deck: Deck, casual: boolean) {
     // already playing, from another tab
     if (this.matches().some((m) => m.players.includes(name))) return this.sit(ws, { name });
     const me = this.profile(name)!;
@@ -557,6 +601,7 @@ export class Hub extends DurableObject<Env> {
       avatars: [me.avatar ?? '', ''],
       titles: [me.title ?? '', ''],
       bot: 1,
+      casual,
     }, { side: 1, skill, at: 0 });
   }
 
@@ -564,8 +609,9 @@ export class Hub extends DurableObject<Env> {
   private async start(
     sockets: WebSocket[],
     players: [string, string],
-    setup: Pick<MatchSetup, 'decks' | 'names' | 'mmr' | 'avatars' | 'titles' | 'bot'>,
+    setup: Pick<MatchSetup, 'decks' | 'names' | 'mmr' | 'avatars' | 'titles' | 'bot' | 'casual'>,
     bot?: Match['bot'],
+    friendly?: boolean,
   ) {
     const id = random(6);
     const { width, height, obstacles } = this.config();
@@ -573,18 +619,23 @@ export class Hub extends DurableObject<Env> {
       id,
       players,
       bot,
+      friendly,
+      casual: setup.casual,
       chat: [],
-      setup: { ...setup, board: { width, height, obstacles }, match: id, seed: crypto.getRandomValues(new Uint32Array(1))[0] & 0x7fffffff, actions: [] },
+      setup: { ...setup, friendly, board: { width, height, obstacles }, match: id, seed: crypto.getRandomValues(new Uint32Array(1))[0] & 0x7fffffff, actions: [] },
       deadline: Date.now() + TURN_MS,
       away: [0, 0],
     };
     this.wake(match, 2500);
     this.save(match);
+    this.keep(id, -1, { state: recorded(this.game(match)) });
+    for (const key of players) if (key) this.withdraw(key);
     sockets.forEach((socket, i) => {
       this.sit(socket, { name: players[i], match: id, room: id, side: i as Side });
       this.send(socket, { t: 'start', side: i as Side, ...match.setup });
     });
     this.publish();
+    for (const key of players) if (key) this.tellFriends(key);
     await this.schedule();
   }
 
@@ -649,6 +700,7 @@ export class Hub extends DurableObject<Env> {
     const n = m.setup.actions.length;
     m.setup.actions.push(action);
     this.games.set(m.id, next);
+    this.keep(m.id, n, { action, events: step.events, state: recorded(next) } satisfies Frame);
     if (next.active !== game.active || next.phase !== game.phase) {
       m.deadline = Date.now() + TURN_MS;
       this.wake(m, pace(step.events) + 1000);
@@ -667,6 +719,7 @@ export class Hub extends DurableObject<Env> {
     const sql = this.ctx.storage.sql;
     // both are rated on what each was before the match
     const rows = m.players.map((k) => this.player(k));
+    if (m.friendly) return this.close(m, winner, reason, m.setup.mmr, []);
     const skills = rows.map((r, i) => (i === m.bot?.side ? m.bot.skill : { mu: r.mu, sigma: r.sigma }));
     const rated = skills.map((s, i) => rate(s, skills[1 - i], i === winner, m.bot ? BOT_SHARE : 1));
     const { rewards } = this.config();
@@ -675,6 +728,11 @@ export class Hub extends DurableObject<Env> {
       if (!r) return undefined;
       const [wins, losses] = i === winner ? [1, 0] : [0, 1];
       const { purse, gain } = award(purseOf(r), rewards, i === winner, played, Date.now());
+      // informal pays like any match, and leaves MMR and the season record alone
+      if (m.casual) {
+        sql.exec('UPDATE players SET season = ?, xp = ?, crowns = ?, day = ?, today = ? WHERE key = ?', purse.season, purse.xp, purse.crowns, purse.day, purse.today, r.key);
+        return gain;
+      }
       // a match thrown away before it got going is no step towards the season's rewards
       const record = after(recordOf(r), i === winner && played, mmrOf(rated[i].mu));
       sql.exec(
@@ -683,10 +741,17 @@ export class Hub extends DurableObject<Env> {
       );
       return gain;
     });
-    sql.exec('DELETE FROM matches WHERE id = ?', m.id);
-    this.games.delete(m.id);
+    if (m.casual) return this.close(m, winner, reason, m.setup.mmr, gains);
     const mmr = rated.map((s, i) => (i === m.bot?.side ? (m.setup.mmr?.[i] ?? mmrOf(s.mu)) : mmrOf(s.mu))) as [number, number];
     if (!m.bot) this.tell(`🏆 **${this.shown(rows[winner].key)}** beat **${this.shown(rows[1 - winner].key)}** (+${mmr[winner] - (m.setup.mmr?.[winner] ?? mmr[winner])} MMR)`);
+    this.close(m, winner, reason, mmr, gains);
+  }
+
+  /** Put a finished match away: file its recording and tell everyone in it. */
+  private close(m: Match, winner: Side, reason: OverReason, mmr: [number, number], gains: (Gain | undefined)[]) {
+    this.file(m, winner, reason);
+    this.ctx.storage.sql.exec('DELETE FROM matches WHERE id = ?', m.id);
+    this.games.delete(m.id);
     for (const ws of this.sockets((s) => s.match === m.id)) {
       const seat = this.seat(ws);
       this.send(ws, { t: 'over', match: m.id, winner, reason, mmr, gain: seat.side === undefined ? undefined : gains[seat.side] });
@@ -694,6 +759,233 @@ export class Hub extends DurableObject<Env> {
       if (seat.name) this.welcome(ws, this.profile(seat.name));
     }
     this.publish();
+    for (const key of m.players) if (key) this.tellFriends(key);
+  }
+
+  // ── recordings
+
+  private keep(match: string, n: number, data: object) {
+    this.ctx.storage.sql.exec('INSERT OR REPLACE INTO frames VALUES (?, ?, ?)', match, n, JSON.stringify(data));
+  }
+
+  private forget(id: string) {
+    this.ctx.storage.sql.exec('DELETE FROM frames WHERE match = ?', id);
+    this.ctx.storage.sql.exec('DELETE FROM replays WHERE id = ?', id);
+  }
+
+  /** Keep a finished match for both players' histories, and drop what is now too old for either. */
+  private file(m: Match, winner: Side, reason: OverReason) {
+    const sql = this.ctx.storage.sql;
+    const game = this.game(m);
+    const opening = sql.exec<{ data: string }>('SELECT data FROM frames WHERE match = ? AND n = -1', m.id).toArray()[0];
+    // nothing to watch in a match that never got past the kings
+    if (!opening || game.turn < 1) return this.forget(m.id);
+    const { setup } = m;
+    const ctx = rulesOf(m);
+    const meta: ReplayMeta = {
+      id: m.id, at: Date.now(), names: setup.names, avatars: setup.avatars ?? ['', ''], mmr: setup.mmr,
+      winner, reason, turns: game.turn, bot: m.bot?.side, friendly: m.friendly, casual: m.casual,
+    };
+    const head: Omit<Replay, 'frames'> = {
+      ...meta, v: 1, titles: setup.titles ?? ['', ''], seed: setup.seed, board: setup.board,
+      backs: [setup.decks[0].back ?? '', setup.decks[1].back ?? ''], cards: ctx.lib, rules: ctx.rules,
+      start: (JSON.parse(opening.data) as Pick<Frame, 'state'>).state,
+    };
+    sql.exec('INSERT OR REPLACE INTO replays VALUES (?, ?, ?, ?, ?, ?)', m.id, m.players[0], m.players[1], meta.at, JSON.stringify(meta), JSON.stringify(head));
+    for (const key of m.players) {
+      if (!key) continue;
+      for (const old of sql.exec<{ id: string; a: string; b: string }>('SELECT id, a, b FROM replays WHERE a = ?1 OR b = ?1 ORDER BY at DESC, rowid DESC LIMIT -1 OFFSET ?2', key, MATCHES_KEPT).toArray()) {
+        const other = old.a === key ? old.b : old.a;
+        if (!other || !this.history(other).some((r) => r.id === old.id)) this.forget(old.id);
+      }
+    }
+  }
+
+  /** A player's latest matches, newest first. */
+  private history(key: string): ReplayMeta[] {
+    return this.ctx.storage.sql
+      .exec<{ meta: string }>('SELECT meta FROM replays WHERE a = ?1 OR b = ?1 ORDER BY at DESC, rowid DESC LIMIT ?2', key, MATCHES_KEPT)
+      .toArray()
+      .map((r) => JSON.parse(r.meta) as ReplayMeta);
+  }
+
+  /** The whole recording as text, ready to be sent. */
+  async replay(id: string): Promise<string | null> {
+    const sql = this.ctx.storage.sql;
+    const row = sql.exec<{ head: string }>('SELECT head FROM replays WHERE id = ?', id).toArray()[0];
+    if (!row) return null;
+    const frames = sql.exec<{ data: string }>('SELECT data FROM frames WHERE match = ? AND n >= 0 ORDER BY n', id).toArray();
+    return `${row.head.slice(0, -1)},"frames":[${frames.map((f) => f.data).join(',')}]}`;
+  }
+
+  // ── friends and challenges
+
+  private names(table: 'friends' | 'requests' | 'blocks', column: 'key' | 'other', key: string) {
+    const wanted = column === 'key' ? 'other' : 'key';
+    return this.ctx.storage.sql.exec<{ name: string }>(`SELECT ${wanted} AS name FROM ${table} WHERE ${column} = ?`, key).toArray().map((r) => r.name);
+  }
+
+  private has(table: 'friends' | 'requests' | 'blocks', key: string, other: string) {
+    return this.ctx.storage.sql.exec(`SELECT 1 FROM ${table} WHERE key = ? AND other = ?`, key, other).toArray().length > 0;
+  }
+
+  /** Who a player is to others, and whether they are around. */
+  private cardOf(key: string): PlayerCard {
+    const p = this.player(key);
+    const match = this.matches().find((m) => m.players.includes(key));
+    const around = this.sockets((s) => s.name === key).length > 0;
+    return { name: p.name, avatar: p.avatar ?? '', title: this.title(key), mmr: mmrOf(p.mu), presence: match ? 'playing' : around ? 'online' : 'offline', match: match?.id };
+  }
+
+  private relation(me: string, them: string): Relation {
+    if (me === them) return 'self';
+    if (this.has('blocks', me, them)) return 'blocked';
+    if (this.has('friends', me, them)) return 'friend';
+    if (this.has('requests', me, them)) return 'outgoing';
+    return this.has('requests', them, me) ? 'incoming' : 'none';
+  }
+
+  /** Send a player their friends, requests and challenges, on every screen they have open. */
+  private showSocial(key: string) {
+    const mine = this.sockets((s) => s.name === key);
+    if (!mine.length) return;
+    const cards = (keys: string[]) => keys.filter((k) => this.player(k)).map((k) => this.cardOf(k));
+    const fresh = (s: Seat) => !!s.challenge && Date.now() - s.challenge.at < CHALLENGE_MS;
+    const social = {
+      t: 'social' as const,
+      friends: cards(this.names('friends', 'key', key)).sort((a, b) => Number(a.presence === 'offline') - Number(b.presence === 'offline') || a.name.localeCompare(b.name)),
+      incoming: cards(this.names('requests', 'other', key)),
+      outgoing: cards(this.names('requests', 'key', key)),
+      blocked: this.names('blocks', 'key', key).filter((k) => this.player(k)).map((k) => this.player(k).name),
+      challenges: this.sockets((s) => fresh(s) && s.challenge!.to === key).map((ws) => this.cardOf(this.seat(ws).name!)),
+      challenging: mine.map((ws) => this.seat(ws)).filter(fresh).map((s) => this.player(s.challenge!.to).name)[0] ?? '',
+    };
+    for (const ws of mine) this.send(ws, social);
+  }
+
+  /** Somebody came, went or started playing: their friends see it. */
+  private tellFriends(key: string) {
+    for (const friend of this.names('friends', 'key', key)) this.showSocial(friend);
+  }
+
+  private tooMany(name: string) {
+    const now = Date.now();
+    const t = this.looks.get(name);
+    if (!t || t.until < now) this.looks.set(name, { n: 1, until: now + 10_000 });
+    else return ++t.n > 40;
+    return false;
+  }
+
+  private find(ws: WebSocket, me: string, raw: string) {
+    const q = raw.toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 16);
+    if (this.tooMany(me)) return;
+    const keys = q.length < 2 ? [] : this.ctx.storage.sql
+      .exec<{ key: string }>(
+        // whoever has blocked you is not there to be found
+        'SELECT key FROM players WHERE instr(key, ?1) > 0 AND key != ?2 AND key NOT IN (SELECT key FROM blocks WHERE other = ?2) ORDER BY instr(key, ?1), length(key), key LIMIT 12',
+        q, me,
+      )
+      .toArray()
+      .map((r) => r.key);
+    this.send(ws, { t: 'found', q: raw, list: keys.map((k) => ({ ...this.cardOf(k), relation: this.relation(me, k) })) });
+  }
+
+  private look(ws: WebSocket, me: string, name: string) {
+    const key = name.toLowerCase();
+    if (this.tooMany(me)) return;
+    const p = this.player(key);
+    if (!p || this.has('blocks', key, me)) return this.send(ws, { t: 'notice', message: 'No player by that name.' });
+    const profile: Profile = { ...this.cardOf(key), wins: p.wins, losses: p.losses, relation: this.relation(me, key), matches: this.history(key) };
+    this.send(ws, { t: 'profile', profile });
+  }
+
+  private relate(ws: WebSocket, me: string, what: 'friend' | 'unfriend' | 'block' | 'unblock', them: string) {
+    const sql = this.ctx.storage.sql;
+    if (them === me || !this.player(them)) return this.send(ws, { t: 'notice', message: 'No player by that name.' });
+    const apart = () => {
+      sql.exec('DELETE FROM friends WHERE (key = ?1 AND other = ?2) OR (key = ?2 AND other = ?1)', me, them);
+      sql.exec('DELETE FROM requests WHERE (key = ?1 AND other = ?2) OR (key = ?2 AND other = ?1)', me, them);
+      for (const socket of this.sockets((s) => (s.name === me && s.challenge?.to === them) || (s.name === them && s.challenge?.to === me)))
+        this.sit(socket, { ...this.seat(socket), challenge: undefined });
+    };
+    if (what === 'unfriend') apart();
+    else if (what === 'block') {
+      apart();
+      sql.exec('INSERT OR IGNORE INTO blocks VALUES (?, ?)', me, them);
+    } else if (what === 'unblock') sql.exec('DELETE FROM blocks WHERE key = ? AND other = ?', me, them);
+    else {
+      if (this.has('blocks', them, me)) return this.send(ws, { t: 'notice', message: 'No player by that name.' });
+      if (this.has('blocks', me, them) || this.has('friends', me, them)) return;
+      if (this.has('requests', them, me)) {
+        apart();
+        sql.exec('INSERT OR IGNORE INTO friends VALUES (?1, ?2), (?2, ?1)', me, them);
+      } else {
+        if (this.names('requests', 'key', me).length >= 50) return this.send(ws, { t: 'notice', message: 'You have too many requests waiting.' });
+        sql.exec('INSERT OR IGNORE INTO requests VALUES (?, ?)', me, them);
+      }
+    }
+    this.showSocial(me);
+    this.showSocial(them);
+  }
+
+  /** Take back whatever challenge this player has out. */
+  private withdraw(me: string) {
+    const told = new Set<string>();
+    for (const ws of this.sockets((s) => s.name === me && !!s.challenge)) {
+      const seat = this.seat(ws);
+      told.add(seat.challenge!.to);
+      this.sit(ws, { ...seat, challenge: undefined });
+    }
+    if (!told.size) return;
+    for (const key of told) this.showSocial(key);
+    this.showSocial(me);
+  }
+
+  private challenge(ws: WebSocket, me: string, them: string, deck: Deck, version: string) {
+    const no = (message: string) => this.send(ws, { t: 'notice', message });
+    if (version !== CARDS_VERSION) return this.send(ws, { t: 'error', code: 'version', message: 'The game and its server are on different versions. Reload, or try again soon.' });
+    if (!validDeck(ONLINE_CTX, deck)) return no('This deck cannot be played online.');
+    if (!this.has('friends', me, them)) return no('You can only challenge friends.');
+    const theirs = this.cardOf(them);
+    if (theirs.presence === 'offline') return no(`${theirs.name} is not online.`);
+    if (theirs.presence === 'playing') return no(`${theirs.name} is in a match.`);
+    if (this.matches().some((m) => m.players.includes(me))) return no('You are already in a match.');
+    this.withdraw(me);
+    const seat = this.seat(ws);
+    this.sit(ws, { ...seat, queued: undefined, since: undefined, challenge: { to: them, deck: this.ownDeck(me, deck), at: Date.now() } });
+    this.showSocial(them);
+    this.showSocial(me);
+  }
+
+  private decline(me: string, them: string) {
+    const name = this.player(me).name;
+    for (const ws of this.sockets((s) => s.name === them && s.challenge?.to === me)) {
+      this.sit(ws, { ...this.seat(ws), challenge: undefined });
+      this.send(ws, { t: 'notice', message: `${name} declined.` });
+    }
+    this.showSocial(them);
+    this.showSocial(me);
+  }
+
+  private async accept(ws: WebSocket, me: string, them: string, deck: Deck, version: string) {
+    const no = (message: string) => this.send(ws, { t: 'notice', message });
+    if (version !== CARDS_VERSION) return this.send(ws, { t: 'error', code: 'version', message: 'The game and its server are on different versions. Reload, or try again soon.' });
+    if (!validDeck(ONLINE_CTX, deck)) return no('This deck cannot be played online.');
+    const rival = this.sockets((s) => s.name === them && s.challenge?.to === me && Date.now() - s.challenge.at < CHALLENGE_MS)[0];
+    if (!rival) {
+      this.showSocial(me);
+      return no('That challenge is gone.');
+    }
+    if (this.matches().some((m) => m.players.includes(me) || m.players.includes(them))) return no('One of you is already in a match.');
+    const theirDeck = this.seat(rival).challenge!.deck;
+    const [a, b] = [them, me].map((k) => this.profile(k)!);
+    await this.start([rival, ws], [them, me], {
+      decks: [theirDeck, this.ownDeck(me, deck)],
+      names: [a.name, b.name],
+      mmr: [a.mmr, b.mmr],
+      avatars: [a.avatar ?? '', b.avatar ?? ''],
+      titles: [a.title ?? '', b.title ?? ''],
+    }, undefined, true);
   }
 
   private live(): LiveMatch[] {
@@ -728,7 +1020,7 @@ export class Hub extends DurableObject<Env> {
     const now = Date.now();
     for (const ws of this.sockets((s) => !!s.queued)) {
       const seat = this.seat(ws);
-      if (now - (seat.since ?? 0) >= BOT_WAIT_MS) await this.startBot(ws, seat.name!, seat.queued!);
+      if (now - (seat.since ?? 0) >= BOT_WAIT_MS) await this.startBot(ws, seat.name!, seat.queued!, !!seat.casual);
     }
     for (const m of this.matches()) {
       const left = m.away.findIndex((t) => t && now - t >= AWAY_MS);

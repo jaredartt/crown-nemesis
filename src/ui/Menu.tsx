@@ -1,6 +1,6 @@
 /** The front door. The line under the title says what the thing under your pointer does. */
 import {
-  IconArrowLeft, IconAward, IconBrandDiscord, IconBuildingStore, IconCards, IconEye, IconHammer, IconPlayerPlayFilled, IconRobot, IconSettings, IconTrophy,
+  IconArrowLeft, IconAward, IconBrandDiscord, IconBuildingStore, IconCards, IconEye, IconHammer, IconPlayerPlayFilled, IconRobot, IconSettings, IconSwords, IconTrophy, IconUsers,
 } from '@tabler/icons-react';
 import { useEffect, useState } from 'react';
 import { VERSION } from '../data/changelog';
@@ -32,6 +32,8 @@ export function Menu() {
   const problem = deckProblem(ctx, deck);
   const picture = ctx.lib[avatar] ?? ctx.lib[deck.kingId];
   const me = useNet((s) => s.me);
+  // somebody is waiting on an answer from you
+  const waiting = useNet((s) => (s.social ? s.social.incoming.length + s.social.challenges.length : 0));
   const purse = me ? current(me.purse, Date.now()) : null;
 
   const open = (next: Panel) => {
@@ -84,6 +86,9 @@ export function Menu() {
             <button className="btn big" onClick={() => go('shop')} {...tip('New looks for your cards and board.')}>
               <IconBuildingStore /> Shop
             </button>
+            <button className="btn big" onClick={() => go('social')} {...tip('Friends, challenges and past matches.')}>
+              <IconUsers /> Social {waiting > 0 && <i className="count">{waiting}</i>}
+            </button>
             <button className="btn big" onClick={() => go('watch')} {...tip('Follow matches being played right now.')}>
               <IconEye /> Watch
             </button>
@@ -116,6 +121,11 @@ export function Menu() {
             >
               <IconTrophy /> Ranked {!online && <em>Soon</em>}
             </button>
+            {online && (
+              <button className="btn big" onClick={() => go('informal')} {...tip('Play another person. Your MMR stays as it is.')}>
+                <IconSwords /> Informal
+              </button>
+            )}
             <button className="btn big" onClick={() => open('bots')} {...tip('Practice against the computer.')}>
               <IconRobot /> Vs bots
             </button>

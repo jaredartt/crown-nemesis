@@ -137,12 +137,7 @@ export function paintToken(canvas: HTMLCanvasElement, card: CardDef, info: Token
   }
   g.restore();
 
-  // a thin black edge and nothing else: whose it is shows in the colour of the life bar
-  g.lineWidth = 6 * u;
-  g.strokeStyle = '#0c0912';
-  roundRect(g, 3 * u, 3 * u, S - 6 * u, S - 6 * u, S * CORNER - 2 * u);
-  g.stroke();
-
+  // no edge round the picture: whose it is shows in the colour of the life bar
   // life: one continuous skewed bar, never a number
   const x0 = 46 * u;
   const width = S - 92 * u;

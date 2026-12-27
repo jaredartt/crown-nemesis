@@ -8,7 +8,7 @@ import { DEFAULT_CONFIG, cleanConfig, onBoard, type GameConfig } from '../net/se
 import type { CardDef, Ctx, Library, Rules } from '../engine/types';
 import { DATA_VERSION, refill, upgrade } from './migrate';
 
-export type Screen = 'loading' | 'menu' | 'decks' | 'workshop' | 'shop' | 'season' | 'watch' | 'ranked' | 'battle';
+export type Screen = 'loading' | 'menu' | 'decks' | 'workshop' | 'shop' | 'season' | 'watch' | 'social' | 'ranked' | 'informal' | 'battle';
 
 export interface SavedDeck {
   id: string;

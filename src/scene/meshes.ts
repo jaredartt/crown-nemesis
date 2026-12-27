@@ -6,7 +6,7 @@ import type { Dice } from './random';
 import { canvasTexture, paintBack, paintCard, paintToken, type TokenInfo } from './textures';
 
 export const TILE = 1.08;
-export const TOKEN = 0.9;
+export const TOKEN = TILE; // a card covers its whole square
 export const REST_Y = 0.045;
 export const TILT = 0.11;
 

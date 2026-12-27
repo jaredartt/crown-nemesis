@@ -1,6 +1,6 @@
 /** The chat of an online match: the two players and whoever is watching. */
 import { IconEye, IconEyeOff, IconMessage, IconSend } from '@tabler/icons-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { create } from 'zustand';
 import { useNet } from '../net/client';
 import { CHAT_MAX, type ChatLine } from '../net/protocol';
@@ -9,9 +9,17 @@ import { say, useBattle } from '../store/battle';
 
 const useChat = create<{ open: boolean; seen: ChatLine | undefined }>(() => ({ open: false, seen: undefined }));
 
+/** The chat without anyone you have blocked. */
+function useLines() {
+  const chat = useBattle((s) => s.chat);
+  const blocked = useNet((s) => s.social?.blocked);
+  return useMemo(() => (blocked?.length ? chat.filter((l) => !blocked.includes(l.from)) : chat), [chat, blocked]);
+}
+
 /** The newest line someone else said that you have not looked at. */
 function useUnread() {
-  const last = useBattle((s) => s.chat[s.chat.length - 1]);
+  const lines = useLines();
+  const last = lines[lines.length - 1];
   const { open, seen } = useChat();
   const me = useNet((s) => s.me);
   const hidden = useApp((s) => s.chatOff);
@@ -62,7 +70,7 @@ export function Chat() {
 }
 
 function Panel() {
-  const chat = useBattle((s) => s.chat);
+  const chat = useLines();
   const me = useNet((s) => s.me);
   const off = useApp((s) => s.chatOff);
   const toggle = useApp((s) => s.toggle);

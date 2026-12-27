@@ -19,7 +19,7 @@ npm run build    # static site in dist/
 
 - A short tutorial, a practice battle against a scripted rival, opens for a new player. It is also in Settings.
 - Who goes first is random. Drag cards from your hand onto the board, or click a card and then a tile. On a phone, press and hold a card to read it.
-- **Play → Vs bots** has Easy, Normal and Hard. **Play → Ranked** and **Watch** need the server below.
+- **Play → Vs bots** has Easy, Normal and Hard. **Play → Ranked**, **Play → Informal** (matchmaking that leaves MMR alone), **Social** and **Watch** need the server below.
 - A deck is 1 king or queen plus 15 other cards, with no repeats. You hold 4 cards.
 - Each turn you gain 2 coins (unspent coins carry over) and your hand refills.
 - Summon next to one of your own cards. A summoned card usually waits a turn.
@@ -41,7 +41,7 @@ Edits are saved in your browser only. Use **Export** and **Import** to move them
 
 ## Online play
 
-`server/` is a Cloudflare Worker with one Durable Object: accounts, MMR, matchmaking, match chat and spectating. It runs the same rules engine as the browser, so it checks every move. It runs at `https://crown-nemesis.crown-nemesis-server.workers.dev`, and `.env.production` points the live game there.
+`server/` is a Cloudflare Worker with one Durable Object: accounts, MMR, matchmaking, friends, challenges, match recordings, match chat and spectating. It runs the same rules engine as the browser, so it checks every move. It runs at `https://crown-nemesis.crown-nemesis-server.workers.dev`, and `.env.production` points the live game there.
 
 ```bash
 cd server
@@ -53,6 +53,8 @@ npx vite-node server/bot.ts        # from the root: an opponent to try the scree
 ```
 
 **MMR** (`src/net/mmr.ts`) follows the system Rocket League is understood to use: a TrueSkill-style skill and uncertainty per player, shown as `mu × 20 + 100`. Everyone starts at 600, the first 10 matches are placements, and settled equals win or lose 10. Psyonix has never published its formula, so this is a close copy, not the original. After 10 seconds without a player, a bot with a similar MMR steps in, and that match counts for half.
+
+**Replays** (`src/net/social.ts`) record what happened, not how to work it out again: the starting board, then each action with its events and the board it left, plus the cards and rules of that day. The browser downloads it as one JSON file and only draws it, so a replay always shows the same match, even after cards change. Each player keeps their last 10. Friend challenges and informal matches move no MMR; friend challenges also give no XP or Crowns.
 
 **Seasons** (`src/net/season.ts`) last three months. A ranked win gives 100 XP and a loss 40, 200 XP is a level, and the top level is 50. Levels start again each season; Crowns are kept. A ranked win, bot included, also gives 1 Crown, up to 10 a day. Crowns buy card backs (`src/net/backs.ts`). Practice against the computer gives neither.
 

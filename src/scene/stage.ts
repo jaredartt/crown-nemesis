@@ -131,6 +131,9 @@ export class Stage {
     );
     this.dim.position.z = -4.6;
     this.dim.renderOrder = 10;
+    // the corner marks sit over the card they are round
+    this.cursor.renderOrder = 9;
+    this.cursor.material.depthTest = false;
     this.dim.visible = false;
     this.rig.camera.add(this.dim);
     this.rig.camera.layers.enable(FRONT_LAYER);
@@ -308,14 +311,31 @@ export class Stage {
     this.birds.update(this.time);
     this.island?.update(this.time, this.sky.night);
     const pulse = 0.86 + Math.sin(this.time * 3.4) * 0.14;
+    // a card covers its whole square, so a highlight under one is washed over the card instead
+    const covered = new Set<number>();
+    for (const { group } of this.tokens.values()) {
+      if (!group.visible) continue;
+      const x = Math.round(group.position.x / TILE + (this.width - 1) / 2);
+      const y = Math.round(group.position.z / TILE + (this.height - 1) / 2);
+      covered.add(y * this.width + x);
+    }
+    const lay = (mesh: Stage['marks'][number], i: number) => {
+      const over = covered.has(i);
+      mesh.renderOrder = over ? 6 : 0;
+      mesh.material.depthTest = !over;
+      if (over) mesh.material.opacity *= 0.42;
+    };
     this.marks.forEach((mark, i) => {
       if (!mark.visible) return;
       // tiles you may summon onto breathe white, one after the next
       const wave = 0.5 + 0.5 * Math.sin(this.time * 2.7 - ((i % this.width) + Math.floor(i / this.width)) * 0.55);
       this.spread(mark, i, 1, mark.userData.kind === 'summon' ? 0.16 + 0.62 * wave * wave : mark.userData.opacity * pulse);
+      lay(mark, i);
     });
     this.diamonds.forEach((d, i) => {
-      if (d.visible) this.spread(d, i, 0.42, d.userData.opacity * pulse);
+      if (!d.visible) return;
+      this.spread(d, i, 0.42, d.userData.opacity * pulse);
+      lay(d, i);
     });
     this.cursor.scale.setScalar(1.02 + Math.sin(this.time * 4) * 0.035);
     for (const [uid, token] of this.tokens) {
@@ -497,6 +517,11 @@ export class Stage {
     this.rig.setInsets(insets);
   }
 
+  /** Lean in on these tiles while a fight is chosen and fought; null draws back. */
+  focusOn(tiles: Tile[] | null) {
+    this.rig.focusOn(tiles && tiles.map((t) => new V(this.wx(t.x), 0, this.wz(t.y))));
+  }
+
   /** A lap of the table before a match; see the camera. */
   flyover(delay: number, duration: number) {
     this.rig.flyover(delay, duration);
@@ -512,6 +537,13 @@ export class Stage {
 
   hurry() {
     this.tweens.speed = 4;
+  }
+
+  private base = 1;
+
+  /** How fast everything moves from now on: replays can be watched at double speed. */
+  pace(speed: number) {
+    this.base = this.tweens.speed = speed;
   }
 
   screenOf(tile: Tile, lift = 0.1) {
@@ -605,6 +637,7 @@ export class Stage {
 
   reset() {
     this.generation++;
+    this.pace(1);
     this.endHold();
     this.watch(0);
     for (const t of this.tokens.values()) t.dispose();
@@ -621,6 +654,7 @@ export class Stage {
     this.fx.stop();
     this.hideDim();
     this.rig.frozen = false;
+    this.rig.focusOn(null);
     this.on.duel(null);
   }
 
@@ -694,7 +728,6 @@ export class Stage {
     this.popup(at.clone().setY(0.4), `-${e.amount}`, 'damage');
     sfx('hit');
     void this.fx.play('impact', at.clone().setY(0.5), { size: 1.4 });
-    this.rig.shake(0.03 + e.amount * 0.001);
     await this.tweens.run(0.3, (_, t) => (stone.group.rotation.z = Math.sin(t * 34) * 0.07 * (1 - t)), linear);
     stone.group.rotation.z = 0;
   }
@@ -848,7 +881,6 @@ export class Stage {
     sfx('summon');
     void this.fx.play(e.side === 0 ? 'ring' : 'firering', rest.clone().setY(0.04), { size: 1.9, flat: true });
     void this.fx.play('smoke', rest.clone().setY(0.15), { size: 1.5 });
-    this.rig.shake(0.05);
     await this.tweens.run(0.22, (k) => token.group.scale.setScalar(1 + 0.12 * (1 - k)), easeBack);
   }
 
@@ -1019,7 +1051,6 @@ export class Stage {
     this.popup(token.group.position, e.amount ? `-${e.amount}` : '0', e.luck === 'crit' ? 'damage crit' : 'damage', def?.color);
     sfx(def ? 'status' : 'hit');
     this.strikeEffect(token, e);
-    if (e.amount) this.rig.shake((0.03 + e.amount * 0.012) * (e.luck === 'crit' ? 2 : 1));
     const base = token.group.position.clone();
     await this.tweens.run(0.24, (_, t) => (token.group.position.x = base.x + Math.sin(t * 30) * 0.07 * (1 - t)), linear);
     token.group.position.copy(base);
@@ -1153,7 +1184,6 @@ export class Stage {
         const spark = there.p.clone().lerp(impact, 0.45).lerp(this.rig.camera.position, 0.12);
         void this.fx.play(e.kind === 'counter' ? 'impact' : 'hit', spark, { size: 1.5 * home.s });
         if (crit) this.critical(there.p, spark, home.s);
-        this.rig.shake((0.045 + e.amount * 0.014) * (crit ? 2.2 : 1));
         const away = there.p.clone().lerp(home.p, crit ? -0.24 : -0.1);
         await this.tweens.wait(crit ? 0.24 : 0.06); // hit stop
         await Promise.all([
@@ -1205,7 +1235,6 @@ export class Stage {
       this.fly(target.group, { p: meet.clone().lerp(there.p, 0.35), q: there.q, s: there.s * 1.18 }, 0.14, 0, easeIn),
     ]);
     this.parried(meet, meet.clone().lerp(this.rig.camera.position, 0.15), home.s);
-    this.rig.shake(0.08);
     await this.tweens.wait(0.16);
     // the attacker reels away, the defender settles back
     await Promise.all([
@@ -1300,7 +1329,7 @@ export class Stage {
           break;
       }
     }
-    this.tweens.speed = 1;
+    this.tweens.speed = this.base;
     if (generation === this.generation) this.sync(after);
   }
 }

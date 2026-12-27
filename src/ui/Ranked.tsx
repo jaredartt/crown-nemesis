@@ -1,4 +1,4 @@
-/** Ranked: sign in, pick a deck and wait for a rival. */
+/** Ranked, and Informal, which is the same with nothing riding on it: sign in, pick a deck and wait for a rival. */
 import { IconArrowRight, IconBrandDiscord, IconBrandGoogle, IconChevronLeft, IconChevronRight, IconInfoCircle, IconLogout, IconSwords, IconX } from '@tabler/icons-react';
 import { useEffect, useMemo, useState } from 'react';
 import { connect, findMatch, finishSignIn, signOut, stopSearching, useNet } from '../net/client';
@@ -13,7 +13,7 @@ import { Page } from './Pages';
 import { RankCrest } from './Rank';
 import { Title } from './Title';
 
-export function Ranked() {
+export function Ranked({ casual = false }: { casual?: boolean }) {
   const { me, searching, connected, notice, returned } = useNet();
   const { decks, activeDeck, selectDeck, go } = useApp();
   const [about, setAbout] = useState(false);
@@ -30,9 +30,9 @@ export function Ranked() {
   }, []);
 
   return (
-    <Page title="Ranked">
+    <Page title={casual ? 'Informal' : 'Ranked'}>
       {!me ? (
-        <div className="empty">{returned ? <ChooseName returned={returned} /> : <SignIn why="Ranked keeps your name and MMR, so it needs an account." />}</div>
+        <div className="empty">{returned ? <ChooseName returned={returned} /> : <SignIn why={casual ? 'Playing other people needs an account.' : 'Ranked keeps your name and MMR, so it needs an account.'} />}</div>
       ) : (
         <div className="ranked">
           <header className="player">
@@ -44,13 +44,15 @@ export function Ranked() {
                 {me.wins} won · {me.losses} lost
               </small>
             </div>
-            <div className="rating">
-              <b>{me.mmr}</b>
-              <small>MMR</small>
-            </div>
+            {!casual && (
+              <div className="rating">
+                <b>{me.mmr}</b>
+                <small>MMR</small>
+              </div>
+            )}
           </header>
 
-          <RankCrest mmr={me.mmr} played={me.record.games} />
+          {casual ? <p className="stakes">Your MMR and season record stay as they are. XP and Crowns count as usual.</p> : <RankCrest mmr={me.mmr} played={me.record.games} />}
 
           {/* one deck at a time, turned with the arrows */}
           <div className="deck-pick">
@@ -87,7 +89,7 @@ export function Ranked() {
                 <IconX aria-label="Cancel" />
               </button>
             ) : playable ? (
-              <button className="find" disabled={!connected} onClick={() => findMatch(deck)}>
+              <button className="find" disabled={!connected} onClick={() => findMatch(deck, casual)}>
                 <IconSwords /> {connected ? 'Find match' : 'Connecting…'}
               </button>
             ) : (
@@ -101,7 +103,7 @@ export function Ranked() {
             {about && (
               <div className="about-panel">
                 <p>
-                  Online matches use the published cards. You have 60 seconds a turn. If nobody is found in {BOT_WAIT_MS / 1000} seconds you play a bot, which counts for half.
+                  Online matches use the published cards. You have 60 seconds a turn. If nobody is found in {BOT_WAIT_MS / 1000} seconds you play a bot{casual ? '' : ', which counts for half'}.
                 </p>
                 {!searching &&
                   PROVIDERS.filter((p) => !me.linked?.includes(p)).map((p) => (

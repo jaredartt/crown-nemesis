@@ -8,6 +8,7 @@ import {
 } from './protocol';
 import type { Listing } from './ladder';
 import type { GameConfig } from './settings';
+import type { PlayerCard, Profile, Relation, Replay, Social } from './social';
 
 interface NetState {
   connected: boolean;
@@ -18,9 +19,16 @@ interface NetState {
   notice: string; // the last thing the server complained about
   returned: SignInReturn | null; // back from Google or Discord, and a player name is still needed
   market: Listing[]; // season rewards players have up for sale
+  social: Social | null; // friends, requests and challenges
+  found: { q: string; list: (PlayerCard & { relation: Relation })[] } | null; // the last search
+  profile: Profile | null; // the last player looked at
+  viewing: string; // whose profile the Social page has open
+  said: string; // something about friends or challenges worth showing for a moment
 }
 
-export const useNet = create<NetState>(() => ({ connected: false, me: null, searching: false, since: 0, matches: [], notice: '', returned: null, market: [] }));
+const NOBODY = { social: null, found: null, profile: null, viewing: '' };
+
+export const useNet = create<NetState>(() => ({ connected: false, me: null, searching: false, since: 0, matches: [], notice: '', returned: null, market: [], said: '', ...NOBODY }));
 const set = useNet.setState;
 
 type MatchMessage = Extract<ServerMessage, { t: 'start' | 'watching' | 'action' | 'resync' | 'over' | 'chat' }>;
@@ -72,6 +80,10 @@ export function connect() {
     } else if (msg.t === 'queued') set({ searching: true, since: Date.now(), notice: '' });
     else if (msg.t === 'matches') set({ matches: msg.list });
     else if (msg.t === 'error') set({ notice: msg.message, searching: false });
+    else if (msg.t === 'social') set({ social: msg });
+    else if (msg.t === 'found') set({ found: { q: msg.q, list: msg.list } });
+    else if (msg.t === 'profile') set({ profile: msg.profile });
+    else if (msg.t === 'notice') set({ said: msg.message });
     else {
       if (msg.t === 'start') set({ searching: false, notice: '' });
       onMatch(msg);
@@ -91,7 +103,7 @@ export function send(msg: ClientMessage) {
   if (msg.t === 'list' || msg.t === 'watch') following = msg;
   if (msg.t === 'leave') following = null;
   if (socket && ready) return socket.send(JSON.stringify(msg));
-  if (msg.t === 'queue' || msg.t === 'list' || msg.t === 'watch' || msg.t === 'avatar' || msg.t === 'buy' || msg.t === 'config' || msg.t === 'market' || msg.t === 'sell' || msg.t === 'take' || msg.t === 'wear') waiting.push(msg);
+  if (msg.t === 'social' || msg.t === 'profile' || msg.t === 'find' || msg.t === 'queue' || msg.t === 'list' || msg.t === 'watch' || msg.t === 'avatar' || msg.t === 'buy' || msg.t === 'config' || msg.t === 'market' || msg.t === 'sell' || msg.t === 'take' || msg.t === 'wear') waiting.push(msg);
   connect();
 }
 
@@ -114,7 +126,7 @@ export async function signIn(create: boolean, name: string, password: string): P
     const data = (await res.json()) as { token?: string; me?: Account; error?: string };
     if (!res.ok || !data.token) return data.error ?? 'Signing in did not work.';
     localStorage.setItem(KEY, data.token);
-    set({ me: data.me ?? null, notice: '' });
+    set({ me: data.me ?? null, notice: '', ...NOBODY });
     if (data.me) useApp.getState().setPlayer(data.me.name);
     reconnect();
     return null;
@@ -154,7 +166,7 @@ export async function finishSignIn(returned: SignInReturn, name?: string): Promi
 
 export function signOut() {
   localStorage.removeItem(KEY);
-  set({ me: null, searching: false });
+  set({ me: null, searching: false, ...NOBODY });
   reconnect();
 }
 
@@ -170,10 +182,32 @@ export function chooseAvatar(card: string) {
   if (online && hasSession()) send({ t: 'avatar', card });
 }
 
-export const findMatch = (deck: Deck) => {
+export const findMatch = (deck: Deck, casual = false) => {
   set({ notice: '' });
-  send({ t: 'queue', deck: { kingId: deck.kingId, cards: deck.cards, back: deck.back }, version: CARDS_VERSION });
+  send({ t: 'queue', deck: { kingId: deck.kingId, cards: deck.cards, back: deck.back }, version: CARDS_VERSION, casual });
 };
+
+const sent = (deck: Deck): Deck => ({ kingId: deck.kingId, cards: deck.cards, back: deck.back });
+
+export const challenge = (name: string, deck: Deck) => send({ t: 'challenge', name, deck: sent(deck), version: CARDS_VERSION });
+export const acceptChallenge = (name: string, deck: Deck) => send({ t: 'accept', name, deck: sent(deck), version: CARDS_VERSION });
+
+/** Stop waiting on a friend: you have gone to do something else. */
+export function unchallenge() {
+  if (useNet.getState().social?.challenging) send({ t: 'unchallenge' });
+}
+
+/** A recorded match, downloaded whole. Null when it is no longer kept or the server is out of reach. */
+export async function fetchReplay(id: string): Promise<Replay | null> {
+  try {
+    const res = await fetch(`${SERVER}/api/replay?id=${encodeURIComponent(id)}`);
+    if (!res.ok) return null;
+    const replay = (await res.json()) as Replay;
+    return replay.v === 1 ? replay : null;
+  } catch {
+    return null;
+  }
+}
 
 export function stopSearching() {
   waiting = waiting.filter((m) => m.t !== 'queue');

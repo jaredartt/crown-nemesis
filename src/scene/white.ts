@@ -8,7 +8,7 @@ import { glowTexture } from './atmosphere';
 import { glowing, shading } from './glow';
 import { falls, outline, rim, slab, type Island } from './island';
 import { TILE } from './meshes';
-import { boulder, porcelain } from './porcelain';
+import { boulder, porcelain, STONE } from './porcelain';
 import { dice } from './random';
 import { banks, mist, pool, spout, waterfall, waterNight, waterTime } from './water';
 
@@ -27,6 +27,7 @@ export function buildWhiteIsland(width: number, height: number, seed: number, sn
   const moving: ((time: number) => void)[] = [];
   const white = porcelain();
   const facet = porcelain({ flatShading: true });
+  const rock = porcelain({ flatShading: true, color: STONE });
 
   const add = (geometry: THREE.BufferGeometry, material: THREE.Material, x = 0, y = 0, z = 0, into: THREE.Object3D = group) => {
     const m = new THREE.Mesh(geometry, material);
@@ -119,7 +120,7 @@ export function buildWhiteIsland(width: number, height: number, seed: number, sn
   const stay: { x: number; z: number; r: number }[] = poles.map((p) => ({ x: p.x, z: p.z, r: 0.45 }));
   const shades: { x: number; z: number; wide: number }[] = poles.map((p) => ({ x: p.x, z: p.z, wide: 0.6 }));
   const pebble = (x: number, z: number, r: number) => {
-    const stone = add(boulder(rand, r), facet, x, GROUND + r * 0.5, z);
+    const stone = add(boulder(rand, r), rock, x, GROUND + r * 0.5, z);
     stone.rotation.set(rand.range(0, 6), rand.range(0, 6), rand.range(0, 6));
     shades.push({ x, z, wide: r * 3.4 });
   };
@@ -196,7 +197,7 @@ export function buildWhiteIsland(width: number, height: number, seed: number, sn
     const bed = banks(fall, 0.3, rand);
     islet.add(fall.mesh, spray_.group, pool(fall.spring, bed.radius));
     for (const s of bed.stones) {
-      const stone = add(boulder(rand, s.r * 0.8), facet, s.x, GROUND * 0.38 + s.r * 0.35, s.z, islet);
+      const stone = add(boulder(rand, s.r * 0.8), rock, s.x, GROUND * 0.38 + s.r * 0.35, s.z, islet);
       stone.rotation.set(rand.range(0, 6), rand.range(0, 6), rand.range(0, 6));
     }
     moving.push(spray_.update, (time) => {

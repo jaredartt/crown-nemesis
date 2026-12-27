@@ -10,6 +10,20 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.18',
+    date: '2026-12-27',
+    notes: [
+      'New: Social. Find players by name, add them as friends, block them, and challenge a friend who is online. Friend matches never change your MMR.',
+      'New: replays. Your last 10 online matches are kept. Watch yours or anyone else\'s: pause, go back or forward a turn, jump to any turn, or watch at double speed.',
+      'New: Informal. It finds you a match like Ranked, but your MMR stays as it is. XP and Crowns count as usual.',
+      'Cards now fill their whole square and have no black edge.',
+      'The camera zooms in when you pick a target and no longer shakes after a blow.',
+      'The bottom bar is evenly shaped, and your hand floats over the board.',
+      'On the white map the rocks are a shade darker, so they stand out.',
+      'The real Crown Nemesis logo is now the website\'s icon.',
+    ],
+  },
+  {
     version: '0.17',
     date: '2026-12-27',
     notes: [

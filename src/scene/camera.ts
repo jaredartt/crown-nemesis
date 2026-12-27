@@ -26,7 +26,7 @@ export class CameraRig {
   private homeTarget = new THREE.Vector3(0, 0, 0.3);
   private position = new THREE.Vector3(0, 16, 16);
   private target = new THREE.Vector3(0, 0, 0);
-  private shakeAmount = 0;
+  private close: { at: THREE.Vector3; zoom: number } | null = null; // leaning in on a fight
   private time = 0;
   private board = { width: 4, height: 5 };
   private zoom = 1; // 1 shows the whole board
@@ -51,6 +51,7 @@ export class CameraRig {
   zoomBy(factor: number, nx?: number, ny?: number) {
     const [min, max] = this.limits;
     if (this.flight) return;
+    this.close = null; // your hand on the view wins
     const next = THREE.MathUtils.clamp(this.zoom * factor, min, max);
     if (next === this.zoom || this.frozen) return;
     if (nx !== undefined && ny !== undefined) {
@@ -70,6 +71,7 @@ export class CameraRig {
   /** Drag the view by this many screen pixels. */
   panBy(dx: number, dy: number) {
     if (this.frozen || this.flight) return;
+    this.close = null;
     const distance = this.position.distanceTo(this.target);
     const perPixel = (2 * distance * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2))) / this.height;
     const lean = Math.sin(Math.atan2(this.home.y, this.home.z - this.homeTarget.z)); // ground runs away from the eye
@@ -84,7 +86,20 @@ export class CameraRig {
     return this.mode === 'battle' ? THREE.MathUtils.clamp((this.zoom - 1) / 1.5, 0, 1) : 0;
   }
 
+  /** Lean in on these points of the board; null glides back to where you were. */
+  focusOn(points: THREE.Vector3[] | null) {
+    if (!points?.length) {
+      this.close = null;
+      return;
+    }
+    const box = new THREE.Box3().setFromPoints(points);
+    const size = box.getSize(new THREE.Vector3());
+    const room = Math.min((this.board.width * TILE) / (size.x + 2 * TILE), (this.board.height * TILE) / (size.z + 2 * TILE));
+    this.close = { at: box.getCenter(new THREE.Vector3()), zoom: THREE.MathUtils.clamp(room, 1.15, 1.7) };
+  }
+
   resetView() {
+    this.close = null;
     this.zoom = 1;
     this.pan.set(0, 0);
   }
@@ -194,10 +209,6 @@ export class CameraRig {
     this.home.set(0, Math.sin(pitch) * d, tz + Math.cos(pitch) * d);
   }
 
-  shake(amount: number) {
-    this.shakeAmount = Math.max(this.shakeAmount, amount);
-  }
-
   update(dt: number) {
     this.time += dt;
     const goal = this.home.clone();
@@ -211,8 +222,9 @@ export class CameraRig {
     // a slow glide out for the enemy's turn and back in for yours
     this.eased += (this.distance - this.eased) * (1 - Math.exp(-dt * 1.6));
     if (this.mode === 'battle') {
-      goal.sub(target).multiplyScalar(this.eased / this.zoom).add(target);
-      const slide = new THREE.Vector3(this.pan.x, 0, this.pan.y);
+      const close = this.close;
+      goal.sub(target).multiplyScalar(this.eased / Math.max(this.zoom, close?.zoom ?? 0)).add(target);
+      const slide = close ? new THREE.Vector3(close.at.x - target.x, 0, close.at.z - target.z) : new THREE.Vector3(this.pan.x, 0, this.pan.y);
       goal.add(slide);
       target.add(slide);
     }
@@ -231,11 +243,6 @@ export class CameraRig {
     }
     this.camera.position.copy(this.position);
     this.camera.lookAt(this.target);
-    if (this.shakeAmount > 0.001) {
-      this.camera.position.x += (Math.random() - 0.5) * this.shakeAmount;
-      this.camera.position.y += (Math.random() - 0.5) * this.shakeAmount;
-      this.shakeAmount *= Math.exp(-dt * 9);
-    }
     this.camera.updateMatrixWorld();
   }
 }

@@ -9,6 +9,7 @@ import type { GameState, Side } from '../src/engine/types';
 import { CARDS_VERSION, ONLINE_CTX, type ClientMessage, type ServerMessage } from '../src/net/protocol';
 import { randomDeck } from '../src/engine/ai';
 import { onBoard } from '../src/net/settings';
+import { MATCHES_KEPT, flipReplay, stateAt, turnStops, type Replay } from '../src/net/social';
 
 const URL_ = process.env.SERVER ?? 'http://127.0.0.1:8787';
 const ORIGIN = 'http://localhost:5173';
@@ -176,9 +177,147 @@ async function main() {
   const gave = await p[1].next('over');
   check(gave.reason === 'resign' && gave.winner === 1, 'resigning ends the match');
 
+  // informal: found like a ranked match, pays as usual, and moves no MMR
+  for (const c of p) c.inbox.length = 0;
+  p[0].send({ t: 'queue', deck: randomDeck(ONLINE_CTX), version: CARDS_VERSION, casual: true });
+  await p[0].next('queued');
+  p[1].send({ t: 'queue', deck: randomDeck(ONLINE_CTX), version: CARDS_VERSION });
+  await p[1].next('queued');
+  await new Promise((ok) => setTimeout(ok, 300));
+  check(!p[1].inbox.some((m) => m.t === 'start'), 'ranked and informal players are not paired');
+  p[1].send({ t: 'unqueue' });
+  p[1].send({ t: 'queue', deck: randomDeck(ONLINE_CTX), version: CARDS_VERSION, casual: true });
+  const casual = [await p[0].next('start'), await p[1].next('start')];
+  check(casual[0].casual && casual[0].match === casual[1].match, 'two informal players are matched');
+  p[0].send({ t: 'resign', match: casual[0].match });
+  const loose = [await p[0].next('over'), await p[1].next('over')];
+  check(loose[0].mmr.join() === casual[0].mmr.join() && loose[1].gain, 'an informal match moves no MMR and still pays');
+
+  await social(p, a.body.token!);
+
   [...p, watcher, stranger].forEach((c) => c.ws.close());
   console.log(failures ? `${failures} FAILED` : 'all good');
   process.exit(failures ? 1 : 0);
+}
+
+/** Friends, challenges, blocking and the recordings. */
+async function social(p: Client[], aliceToken: string) {
+  const [alice, bruno] = [`alice_${run}`, `bruno_${run}`];
+  const clear = () => p.forEach((c) => (c.inbox.length = 0));
+  /** The next message of a kind that says what is expected; older news is skipped. */
+  const until = async <T extends ServerMessage['t']>(c: Client, t: T, ok: (m: Extract<ServerMessage, { t: T }>) => boolean) => {
+    for (;;) {
+      const m = await c.next(t);
+      if (ok(m)) return m;
+    }
+  };
+  const replay = async (id: string) => {
+    const res = await fetch(`${URL_}/api/replay?id=${id}`, { headers: { Origin: ORIGIN } });
+    return res.ok ? ((await res.json()) as Replay) : null;
+  };
+  clear();
+
+  p[0].send({ t: 'find', q: `bruno_${run}` });
+  const found = await p[0].next('found');
+  check(found.list.length === 1 && found.list[0].name === bruno && found.list[0].relation === 'none', 'a player is found by name');
+  p[0].send({ t: 'challenge', name: bruno, deck: randomDeck(ONLINE_CTX), version: CARDS_VERSION });
+  check((await p[0].next('notice')).message.includes('friends'), 'strangers cannot be challenged');
+
+  p[0].send({ t: 'friend', name: bruno });
+  await until(p[1], 'social', (m) => m.incoming.some((f) => f.name === alice));
+  check(true, 'the friend request arrives');
+  p[1].send({ t: 'friend', name: alice });
+  const friends = await until(p[0], 'social', (m) => m.friends.length === 1);
+  check(friends.friends[0].name === bruno && friends.friends[0].presence === 'online', 'accepted, and seen as online');
+
+  p[0].send({ t: 'profile', name: bruno });
+  const before = (await p[0].next('profile')).profile;
+  check(before.relation === 'friend' && before.matches.length > 0, `their profile shows ${before.matches.length} past matches`);
+
+  p[0].send({ t: 'challenge', name: bruno, deck: randomDeck(ONLINE_CTX), version: CARDS_VERSION });
+  await until(p[1], 'social', (m) => m.challenges.some((f) => f.name === alice));
+  p[1].send({ t: 'decline', name: alice });
+  check((await p[0].next('notice')).message.includes('declined'), 'a challenge can be turned down');
+
+  /** A friendly match: challenged, accepted, played for a while and given up. */
+  const duel = async (moves: number) => {
+    clear();
+    p[0].send({ t: 'challenge', name: bruno, deck: randomDeck(ONLINE_CTX), version: CARDS_VERSION });
+    await until(p[1], 'social', (m) => m.challenges.some((f) => f.name === alice));
+    p[1].send({ t: 'accept', name: alice, deck: randomDeck(ONLINE_CTX), version: CARDS_VERSION });
+    const starts = [await p[0].next('start'), await p[1].next('start')];
+    const ctx = onBoard(ONLINE_CTX, starts[0].board);
+    let game = newGame(ctx, starts[0].decks, starts[0].seed).state;
+    let n = 0;
+    while (game.phase !== 'over' && n < moves) {
+      const side = game.active;
+      for (const action of chooseActions(ctx, game, 'normal')) {
+        if (game.phase === 'over' || game.active !== side || n >= moves) break;
+        p[side].send({ t: 'action', match: starts[0].match, n, action });
+        game = apply(ctx, game, action).state;
+        await p[side === 0 ? 1 : 0].next('action');
+        n++;
+      }
+    }
+    if (game.phase !== 'over') p[0].send({ t: 'resign', match: starts[0].match });
+    const over = [await p[0].next('over'), await p[1].next('over')];
+    return { id: starts[0].match, start: starts[0], game, n, over };
+  };
+
+  const first = await duel(30);
+  check(first.start.friendly && !first.over[0].gain && first.over[0].mmr.join() === first.start.mmr.join(), 'a friendly match pays nothing and moves no MMR');
+  const tape = (await replay(first.id))!;
+  check(tape && tape.frames.length === first.n, `the recording holds all ${first.n} actions`);
+  const last = stateAt(tape, tape.frames.length);
+  const strip = (s: GameState) => JSON.stringify({ ...s, players: s.players.map((x) => ({ ...x, deck: [] })) });
+  check(strip(last) === strip(first.game), 'and ends on the same board as was played');
+  // replaying the actions from scratch gives what was recorded, step by step
+  const ctx = onBoard(ONLINE_CTX, first.start.board);
+  let again = newGame(ctx, first.start.decks, first.start.seed).state;
+  const same = tape.frames.every((f) => strip((again = apply(ctx, again, f.action).state)) === JSON.stringify(f.state));
+  check(same, 'every step matches the rules');
+  check(turnStops(tape).length > 2, `it can be skipped through by turns (${turnStops(tape).length} stops)`);
+  const flipped = flipReplay(tape);
+  check(flipped.names[0] === bruno && JSON.stringify(flipReplay(flipped).frames) === JSON.stringify(tape.frames), 'and seen from either side');
+
+  const ids = [first.id];
+  for (let i = 0; i < MATCHES_KEPT + 1; i++) ids.push((await duel(2)).id);
+  clear();
+  p[0].send({ t: 'profile', name: alice });
+  const mine = (await p[0].next('profile')).profile;
+  check(mine.relation === 'self' && mine.matches.length === MATCHES_KEPT && mine.matches[0].id === ids.at(-1), `the last ${MATCHES_KEPT} are kept, newest first`);
+  check((await replay(ids.at(-1)!)) && !(await replay(ids[0])), 'older recordings are thrown away');
+  const none = await duel(0);
+  check(!(await replay(none.id)), 'a match given up before the kings is not recorded');
+
+  clear();
+  p[1].send({ t: 'block', name: alice });
+  await until(p[1], 'social', (m) => m.blocked.includes(alice));
+  await until(p[0], 'social', (m) => m.friends.length === 0);
+  check(true, 'blocking ends the friendship');
+  p[0].send({ t: 'find', q: bruno });
+  check((await p[0].next('found')).list.length === 0, 'a blocked player cannot find who blocked them');
+  p[0].send({ t: 'profile', name: bruno });
+  check((await p[0].next('notice')).message.includes('No player'), 'nor open their profile');
+  p[0].send({ t: 'friend', name: bruno });
+  check((await p[0].next('notice')).message.includes('No player'), 'nor add them');
+  p[1].send({ t: 'unblock', name: alice });
+  await until(p[1], 'social', (m) => m.blocked.length === 0);
+  p[0].send({ t: 'find', q: bruno });
+  check((await p[0].next('found')).list.length === 1, 'unblocking undoes it');
+
+  // closing the game takes the challenge with it
+  p[0].send({ t: 'friend', name: bruno });
+  await until(p[1], 'social', (m) => m.incoming.length === 1);
+  p[1].send({ t: 'friend', name: alice });
+  await until(p[0], 'social', (m) => m.friends.length === 1);
+  clear();
+  p[0].send({ t: 'challenge', name: bruno, deck: randomDeck(ONLINE_CTX), version: CARDS_VERSION });
+  await until(p[1], 'social', (m) => m.challenges.length === 1);
+  p[0].ws.close();
+  await until(p[1], 'social', (m) => m.challenges.length === 0 && m.friends[0]?.presence === 'offline');
+  check(true, 'leaving withdraws the challenge and shows you offline');
+  p[0] = await signedIn(aliceToken);
 }
 
 main().catch((e) => {

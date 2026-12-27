@@ -23,6 +23,7 @@ import { Chat, ChatButton } from './Chat';
 import { rich } from './marks';
 import { History } from './History';
 import { RankLine } from './Rank';
+import { ReplayBar } from './ReplayBar';
 import { Versus } from './Versus';
 import { Zooms } from './Zoom';
 
@@ -102,7 +103,7 @@ function useCardDrag() {
 }
 
 export function Battle({ stage }: { stage: Stage }) {
-  const { state, shown, ctx, busy, selection, banner, duel, swapping, clock, drag, ending, online, coach } = useBattle();
+  const { state, shown, ctx, busy, selection, banner, duel, swapping, clock, drag, ending, online, coach, replay } = useBattle();
   const { duels, danger, openSettings } = useApp();
   const lesson = coach ? LESSONS[coach.step] : null;
   const presenting = useIntro((s) => !!s.intro);
@@ -209,13 +210,13 @@ export function Battle({ stage }: { stage: Stage }) {
           )}
         </div>
         <div className="corner">
-          {online && <ChatButton />}
+          {online && !replay && <ChatButton />}
           <button className="icon-btn" onClick={() => openSettings(true)} title="Settings">
             <IconSettings />
           </button>
         </div>
       </header>
-      {online && <Chat />}
+      {online && !replay && <Chat />}
 
       {/* the wheel and a pinch do the same; these are for finding it */}
       <div className="zoom-buttons">
@@ -279,15 +280,16 @@ export function Battle({ stage }: { stage: Stage }) {
       </div>
 
       {/* you along the bottom */}
-      <footer className="dock" ref={dock} onPointerDown={(e) => e.target === e.currentTarget && clearPinned()}>
+      <footer className={`dock ${replay ? 'replaying' : ''}`} ref={dock} onPointerDown={(e) => e.target === e.currentTarget && clearPinned()}>
         <div className="purse">
           <KingBar side={0} />
         </div>
-        {watching && (
+        {watching && !replay && (
           <p className="watching">
             <IconEye /> Watching
           </p>
         )}
+        {replay && <ReplayBar />}
         <div className="hand" hidden={watching}>
           {placing && (
             <button
@@ -351,7 +353,7 @@ export function Battle({ stage }: { stage: Stage }) {
         </div>
       </footer>
 
-      {over && <Result />}
+      {over && !replay && <Result />}
     </div>
     </>
   );
@@ -415,7 +417,8 @@ function Result() {
       <div>
         <h1>{title}</h1>
         <p>{line}</p>
-        {online?.ended && !watching && <Change mmr={online.mmr[0]} delta={online.ended.delta} bot={online.bot} />}
+        {online?.ended && !watching && !online.casual && !online.friendly && <Change mmr={online.mmr[0]} delta={online.ended.delta} bot={online.bot} />}
+        {!watching && (online?.casual || online?.friendly) && <p className="fine">{online.casual ? 'Informal' : 'Friendly'} match: your MMR stays as it is.</p>}
         {online?.ended?.gain && (
           <p className="gain">
             +{online.ended.gain.xp} XP

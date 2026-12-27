@@ -8,11 +8,12 @@ import type { Action, Ctx, Side } from '../engine/types';
 import type { Item, Listing, SeasonRecord } from './ladder';
 import type { Gain, Purse } from './season';
 import type { Board, GameConfig } from './settings';
+import type { PlayerCard, Profile, Relation, Social } from './social';
 
 /** Online matches are always played with the published cards, never with Workshop edits. */
 export const ONLINE_CTX: Ctx = { lib: DEFAULT_LIBRARY, rules: DEFAULT_RULES };
 
-const PROTOCOL = 5; // raise when the messages below change shape
+const PROTOCOL = 6; // raise when the messages below change shape
 
 /** Changes whenever a card, a rule or a message does, so two different builds never play each other. */
 export const CARDS_VERSION = (() => {
@@ -69,6 +70,8 @@ export interface MatchSetup {
   mmr: [number, number];
   board: Board; // as it was when the match began
   bot?: Side; // the chair a computer sits in
+  friendly?: boolean; // a challenge between friends: nothing at stake
+  casual?: boolean; // informal: found like a ranked match, but MMR stays put
   chat?: ChatLine[]; // said so far, when joining late
   avatars?: [string, string]; // card ids, empty when never chosen
   titles?: [string, string]; // season titles worn, empty when none
@@ -87,7 +90,7 @@ export interface ChatLine {
 
 export type ClientMessage =
   | { t: 'hello'; token: string | null }
-  | { t: 'queue'; deck: Deck; version: string }
+  | { t: 'queue'; deck: Deck; version: string; casual?: boolean }
   | { t: 'unqueue' }
   | { t: 'avatar'; card: string }
   | { t: 'buy'; back: string }
@@ -101,7 +104,18 @@ export type ClientMessage =
   | { t: 'config'; config: GameConfig } // the admin only
   | { t: 'list' }
   | { t: 'watch'; match: string }
-  | { t: 'leave' }; // stop watching, leave a finished match's chat, or stop listening for the list
+  | { t: 'leave' } // stop watching, leave a finished match's chat, or stop listening for the list
+  | { t: 'social' } // friends and requests, as they stand now
+  | { t: 'find'; q: string }
+  | { t: 'profile'; name: string }
+  | { t: 'friend'; name: string } // ask, or accept their asking
+  | { t: 'unfriend'; name: string } // also turns down or takes back a request
+  | { t: 'block'; name: string }
+  | { t: 'unblock'; name: string }
+  | { t: 'challenge'; name: string; deck: Deck; version: string }
+  | { t: 'unchallenge' }
+  | { t: 'accept'; name: string; deck: Deck; version: string }
+  | { t: 'decline'; name: string };
 
 export type ServerMessage =
   | { t: 'welcome'; me: Account | null; config: GameConfig }
@@ -115,4 +129,8 @@ export type ServerMessage =
   | { t: 'over'; match: string; winner: Side; reason: OverReason; mmr: [number, number]; gain?: Gain } // gain: yours, if you played
   | { t: 'chat'; match: string; line: ChatLine }
   | { t: 'matches'; list: LiveMatch[] }
+  | ({ t: 'social' } & Social)
+  | { t: 'found'; q: string; list: (PlayerCard & { relation: Relation })[] }
+  | { t: 'profile'; profile: Profile }
+  | { t: 'notice'; message: string } // something about friends or challenges worth saying
   | { t: 'error'; code: 'version' | 'deck' | 'signin' | 'gone' | 'market'; message: string };

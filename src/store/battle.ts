@@ -13,10 +13,11 @@ import {
   abilityOptions, attackTargets, canAct, cardOf, dist, distTo, hasKeyword, itemTargets, maxLife, obstacleAt, obstacleById, obstacleTargets, protectTargets, reachable, stat, statusesOf, summonTiles, threatTiles, unitAt, unitById,
 } from '../engine/query';
 import type { Action, Ctx, GameEvent, GameState, Side, Unit } from '../engine/types';
-import { hasSession, listenToMatches, send } from '../net/client';
+import { hasSession, listenToMatches, send, unchallenge } from '../net/client';
 import { online as serverUp } from '../net/config';
 import { ONLINE_CTX, type ChatLine, type MatchSetup, type OverReason, type ServerMessage } from '../net/protocol';
 import { onBoard } from '../net/settings';
+import { stateAt, turnStops, type Replay } from '../net/social';
 import type { Banner, DuelSide, Stage, Tile } from '../scene/stage';
 import type { MarkKind } from '../scene/meshes';
 import { currentCtx, deckProblem, useApp } from './app';
@@ -87,11 +88,22 @@ export interface OnlineMatch {
   bot: boolean; // the other chair is a computer
   avatars: [string, string];
   titles: [string, string];
+  friendly?: boolean; // a challenge between friends
+  casual?: boolean; // informal: MMR stays put
   ended: { reason: OverReason; delta: number; gain?: Gain } | null;
+}
+
+/** A recorded match being watched. `at` counts the actions already played. */
+export interface Playback {
+  data: Replay;
+  at: number;
+  playing: boolean;
+  speed: 1 | 2;
 }
 
 interface BattleState {
   online: OnlineMatch | null;
+  replay: Playback | null; // watched like any match, from a recording instead of the server
   ctx: Ctx;
   state: GameState | null; // the truth (hand and coins update from this at once)
   shown: GameState | null; // updated once the animation has caught up
@@ -119,6 +131,7 @@ interface BattleState {
 
 const initial = (): BattleState => ({
   online: null,
+  replay: null,
   ctx: currentCtx(),
   state: null,
   shown: null,
@@ -174,6 +187,7 @@ export function startBattle() {
   const ctx = currentCtx();
   const deck = app.decks.find((d) => d.id === app.activeDeck) ?? app.decks[0];
   if (deckProblem(ctx, deck)) return app.go('decks');
+  unchallenge(); // a friend can't pull you out of a match you have started
   session++;
   let rival = randomDeck(ctx);
   for (let i = 0; i < 8 && rival.kingId === deck.kingId; i++) rival = randomDeck(ctx);
@@ -218,6 +232,7 @@ const fighter = (ctx: Ctx, name: string, avatar: string, kingId: string, more?: 
 
 /** The training battle: everything is set up in advance and the rival follows a script. */
 export function startTutorial() {
+  unchallenge();
   if (!stage) return;
   const app = useApp.getState();
   session++;
@@ -281,9 +296,9 @@ const announce = (text: string, side: 0 | 1) => set({ banner: { text, side, kind
 
 /** Leaving a match against a person gives it up. */
 export function leaveBattle() {
-  const { online, coach } = get();
+  const { online, coach, replay } = get();
   if (online && online.side !== null && !online.ended) send({ t: 'resign', match: online.match });
-  if (online) send({ t: 'leave' }); // and stop hearing its chat
+  if (online && !replay) send({ t: 'leave' }); // and stop hearing its chat
   session++;
   lane = Promise.resolve();
   cancelIntro();
@@ -295,7 +310,8 @@ export function leaveBattle() {
   const board = useApp.getState().config;
   stage?.setBoard(board.width, board.height);
   set(initial());
-  useApp.getState().go(online ? (online.side === null ? 'watch' : 'ranked') : 'menu');
+  // back to where you came from
+  useApp.getState().go(replay || online?.friendly ? 'social' : online ? (online.side === null ? 'watch' : online.casual ? 'informal' : 'ranked') : 'menu');
   // out of the tutorial, finished or skipped: someone with no account is asked to make one
   if (coach) {
     const { player } = useApp.getState();
@@ -380,7 +396,7 @@ function startOnline(match: MatchSetup, side: Side | null) {
   stage.backs = pair(match.decks).map((d) => d.back);
   stage.turnText = side === null ? [`${names[0]}'s turn`, `${names[1]}'s turn`] : ['Your turn', "Rival's turn"];
   void stage.prepare();
-  const online = { match: match.match, side, names, mmr: pair(match.mmr), bot: match.bot !== undefined, avatars: pair(match.avatars ?? ['', '']), titles: pair(match.titles ?? ['', '']), ended: null };
+  const online = { match: match.match, side, names, mmr: pair(match.mmr), bot: match.bot !== undefined, avatars: pair(match.avatars ?? ['', '']), titles: pair(match.titles ?? ['', '']), friendly: match.friendly, casual: match.casual, ended: null };
   set({ ...initial(), ctx, online, chat: (match.chat ?? []).map(viewed) });
   if (side === null) stopClock();
   else startClock();
@@ -471,6 +487,114 @@ function fromServer(msg: Extract<ServerMessage, { t: 'start' | 'watching' | 'act
     });
     refresh();
   });
+}
+
+// ───────────────────────── replays
+//
+// Nothing is worked out here: each action comes with what it did and the board it left, and both are shown.
+
+/** Watch a recording, from the first move. */
+export function startReplay(data: Replay) {
+  if (!stage) return;
+  const app = useApp.getState();
+  cancelIntro();
+  stopClock();
+  canon = null;
+  setup = null;
+  const ctx: Ctx = { lib: data.cards, rules: data.rules };
+  lane = Promise.resolve();
+  stage.reset();
+  stage.ctx = ctx;
+  stage.setBoard(ctx.rules.width, ctx.rules.height, data.seed);
+  stage.duels = app.duels;
+  stage.backs = data.backs.map((b) => b || undefined);
+  stage.turnText = [`${data.names[0]}'s turn`, `${data.names[1]}'s turn`];
+  void stage.prepare();
+  const online: OnlineMatch = {
+    match: data.id, side: null, names: data.names, mmr: data.mmr, bot: data.bot !== undefined,
+    avatars: data.avatars, titles: data.titles, friendly: data.friendly, casual: data.casual, ended: { reason: data.reason, delta: 0 },
+  };
+  set({ ...initial(), ctx, online, replay: { data, at: 0, playing: false, speed: 1 } });
+  stage.setMode('battle');
+  app.go('battle');
+  seekReplay(0);
+  toggleReplay();
+}
+
+/** Put the board as it stood after `at` actions. */
+export function seekReplay(at: number) {
+  const { replay, ctx } = get();
+  if (!replay || !stage) return;
+  session++; // whatever was being animated is dropped
+  const { data } = replay;
+  const to = Math.max(0, Math.min(at, data.frames.length));
+  let history: HistoryEntry[] = [];
+  for (let i = 0; i < to; i++) {
+    const { action, events } = data.frames[i];
+    history = addEntries(history, describeAction(ctx, stateAt(data, i), action, events), () => ++entryId);
+  }
+  const state = stateAt(data, to);
+  stage.reset();
+  stage.sync(state);
+  set({ state, shown: state, history, busy: false, selection: null, pinned: null, tracked: null, looked: null, hoverCard: null, banner: null, replay: { ...replay, at: to } });
+  refresh();
+  if (replay.playing) void runReplay();
+}
+
+/** Back or forward a turn. */
+export function stepReplay(by: -1 | 1) {
+  const { replay } = get();
+  if (!replay) return;
+  const stops = turnStops(replay.data);
+  // while playing, "back" just after a turn began means the turn before
+  const from = by < 0 && replay.playing ? replay.at - 1 : replay.at;
+  const to = by < 0 ? [...stops].reverse().find((s) => s < from) : stops.find((s) => s > from);
+  seekReplay(to ?? (by < 0 ? 0 : replay.data.frames.length));
+}
+
+export function toggleReplay() {
+  const { replay } = get();
+  if (!replay) return;
+  if (replay.playing) return set({ replay: { ...replay, playing: false } });
+  set({ replay: { ...replay, playing: true } });
+  if (replay.at >= replay.data.frames.length) seekReplay(0);
+  else void runReplay();
+}
+
+export function speedReplay() {
+  const { replay } = get();
+  if (!replay) return;
+  const speed = replay.speed === 1 ? 2 : 1;
+  set({ replay: { ...replay, speed } });
+  stage?.pace(speed);
+}
+
+let playing = -1; // the session whose playback loop is running
+
+/** One action after another until paused, moved elsewhere or finished. A pause lets the action finish. */
+async function runReplay() {
+  const mine = session;
+  if (playing === mine) return;
+  playing = mine;
+  await wait(500 / get().replay!.speed);
+  while (mine === session) {
+    const { replay, ctx, state, history } = get();
+    if (!replay?.playing || replay.at >= replay.data.frames.length) break;
+    const frame = replay.data.frames[replay.at];
+    set({ busy: true });
+    refresh();
+    stage!.pace(replay.speed);
+    await stage!.play(frame.events, frame.state);
+    if (mine !== session) return;
+    const entries = addEntries(history, describeAction(ctx, state!, frame.action, frame.events), () => ++entryId);
+    set({ state: frame.state, shown: frame.state, busy: false, history: entries, replay: { ...get().replay!, at: replay.at + 1 } });
+    refresh();
+    await wait(600 / get().replay!.speed);
+  }
+  if (mine !== session) return;
+  playing = -1;
+  const { replay } = get();
+  if (replay && replay.at >= replay.data.frames.length) set({ replay: { ...replay, playing: false } });
 }
 
 // ───────────────────────── the turn clock
@@ -1095,6 +1219,17 @@ export function refresh() {
   if (looked !== null) wanted.add(looked);
   if (sel?.kind === 'unit' && sel.target !== null) wanted.add(sel.target);
   stage.focusStones(wanted);
+  // a target chosen, the camera leans in; it stays there for the blow and draws back after
+  if (!busy) {
+    let fight: Tile[] | null = null;
+    if (state && sel?.kind === 'unit' && sel.mode === 'attack' && sel.target !== null) {
+      const prey = unitById(state, sel.target);
+      const rock = obstacleById(state, sel.target);
+      if (prey) fight = [sel.to, prey];
+      else if (rock) fight = [sel.to, ...tilesOf(rock).map(([x, y]) => ({ x, y }))];
+    }
+    stage.focusOn(fight);
+  }
   // squares: the card you clicked, or the order you are giving. Diamonds: the card you are pointing at.
   const marks = new Map<string, MarkKind>();
   const pointed = new Map<string, MarkKind>();

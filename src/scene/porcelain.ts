@@ -36,6 +36,9 @@ export function porcelain(extra: THREE.MeshStandardMaterialParameters = {}) {
   return material;
 }
 
+/** Rock on the white map: a shade darker than everything round it, so it can be told apart. */
+export const STONE = '#c3bfd1';
+
 /** A cut stone: a twelve-sided solid with its corners pushed about. */
 export function boulder(rand: Dice, radius: number) {
   const geometry = new THREE.DodecahedronGeometry(radius, 0);

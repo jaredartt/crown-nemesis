@@ -11,8 +11,10 @@ import { Battle } from './Battle';
 import { DeckBuilder } from './DeckBuilder';
 import { STATUS_ICONS } from './icons';
 import { Menu } from './Menu';
+import { Notices } from './Notices';
 import { Season } from './Season';
 import { Shop } from './Shop';
+import { Social } from './Social';
 import { Ranked } from './Ranked';
 import { Settings } from './Settings';
 import { Update } from './Update';
@@ -134,9 +136,12 @@ export function App() {
       {screen === 'season' && <Season />}
       {screen === 'watch' && <Watch />}
       {screen === 'ranked' && <Ranked />}
+      {screen === 'informal' && <Ranked casual />}
+      {screen === 'social' && <Social />}
       {settingsOpen && <Settings />}
       {screen === 'menu' && accountOpen && <Account />}
       {avatarOpen && <AvatarPicker />}
+      <Notices />
       <Update />
     </>
   );

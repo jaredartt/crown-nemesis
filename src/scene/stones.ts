@@ -5,7 +5,7 @@ import type { Obstacle } from '../engine/types';
 import type { MapStyle } from '../net/settings';
 import { TILE } from './meshes';
 import { instanced, modelSize, type Placement } from './models';
-import { boulder, porcelain } from './porcelain';
+import { boulder, porcelain, STONE } from './porcelain';
 import { dice, type Dice } from './random';
 import { canvasTexture } from './textures';
 
@@ -39,7 +39,7 @@ function build(o: Obstacle, rand: Dice): Placement[] {
 /** The same group of three, cut in white. */
 function carve(o: Obstacle, rand: Dice) {
   const group = new THREE.Group();
-  const material = porcelain({ flatShading: true });
+  const material = porcelain({ flatShading: true, color: STONE });
   const mx = o.x + (o.w - 1) / 2;
   const my = o.y + (o.h - 1) / 2;
   for (const [tx, ty] of tilesOf(o)) {
