@@ -37,7 +37,7 @@ Edits are saved in your browser only. Use **Export** and **Import** to move them
 
 ## Online play
 
-`server/` is a Cloudflare Worker with one Durable Object: accounts, ratings, matchmaking and spectating. It runs the same rules engine as the browser, so it checks every move. Until it is deployed, Ranked and Watch say they are opening soon.
+`server/` is a Cloudflare Worker with one Durable Object: accounts, ratings, matchmaking and spectating. It runs the same rules engine as the browser, so it checks every move. It runs at `https://crown-nemesis.crown-nemesis-server.workers.dev`, and `.env.production` points the live game there.
 
 ```bash
 cd server
@@ -48,7 +48,7 @@ npx vite-node server/e2e.ts        # from the root: two players and a watcher pl
 npx vite-node server/bot.ts        # from the root: an opponent to try the screens against
 ```
 
-To go live: `npm run deploy` in `server/`, put `VITE_SERVER=https://crown-nemesis.<account>.workers.dev` in a `.env.production` file at the root, and push. **Deploy the server again whenever cards or rules change**, or online matches will refuse to start.
+**Deploy the server again whenever cards or rules change** (`npm run deploy` in `server/`, signed in to its Cloudflare account), or online matches will refuse to start.
 
 ## Project layout
 

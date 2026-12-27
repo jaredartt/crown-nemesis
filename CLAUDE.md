@@ -28,6 +28,7 @@ A change the owner asks for is meant to end up live. If this session works on a 
 - The camera never moves with the mouse.
 - Health bars on the board show no numbers.
 - With a finger, a card opens only while it is pressed and held; a tap just selects it.
+- Clicking a card on the board keeps its move and reach marked; pointing at another adds its tiles as diamonds on top.
 - Announcements go in the middle of the screen. The rival sits along the top, the player along the bottom.
 - The battle log never lists card swaps.
 - No ability is hard-coded: everything about a card is data that the Workshop can edit.

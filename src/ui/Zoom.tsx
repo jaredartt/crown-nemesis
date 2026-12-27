@@ -93,7 +93,7 @@ function Zoom({ of, dock, stage, wide, held }: { of: PreviewRef; dock?: 'left' |
   return (
     <aside
       ref={box}
-      className={`zoom ${dock ? `dock ${dock}` : 'float'} ${unit ? 'on-board' : ''} ${held ? 'held' : ''}`}
+      className={`zoom ${dock ? `resting ${dock}` : 'float'} ${unit ? 'on-board' : ''} ${held ? 'held' : ''}`}
       // tapping it on a phone puts it away
       onClick={wide ? undefined : dismissZoom}
     >

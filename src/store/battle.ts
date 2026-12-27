@@ -71,6 +71,7 @@ interface BattleState {
   hover: Tile | null;
   hoverCard: PreviewRef | null;
   pinned: PreviewRef | null;
+  tracked: number | null; // the unit last clicked: its tiles stay marked until something else is clicked
   forecast: Forecast | null;
   banner: (Banner & { key: number }) | null;
   duel: [DuelSide, DuelSide] | null;
@@ -93,6 +94,7 @@ const initial = (): BattleState => ({
   hover: null,
   hoverCard: null,
   pinned: null,
+  tracked: null,
   forecast: null,
   banner: null,
   duel: null,
@@ -230,7 +232,7 @@ function rebuild(actions: Action[]) {
   const view = seen(real);
   stage!.reset();
   stage!.sync(view);
-  set({ state: view, shown: view, history, busy: false, selection: null, forecast: null, pinned: null, swapping: false });
+  set({ state: view, shown: view, history, busy: false, selection: null, forecast: null, pinned: null, tracked: null, swapping: false });
   refresh();
 }
 
@@ -529,6 +531,7 @@ export function chooseMenu(choice: 'attack' | 'ability' | 'defend' | 'wait') {
 function commit(sel: Extract<Selection, { kind: 'unit' }>, action: Action) {
   const unit = unitById(get().state!, sel.uid)!;
   const move: Action[] = same(sel.to, unit) ? [] : [{ type: 'move', uid: sel.uid, x: sel.to.x, y: sel.to.y }];
+  if (get().tracked === sel.uid) set({ tracked: null }); // it was clicked to give it an order, now given
   void runAction([...move, action]);
 }
 
@@ -552,14 +555,17 @@ export function cancel() {
   if (sel || swapping) sfx('back');
   if (swapping) return set({ swapping: false });
   set({ pinned: null, forecast: null });
-  if (!sel) return;
+  if (!sel) {
+    set({ tracked: null });
+    return refresh();
+  }
   if (sel.kind === 'hand') set({ selection: null });
   else if (sel.mode === 'attack' || sel.mode === 'ability' || sel.mode === 'protect') set({ selection: { ...sel, mode: 'menu', target: null, tile: null } });
   else if (sel.mode === 'menu') {
     const unit = unitById(get().state!, sel.uid)!;
     void goTo(sel, tileOf(unit));
     set({ selection: { ...sel, mode: 'move', to: tileOf(unit) } });
-  } else set({ selection: null });
+  } else set({ selection: null, tracked: null });
   refresh();
 }
 
@@ -655,7 +661,7 @@ async function clickTile(tile: Tile | null) {
 
   // otherwise: plain selection / inspection
   release();
-  set({ pinned: u ? { cardId: u.cardId, uid: u.uid } : null });
+  set({ pinned: u ? { cardId: u.cardId, uid: u.uid } : null, tracked: u?.uid ?? null });
   if (u && mine && u.owner === 0 && canAct(ctx, u)) selectUnit(u);
   else refresh();
 }
@@ -685,7 +691,7 @@ export function startDrag(cardId: string, king: boolean, x: number, y: number, t
     release();
     set({ selection: myTurn() ? { kind: 'hand', cardId, target: null } : null });
   }
-  set({ drag: { cardId, king, x, y, lean: 0, touch, over: null, swap: false }, pinned: null, hoverCard: null, held: null, swapping: false });
+  set({ drag: { cardId, king, x, y, lean: 0, touch, over: null, swap: false }, pinned: null, tracked: null, hoverCard: null, held: null, swapping: false });
   sfx('select');
   refresh();
 }
@@ -772,7 +778,7 @@ export function clickHand(cardId: string, element: HTMLElement) {
   if (swapping) return swapCard(cardId);
   const again = sel?.kind === 'hand' && sel.cardId === cardId;
   release();
-  set({ pinned: again ? null : { cardId }, selection: again || !myTurn() ? null : { kind: 'hand', cardId, target: null } });
+  set({ tracked: null, pinned: again ? null : { cardId }, selection: again || !myTurn() ? null : { kind: 'hand', cardId, target: null } });
   stage?.setHandOrigin(again ? null : element.getBoundingClientRect());
   refresh();
 }
@@ -784,7 +790,7 @@ export const dismissZoom = () => set({ pinned: null, hoverCard: null });
 export function clearPinned() {
   if (get().busy) return;
   release();
-  set({ pinned: null });
+  set({ pinned: null, tracked: null });
   refresh();
 }
 
@@ -830,39 +836,41 @@ export function clickHistory(entry: HistoryEntry) {
 
 // ───────────────────────── highlights
 
+/** Where a card can walk and strike next, and where it stands. */
+function area(ctx: Ctx, s: GameState, u: Unit) {
+  const out = new Map<string, MarkKind>();
+  const moves = [...reachable(ctx, s, u).keys()];
+  if (stat(ctx, s, u, 'strength') > 0) {
+    const reach = stat(ctx, s, u, 'reach');
+    for (const key of moves) {
+      const [fx, fy] = key.split(',').map(Number);
+      for (let y = 0; y < ctx.rules.height; y++)
+        for (let x = 0; x < ctx.rules.width; x++) {
+          if (dist({ x, y }, { x: fx, y: fy }) > reach) continue;
+          const at = unitAt(s, x, y);
+          out.set(`${x},${y}`, at && at.owner !== u.owner ? 'attack' : 'reach');
+        }
+    }
+  }
+  for (const key of moves) out.set(key, u.owner === 0 ? 'move' : 'foe');
+  out.set(`${u.x},${u.y}`, 'selected');
+  return out;
+}
+
 export function refresh() {
   if (!stage) return;
-  const { state, ctx, selection: sel, busy, hover, pinned, drag } = get();
+  const { state, ctx, selection: sel, busy, hover, tracked, drag } = get();
+  // squares: the card you clicked, or the order you are giving. Diamonds: the card you are pointing at.
   const marks = new Map<string, MarkKind>();
+  const pointed = new Map<string, MarkKind>();
   let path: [number, number][] | null = null;
   const mark = (x: number, y: number, kind: MarkKind) => marks.set(`${x},${y}`, kind);
   const tileMarks = (tiles: [number, number][], kind: MarkKind) => tiles.forEach(([x, y]) => mark(x, y, kind));
 
-  // the unit under the pointer (or clicked) shows how far it walks and strikes
-  const looked = () => {
-    if (!state || state.phase !== 'play' || drag) return undefined;
-    if (sel && !(sel.kind === 'unit' && sel.mode === 'move')) return undefined;
-    const under = hover && unitAt(state, hover.x, hover.y);
-    if (under) return sel?.kind === 'unit' && under.uid === sel.uid ? undefined : under;
-    return !sel && pinned?.uid !== undefined ? unitById(state, pinned.uid) : undefined;
-  };
-
   if (state && !busy) {
-    const seen = looked();
+    const kept = !sel && tracked !== null ? unitById(state, tracked) : undefined;
     if (state.phase === 'placeKing') {
       if (state.active === 0) for (let x = 0; x < ctx.rules.width; x++) mark(x, ctx.rules.height - 1, 'summon');
-    } else if (seen) {
-      const moves = [...reachable(ctx, state, seen).keys()];
-      if (stat(ctx, state, seen, 'strength') > 0) {
-        const reach = stat(ctx, state, seen, 'reach');
-        for (const key of moves) {
-          const [fx, fy] = key.split(',').map(Number);
-          for (let y = 0; y < ctx.rules.height; y++)
-            for (let x = 0; x < ctx.rules.width; x++) if (dist({ x, y }, { x: fx, y: fy }) <= reach) mark(x, y, 'reach');
-        }
-      }
-      for (const key of moves) marks.set(key, seen.owner === 0 ? 'move' : 'foe');
-      marks.set(`${seen.x},${seen.y}`, 'selected');
     } else if (state.phase === 'play' && sel?.kind === 'hand') {
       const card = ctx.lib[sel.cardId];
       if (card.cost <= state.players[0].coins) {
@@ -905,11 +913,26 @@ export function refresh() {
           if (t) mark(t.x, t.y, 'selected');
         }
       }
+    } else if (state.phase === 'play' && kept) {
+      for (const [key, kind] of area(ctx, state, kept)) marks.set(key, kind);
     } else if (state.phase === 'play' && useApp.getState().danger) {
       for (const key of threatTiles(ctx, state, 1)) marks.set(key, 'danger');
     }
+
+    // pointing at another card adds its tiles to whatever is already marked
+    const under = !drag && hover ? unitAt(state, hover.x, hover.y) : undefined;
+    if (under && under.uid !== (sel?.kind === 'unit' ? sel.uid : kept?.uid)) {
+      const alone = !marks.size;
+      for (const [key, kind] of area(ctx, state, under)) {
+        const [x, y] = key.split(',').map(Number);
+        if (alone) marks.set(key, kind);
+        else if (!unitAt(state, x, y)) pointed.set(key, kind);
+        // a diamond would hide under a card, so those tiles change colour instead
+        else if (kind === 'selected' || (kind === 'attack' && marks.get(key) !== 'selected')) marks.set(key, kind);
+      }
+    }
   }
-  stage.setMarks(marks);
+  stage.setMarks(marks, pointed);
   stage.setPath(path);
   stage.setCursor(state && !busy ? hover : null);
 }

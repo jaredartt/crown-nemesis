@@ -58,6 +58,7 @@ export class Stage {
   private board = new THREE.Group();
   private tokens = new Map<number, Token>();
   private marks: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>[] = [];
+  private diamonds: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>[] = [];
   private cursor = makeDecal('cursor') as THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
   private path = new THREE.Group();
   private dim: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
@@ -170,6 +171,7 @@ export class Stage {
     this.height = height;
     this.board.clear();
     this.marks = [];
+    this.diamonds = [];
     for (let y = 0; y < height; y++)
       for (let x = 0; x < width; x++) {
         const light = (x + y) % 2 === 0;
@@ -180,7 +182,12 @@ export class Stage {
         const mark = makeDecal('mark') as THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
         mark.position.set(this.wx(x), 0.006, this.wz(y));
         this.marks.push(mark);
-        this.board.add(tile, mark);
+        const diamond = makeDecal('mark') as THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
+        diamond.position.set(this.wx(x), 0.009, this.wz(y));
+        diamond.rotation.y = Math.PI / 4;
+        diamond.scale.setScalar(0.5);
+        this.diamonds.push(diamond);
+        this.board.add(tile, mark, diamond);
       }
   }
 
@@ -232,6 +239,7 @@ export class Stage {
       const wave = 0.5 + 0.5 * Math.sin(this.time * 2.7 - ((i % this.width) + Math.floor(i / this.width)) * 0.55);
       mark.material.opacity = mark.userData.kind === 'summon' ? 0.16 + 0.62 * wave * wave : mark.userData.opacity * pulse;
     });
+    for (const d of this.diamonds) if (d.visible) d.material.opacity = d.userData.opacity * pulse;
     this.cursor.scale.setScalar(1.02 + Math.sin(this.time * 4) * 0.035);
     this.renderer.render(this.scene, this.rig.camera);
     this.fx.draw(dt, this.rig.camera);
@@ -327,16 +335,19 @@ export class Stage {
     return { x: ((v.x + 1) / 2) * this.container.clientWidth, y: ((1 - v.y) / 2) * this.container.clientHeight };
   }
 
-  setMarks(marks: Map<string, MarkKind>) {
-    this.marks.forEach((mesh, i) => {
-      const kind = marks.get(`${i % this.width},${Math.floor(i / this.width)}`);
-      mesh.visible = !!kind;
-      if (kind) {
+  /** Whole squares, plus smaller diamonds that can sit on top of them. */
+  setMarks(marks: Map<string, MarkKind>, diamonds = new Map<string, MarkKind>()) {
+    const paint = (meshes: Stage['marks'], kinds: Map<string, MarkKind>, boost: number) =>
+      meshes.forEach((mesh, i) => {
+        const kind = kinds.get(`${i % this.width},${Math.floor(i / this.width)}`);
+        mesh.visible = !!kind;
+        if (!kind) return;
         mesh.material.color.set(MARKS[kind].color);
-        mesh.userData.opacity = MARKS[kind].opacity;
+        mesh.userData.opacity = Math.min(1, MARKS[kind].opacity + boost);
         mesh.userData.kind = kind;
-      }
-    });
+      });
+    paint(this.marks, marks, 0);
+    paint(this.diamonds, diamonds, 0.4); // small shapes need to be stronger to read
   }
 
   setCursor(tile: Tile | null) {
