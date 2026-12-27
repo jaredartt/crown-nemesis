@@ -71,6 +71,19 @@ const RANKS: [string, number, string][] = [
   ['Legend', 1355, '#b0489c'],
 ];
 
+export interface League {
+  id: string; // 'grand-champion'
+  name: string;
+  color: string;
+}
+
+export const LEAGUES: League[] = RANKS.reduce<League[]>((list, [rank, , color]) => {
+  const name = rank.replace(/ I+$/, '');
+  return list.some((l) => l.name === name) ? list : [...list, { id: name.toLowerCase().replace(' ', '-'), name, color }];
+}, []);
+
+export const leagueOf = (mmr: number): League => LEAGUES.find((l) => l.name === rankOf(mmr).name.replace(/ I+$/, ''))!;
+
 export interface Rank {
   name: string;
   division: string; // I to IV, empty at the very top

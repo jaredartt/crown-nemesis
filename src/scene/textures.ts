@@ -286,6 +286,23 @@ function pattern(g: CanvasRenderingContext2D, back: CardBack, W: number, H: numb
       rhombusPath(g, x, y, size, size);
       g.fill();
     }
+  } else if (back.pattern === 'season') {
+    // a sunburst whose number of points belongs to the season, with the season's numeral at its foot
+    const points = 5 + (back.season! % 8);
+    for (const [out, in_, turn] of [[46, 30, 0], [38, 24, 0.5], [62, 44, 0.5]]) {
+      line(
+        Array.from({ length: points * 2 + 1 }, (_, i) => {
+          const a = ((i + turn * 2) / (points * 2)) * Math.PI * 2 - Math.PI / 2;
+          const r = (i % 2 ? in_ : out) * u;
+          return [cx + Math.cos(a) * r, cy + Math.sin(a) * r] as [number, number];
+        }),
+      );
+    }
+    for (let i = 0; i < points; i++) {
+      const a = (i / points) * Math.PI * 2 - Math.PI / 2;
+      rhombusPath(g, cx + Math.cos(a) * u * 46, cy + Math.sin(a) * u * 46, u * 2.4, u * 2.4);
+      g.fill();
+    }
   } else if (back.pattern === 'crown') {
     for (let y = u * 10; y < H; y += u * 20)
       for (let x = (y / (u * 20)) % 2 < 1 ? u * 10 : u * 20; x < W; x += u * 20) line([[x - 5 * u, y + 3 * u], [x - 5 * u, y - 3 * u], [x - 2 * u, y], [x, y - 4 * u], [x + 2 * u, y], [x + 5 * u, y - 3 * u], [x + 5 * u, y + 3 * u], [x - 5 * u, y + 3 * u]]);
@@ -307,7 +324,7 @@ export function paintBack(canvas: HTMLCanvasElement, owner: 0 | 1, id?: string) 
     roundRect(g, W * 0.07, W * 0.07, W * 0.86, H - W * 0.14, W * 0.04);
     g.clip();
     g.strokeStyle = g.fillStyle = back.trim;
-    g.globalAlpha = back.pattern === 'rays' ? 0.14 : 0.34;
+    g.globalAlpha = back.pattern === 'rays' ? 0.14 : back.pattern === 'season' ? 0.85 : 0.34;
     pattern(g, back, W, H);
     g.restore();
     g.strokeStyle = back.trim;
@@ -334,6 +351,22 @@ export function paintBack(canvas: HTMLCanvasElement, owner: 0 | 1, id?: string) 
   g.fillStyle = plain ? TEAM[owner] : back.trim;
   rhombusPath(g, W / 2, H / 2, W * 0.14, W * 0.14);
   g.fill();
+  if (back.season) {
+    g.font = `500 ${W * 0.11}px Cinzel, serif`;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText(roman(back.season), W / 2, H - W * 0.19);
+  }
+}
+
+function roman(n: number) {
+  let out = '';
+  for (const [value, mark] of [[100, 'C'], [90, 'XC'], [50, 'L'], [40, 'XL'], [10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I']] as const)
+    while (n >= value) {
+      out += mark;
+      n -= value;
+    }
+  return out;
 }
 
 export function canvasTexture(width: number, height: number, paint: (c: HTMLCanvasElement) => void) {

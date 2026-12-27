@@ -6,6 +6,7 @@ import { connect, send, useNet } from '../net/client';
 import { ONLINE_CTX } from '../net/protocol';
 import { Avatar } from './Avatar';
 import { Page } from './Pages';
+import { Title } from './Title';
 
 export function Watch() {
   const { matches, connected, notice } = useNet();
@@ -32,12 +33,12 @@ export function Watch() {
                 <div>
                   <span>
                     <Face id={m.avatars?.[0]} />
-                    <b>{m.names[0]}</b> <small>{m.mmr[0]}</small>
+                    <b>{m.names[0]}</b> <small>{m.mmr[0]}</small> <Title id={m.titles?.[0]} />
                   </span>
                   <i>vs</i>
                   <span>
                     <Face id={m.avatars?.[1]} />
-                    <b>{m.names[1]}</b> <small>{m.mmr[1]}</small>
+                    <b>{m.names[1]}</b> <small>{m.mmr[1]}</small> <Title id={m.titles?.[1]} />
                   </span>
                 </div>
                 <em>

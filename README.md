@@ -56,6 +56,8 @@ npx vite-node server/bot.ts        # from the root: an opponent to try the scree
 
 **Seasons** (`src/net/season.ts`) last three months. A ranked win gives 100 XP and a loss 40, 200 XP is a level, and the top level is 50. Levels start again each season; Crowns are kept. A ranked win, bot included, also gives 1 Crown, up to 10 a day. Crowns buy card backs (`src/net/backs.ts`). Practice against the computer gives neither.
 
+At a new season MMR moves a fifth of the way back to 600 and the 10 placement matches come round again (`src/net/ladder.ts`). Ten ranked wins in a season earn that season's card back and title, in the colour of the best league reached; they are never given again. Players sell them to each other for any number of Crowns in **Shop → Market**.
+
 **Deploy the server again whenever cards or rules change** (`npm run deploy` in `server/`, signed in to its Cloudflare account), or online matches will refuse to start. It waits for running matches to end first (`-- --now` skips the wait). Players with the game open are asked to update once they are not in a match.
 
 ### Sign in with Google or Discord

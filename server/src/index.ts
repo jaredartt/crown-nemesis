@@ -7,9 +7,10 @@ import { DurableObject } from 'cloudflare:workers';
 import { chooseActions, randomDeck } from '../../src/engine/ai';
 import { apply, newGame } from '../../src/engine/game';
 import type { Action, GameEvent, GameState, Side } from '../../src/engine/types';
-import { BOT_SHARE, BOT_WAIT_MS, START, botName, botStyle, mmrOf, rate, type Skill } from '../../src/net/mmr';
+import { BOT_SHARE, BOT_WAIT_MS, PLACEMENTS, START, botName, botStyle, mmrOf, rate, type Skill } from '../../src/net/mmr';
+import { PRICE_MAX, after, earned, softReset, type Item, type ItemKind, type Listing, type SeasonRecord } from '../../src/net/ladder';
 import { CARD_BACKS } from '../../src/net/backs';
-import { award, current, type Gain, type Purse } from '../../src/net/season';
+import { award, current, seasonOf, type Gain, type Purse } from '../../src/net/season';
 import { DEFAULT_CONFIG, cleanConfig, onBoard, type GameConfig } from '../../src/net/settings';
 import { identify, type ProviderIds } from './signin';
 import {
@@ -87,6 +88,7 @@ interface Seat {
   was?: Side; // the chair you had in a match that has ended
   side?: Side; // absent for spectators
   listing?: boolean;
+  market?: boolean; // looking at what is for sale
 }
 
 interface Match {
@@ -102,7 +104,10 @@ interface Match {
 type PlayerRow = {
   key: string; name: string; salt: string; hash: string; mu: number; sigma: number; wins: number; losses: number; avatar: string | null;
   season: number | null; xp: number | null; crowns: number | null; day: string | null; today: number | null; backs: string | null;
+  rseason: number | null; sgames: number | null; swins: number | null; peak: number | null; title: string | null;
 };
+
+const recordOf = (p: PlayerRow): SeasonRecord => ({ season: p.rseason ?? seasonOf(Date.now()), games: p.sgames ?? 0, wins: p.swins ?? 0, peak: p.peak ?? 0 });
 
 const purseOf = (p: PlayerRow): Purse => ({ season: p.season ?? 0, xp: p.xp ?? 0, crowns: p.crowns ?? 0, day: p.day ?? '', today: p.today ?? 0 });
 const backsOf = (p: PlayerRow): string[] => (p.backs ? (JSON.parse(p.backs) as string[]) : []);
@@ -148,6 +153,16 @@ export class Hub extends DurableObject<Env> {
       sql.exec('ALTER TABLE players ADD COLUMN sigma REAL');
       sql.exec(`UPDATE players SET mu = ${START.mu} + (rating - 1000) / 20.0, sigma = ${START.sigma}`);
     }
+    sql.exec(`CREATE TABLE IF NOT EXISTS items (id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT, key TEXT, owner TEXT, price INTEGER)`);
+    if (!has('rseason')) {
+      for (const [column, type] of [['rseason', 'INTEGER'], ['sgames', 'INTEGER'], ['swins', 'INTEGER'], ['peak', 'INTEGER'], ['title', 'TEXT']])
+        sql.exec(`ALTER TABLE players ADD COLUMN ${column} ${type}`);
+      // everything played before this was kept belongs to the season now running
+      sql.exec(
+        `UPDATE players SET rseason = ?, sgames = wins + losses, swins = wins, peak = CASE WHEN wins + losses >= ${PLACEMENTS} THEN MAX(0, CAST(ROUND(mu * 20 + 100) AS INTEGER)) ELSE 0 END`,
+        seasonOf(Date.now()),
+      );
+    }
   }
 
   private config(): GameConfig {
@@ -161,8 +176,83 @@ export class Hub extends DurableObject<Env> {
 
   // ── accounts
 
-  private player(key: string) {
+  private row(key: string) {
     return this.ctx.storage.sql.exec<PlayerRow>('SELECT * FROM players WHERE key = ?', key).toArray()[0];
+  }
+
+  /** A player as they stand today: the first look in a new season closes the old one. */
+  private player(key: string) {
+    const p = this.row(key);
+    const season = seasonOf(Date.now());
+    if (!p || p.rseason === season) return p;
+    const sql = this.ctx.storage.sql;
+    if (p.rseason === null) sql.exec('UPDATE players SET rseason = ?, sgames = 0, swins = 0, peak = 0 WHERE key = ?', season, key);
+    else {
+      const reward = earned(recordOf(p));
+      if (reward) for (const kind of ['back', 'title'] satisfies ItemKind[]) sql.exec('INSERT INTO items (kind, key, owner) VALUES (?, ?, ?)', kind, reward, key);
+      const { mu, sigma } = softReset(p);
+      sql.exec('UPDATE players SET mu = ?, sigma = ?, rseason = ?, sgames = 0, swins = 0, peak = 0 WHERE key = ?', mu, sigma, season, key);
+    }
+    return this.row(key);
+  }
+
+  private items(key: string) {
+    return this.ctx.storage.sql.exec<Item & Record<string, SqlStorageValue>>('SELECT id, kind, key, price FROM items WHERE owner = ? ORDER BY id DESC', key).toArray() as Item[];
+  }
+
+  /** Every card back a player may put on a deck: bought ones and season ones. */
+  private backs(key: string) {
+    return [...backsOf(this.player(key)), ...this.items(key).filter((i) => i.kind === 'back').map((i) => i.key)];
+  }
+
+  /** The title worn, for as long as it is still theirs. */
+  private title(key: string) {
+    const worn = this.player(key).title;
+    return worn && this.items(key).some((i) => i.kind === 'title' && i.key === worn) ? worn : '';
+  }
+
+  private listings(): Listing[] {
+    return this.ctx.storage.sql
+      .exec<Listing & Record<string, SqlStorageValue>>('SELECT items.id, items.kind, items.key, items.price, players.name AS seller FROM items JOIN players ON players.key = items.owner WHERE items.price IS NOT NULL ORDER BY items.price, items.id LIMIT 200')
+      .toArray() as Listing[];
+  }
+
+  private showMarket() {
+    const list = this.listings();
+    for (const ws of this.sockets((s) => !!s.market)) this.send(ws, { t: 'market', list });
+  }
+
+  /** Putting things up for sale, buying them and wearing titles. Nothing here awaits, so nothing can be had twice. */
+  private trade(ws: WebSocket, name: string, msg: Extract<ClientMessage, { t: 'sell' | 'take' | 'wear' }>) {
+    const sql = this.ctx.storage.sql;
+    const refresh = (key: string) => {
+      for (const other of this.sockets((s) => s.name === key)) this.welcome(other, this.profile(key));
+    };
+    if (msg.t === 'wear') {
+      const title = String(msg.title);
+      if (title && !this.items(name).some((i) => i.kind === 'title' && i.key === title)) return refresh(name);
+      sql.exec('UPDATE players SET title = ? WHERE key = ?', title, name);
+      return refresh(name);
+    }
+    const item = sql.exec<{ owner: string; price: number | null }>('SELECT owner, price FROM items WHERE id = ?', Number(msg.item)).toArray()[0];
+    if (msg.t === 'sell') {
+      const price = msg.price === null ? null : Number(msg.price);
+      if (!item || item.owner !== name || (price !== null && (!Number.isInteger(price) || price < 1 || price > PRICE_MAX))) return refresh(name);
+      sql.exec('UPDATE items SET price = ? WHERE id = ?', price, Number(msg.item));
+    } else {
+      // bought at the price that was on screen, or not at all
+      if (!item || item.price === null || item.price !== msg.price || item.owner === name) {
+        this.send(ws, { t: 'error', code: 'market', message: 'That is no longer for sale at that price.' });
+        return this.showMarket();
+      }
+      if ((this.player(name).crowns ?? 0) < item.price) return this.send(ws, { t: 'error', code: 'market', message: 'You do not have enough Crowns.' });
+      sql.exec('UPDATE players SET crowns = COALESCE(crowns, 0) - ? WHERE key = ?', item.price, name);
+      sql.exec('UPDATE players SET crowns = COALESCE(crowns, 0) + ? WHERE key = ?', item.price, item.owner);
+      sql.exec('UPDATE items SET owner = ?, price = NULL WHERE id = ?', name, Number(msg.item));
+      refresh(item.owner);
+    }
+    refresh(name);
+    this.showMarket();
   }
 
   private profile(key: string): Account | null {
@@ -172,7 +262,10 @@ export class Hub extends DurableObject<Env> {
       .exec<{ id: string }>('SELECT id FROM identities WHERE key = ?', key)
       .toArray()
       .map((r) => r.id.split(':')[0] as Provider);
-    return { name: p.name, mmr: mmrOf(p.mu), wins: p.wins, losses: p.losses, linked, avatar: p.avatar ?? '', purse: current(purseOf(p), Date.now()), backs: backsOf(p) };
+    return {
+      name: p.name, mmr: mmrOf(p.mu), wins: p.wins, losses: p.losses, linked, avatar: p.avatar ?? '',
+      purse: current(purseOf(p), Date.now()), backs: this.backs(key), record: recordOf(p), items: this.items(key), title: this.title(key),
+    };
   }
 
   private async open(key: string) {
@@ -322,6 +415,10 @@ export class Hub extends DurableObject<Env> {
       return this.publish();
     }
     if (msg.t === 'unqueue') return this.sit(ws, { name: seat.name });
+    if (msg.t === 'market') {
+      this.sit(ws, { ...seat, market: true });
+      return this.send(ws, { t: 'market', list: this.listings() });
+    }
 
     if (!seat.name) return this.send(ws, { t: 'error', code: 'signin', message: 'Sign in first.' });
 
@@ -340,6 +437,8 @@ export class Hub extends DurableObject<Env> {
       this.ctx.storage.sql.exec('UPDATE players SET crowns = crowns - ?, backs = ? WHERE key = ?', back.price, JSON.stringify([...owned, back.id]), seat.name);
       return this.welcome(ws, this.profile(seat.name));
     }
+
+    if (msg.t === 'sell' || msg.t === 'take' || msg.t === 'wear') return this.trade(ws, seat.name, msg);
 
     if (msg.t === 'config') {
       if (seat.name !== ADMIN) return;
@@ -412,7 +511,7 @@ export class Hub extends DurableObject<Env> {
     if (!validDeck(ONLINE_CTX, deck)) return this.send(ws, { t: 'error', code: 'deck', message: 'This deck cannot be played online.' });
     if (this.matches().some((m) => m.players.includes(name))) return this.send(ws, { t: 'error', code: 'gone', message: 'You are already in a match.' });
     // a back that was never bought is left behind
-    const back = backsOf(this.player(name)).includes(String(deck.back)) ? deck.back : undefined;
+    const back = this.backs(name).includes(String(deck.back)) ? deck.back : undefined;
     const clean: Deck = { kingId: deck.kingId, cards: [...deck.cards], back };
     const rival = this.sockets((s) => !!s.queued && s.name !== name)[0];
     if (!rival) {
@@ -432,6 +531,7 @@ export class Hub extends DurableObject<Env> {
       names: [a.name, b.name],
       mmr: [a.mmr, b.mmr],
       avatars: [a.avatar ?? '', b.avatar ?? ''],
+      titles: [a.title ?? '', b.title ?? ''],
     });
     this.tell(`🔵 **${this.shown(people[0])}** (${a.mmr}) vs 🔴 **${this.shown(people[1])}** (${b.mmr}) has started. Watch at https://crownnemesis.com`);
   }
@@ -451,6 +551,7 @@ export class Hub extends DurableObject<Env> {
       names: [me.name, botName(dice())],
       mmr: [me.mmr, mmrOf(skill.mu)],
       avatars: [me.avatar ?? '', ''],
+      titles: [me.title ?? '', ''],
       bot: 1,
     }, { side: 1, skill, at: 0 });
   }
@@ -459,7 +560,7 @@ export class Hub extends DurableObject<Env> {
   private async start(
     sockets: WebSocket[],
     players: [string, string],
-    setup: Pick<MatchSetup, 'decks' | 'names' | 'mmr' | 'avatars' | 'bot'>,
+    setup: Pick<MatchSetup, 'decks' | 'names' | 'mmr' | 'avatars' | 'titles' | 'bot'>,
     bot?: Match['bot'],
   ) {
     const id = random(6);
@@ -563,22 +664,24 @@ export class Hub extends DurableObject<Env> {
     // both are rated on what each was before the match
     const rows = m.players.map((k) => this.player(k));
     const skills = rows.map((r, i) => (i === m.bot?.side ? m.bot.skill : { mu: r.mu, sigma: r.sigma }));
-    const after = skills.map((s, i) => rate(s, skills[1 - i], i === winner, m.bot ? BOT_SHARE : 1));
+    const rated = skills.map((s, i) => rate(s, skills[1 - i], i === winner, m.bot ? BOT_SHARE : 1));
     const { rewards } = this.config();
     const played = reason === 'king' || reason === 'timeout' || m.setup.actions.length >= PLAYED;
     const gains: (Gain | undefined)[] = rows.map((r, i) => {
       if (!r) return undefined;
       const [wins, losses] = i === winner ? [1, 0] : [0, 1];
       const { purse, gain } = award(purseOf(r), rewards, i === winner, played, Date.now());
+      // a match thrown away before it got going is no step towards the season's rewards
+      const record = after(recordOf(r), i === winner && played, mmrOf(rated[i].mu));
       sql.exec(
-        'UPDATE players SET mu = ?, sigma = ?, wins = wins + ?, losses = losses + ?, season = ?, xp = ?, crowns = ?, day = ?, today = ? WHERE key = ?',
-        after[i].mu, after[i].sigma, wins, losses, purse.season, purse.xp, purse.crowns, purse.day, purse.today, r.key,
+        'UPDATE players SET mu = ?, sigma = ?, wins = wins + ?, losses = losses + ?, season = ?, xp = ?, crowns = ?, day = ?, today = ?, sgames = ?, swins = ?, peak = ? WHERE key = ?',
+        rated[i].mu, rated[i].sigma, wins, losses, purse.season, purse.xp, purse.crowns, purse.day, purse.today, record.games, record.wins, record.peak, r.key,
       );
       return gain;
     });
     sql.exec('DELETE FROM matches WHERE id = ?', m.id);
     this.games.delete(m.id);
-    const mmr = after.map((s, i) => (i === m.bot?.side ? (m.setup.mmr?.[i] ?? mmrOf(s.mu)) : mmrOf(s.mu))) as [number, number];
+    const mmr = rated.map((s, i) => (i === m.bot?.side ? (m.setup.mmr?.[i] ?? mmrOf(s.mu)) : mmrOf(s.mu))) as [number, number];
     if (!m.bot) this.tell(`🏆 **${this.shown(rows[winner].key)}** beat **${this.shown(rows[1 - winner].key)}** (+${mmr[winner] - (m.setup.mmr?.[winner] ?? mmr[winner])} MMR)`);
     for (const ws of this.sockets((s) => s.match === m.id)) {
       const seat = this.seat(ws);
@@ -595,6 +698,7 @@ export class Hub extends DurableObject<Env> {
       names: m.setup.names,
       mmr: m.setup.mmr,
       avatars: m.setup.avatars,
+      titles: m.setup.titles,
       turn: this.game(m).turn,
       watchers: this.sockets((s) => s.match === m.id && s.side === undefined).length,
     }));

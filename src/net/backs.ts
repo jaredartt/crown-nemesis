@@ -1,3 +1,5 @@
+import { readKey } from './ladder';
+
 /** Card backs sold for Crowns. They are drawn by the game itself (see scene/textures.ts). */
 export interface CardBack {
   id: string;
@@ -5,7 +7,8 @@ export interface CardBack {
   price: number; // Crowns, 0 for the one everybody has
   ink: string; // the field
   trim: string; // lines and emblem
-  pattern: 'crest' | 'lattice' | 'rays' | 'waves' | 'scales' | 'stars' | 'crown';
+  pattern: 'crest' | 'lattice' | 'rays' | 'waves' | 'scales' | 'stars' | 'crown' | 'season';
+  season?: number; // a season reward, never sold by the shop
 }
 
 export const CARD_BACKS: CardBack[] = [
@@ -18,4 +21,9 @@ export const CARD_BACKS: CardBack[] = [
   { id: 'regal', name: 'Regalia', price: 60, ink: '#f4efe6', trim: '#a87b1c', pattern: 'crown' },
 ];
 
-export const backOf = (id: string | undefined) => CARD_BACKS.find((b) => b.id === id) ?? CARD_BACKS[0];
+/** Each season has a design of its own, drawn in the colour of the league it was won at. */
+export function backOf(id: string | undefined): CardBack {
+  const reward = readKey(id);
+  if (reward) return { id: id!, name: `Season ${reward.season} · ${reward.league.name}`, price: 0, ink: '#171327', trim: reward.league.color, pattern: 'season', season: reward.season };
+  return CARD_BACKS.find((b) => b.id === id) ?? CARD_BACKS[0];
+}

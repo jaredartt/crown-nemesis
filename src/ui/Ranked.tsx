@@ -11,6 +11,7 @@ import { AvatarButton } from './Avatar';
 import { Art } from './CardFace';
 import { Page } from './Pages';
 import { RankLine } from './Rank';
+import { Title } from './Title';
 
 export function Ranked() {
   const { me, searching, connected, notice, returned } = useNet();
@@ -41,6 +42,7 @@ export function Ranked() {
               <AvatarButton fallback={deck.kingId} />
               <div className="who">
                 <h2>{me.name}</h2>
+                <Title id={me.title} />
                 <small>
                   {me.wins} won · {me.losses} lost
                 </small>
@@ -50,7 +52,7 @@ export function Ranked() {
                 <small>MMR</small>
               </div>
             </header>
-            <RankLine mmr={me.mmr} played={me.wins + me.losses} />
+            <RankLine mmr={me.mmr} played={me.record.games} />
 
             <div className="pills">
               <small>Your deck</small>

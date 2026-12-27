@@ -6,6 +6,7 @@ import type { SignInReturn } from './oauth';
 import {
   CARDS_VERSION, type Account, type ClientMessage, type Deck, type LiveMatch, type ServerMessage,
 } from './protocol';
+import type { Listing } from './ladder';
 import type { GameConfig } from './settings';
 
 interface NetState {
@@ -16,9 +17,10 @@ interface NetState {
   matches: LiveMatch[];
   notice: string; // the last thing the server complained about
   returned: SignInReturn | null; // back from Google or Discord, and a player name is still needed
+  market: Listing[]; // season rewards players have up for sale
 }
 
-export const useNet = create<NetState>(() => ({ connected: false, me: null, searching: false, since: 0, matches: [], notice: '', returned: null }));
+export const useNet = create<NetState>(() => ({ connected: false, me: null, searching: false, since: 0, matches: [], notice: '', returned: null, market: [] }));
 const set = useNet.setState;
 
 type MatchMessage = Extract<ServerMessage, { t: 'start' | 'watching' | 'action' | 'resync' | 'over' | 'chat' }>;
@@ -54,6 +56,7 @@ export function connect() {
     if (socket !== ws) return;
     const msg = JSON.parse(e.data) as ServerMessage;
     if (msg.t === 'config') useApp.setState({ config: msg.config });
+    else if (msg.t === 'market') set({ market: msg.list });
     else if (msg.t === 'welcome') {
       set({ me: msg.me, connected: true });
       useApp.setState({ config: msg.config });
@@ -88,7 +91,7 @@ export function send(msg: ClientMessage) {
   if (msg.t === 'list' || msg.t === 'watch') following = msg;
   if (msg.t === 'leave') following = null;
   if (socket && ready) return socket.send(JSON.stringify(msg));
-  if (msg.t === 'queue' || msg.t === 'list' || msg.t === 'watch' || msg.t === 'avatar' || msg.t === 'buy' || msg.t === 'config') waiting.push(msg);
+  if (msg.t === 'queue' || msg.t === 'list' || msg.t === 'watch' || msg.t === 'avatar' || msg.t === 'buy' || msg.t === 'config' || msg.t === 'market' || msg.t === 'sell' || msg.t === 'take' || msg.t === 'wear') waiting.push(msg);
   connect();
 }
 

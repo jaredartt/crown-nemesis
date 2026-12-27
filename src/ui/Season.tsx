@@ -6,6 +6,10 @@ import { online } from '../net/config';
 import { DAILY_CROWNS, XP_LOSS, XP_PER_LEVEL, XP_WIN, current, levelOf, seasonEnd, seasonOf } from '../net/season';
 import { MAX_LEVEL } from '../net/settings';
 import { useApp } from '../store/app';
+import { REWARD_WINS, rewardKey } from '../net/ladder';
+import { leagueOf } from '../net/mmr';
+import { Back } from './Back';
+import { Title } from './Title';
 import { Page } from './Pages';
 
 export function Season() {
@@ -30,6 +34,11 @@ export function Season() {
   }, [level, rewards]);
 
   const next = rewards.find((r) => r.level > level);
+  const record = me && me.record.season === season ? me.record : null;
+  const wins = Math.min(REWARD_WINS, record?.wins ?? 0);
+  // the colour they would come in as things stand
+  const prize = rewardKey(season, leagueOf(record?.peak ?? 0));
+  const ends = new Date(seasonEnd(season)).toLocaleDateString('en', { month: 'long', day: 'numeric', timeZone: 'UTC' });
   return (
     <Page title={`Season ${season}`}>
       <div className="empty season">
@@ -62,6 +71,21 @@ export function Season() {
           Ranked only: a win gives {XP_WIN} XP and 1 Crown, a loss {XP_LOSS} XP. Up to {DAILY_CROWNS} Crowns a day from wins
           {purse ? ` (${purse.today} today)` : ''}. Levels start again each season; your Crowns stay.
         </p>
+        <section className="reward-card">
+          <Back id={prize} />
+          <div>
+            <h3>Season {season} rewards</h3>
+            <p>
+              A card back and the title <Title id={prize} />, in the colour of your best league this season.
+            </p>
+            <div className="xp" role="progressbar" aria-label="Ranked wins towards the season rewards" aria-valuemin={0} aria-valuemax={REWARD_WINS} aria-valuenow={wins}>
+              <i style={{ width: `${(wins / REWARD_WINS) * 100}%` }} />
+            </div>
+            <small>
+              {wins >= REWARD_WINS ? 'Earned. They arrive' : `${wins} / ${REWARD_WINS} ranked wins. They arrive`} on {ends}. Never given again.
+            </small>
+          </div>
+        </section>
         {!me && online && !hasSession() && (
           <button className="btn primary" onClick={() => go('ranked')}>
             Sign in to start <IconArrowRight />

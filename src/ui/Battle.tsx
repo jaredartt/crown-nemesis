@@ -4,6 +4,7 @@ import {
   IconCrown, IconArrowRight,
 } from '@tabler/icons-react';
 import { LESSONS } from '../store/tutorial';
+import { Title } from './Title';
 import { useEffect, useRef, useState } from 'react';
 import { describeAbility } from '../engine/describe';
 import { cardOf, maxLife, stat, statusesOf, unitById } from '../engine/query';
@@ -356,7 +357,7 @@ function Change({ mmr, delta, bot }: { mmr: number; delta: number; bot: boolean 
       <p className="change">
         MMR {mmr} <b className={delta >= 0 ? 'up' : 'down'}>{delta >= 0 ? '+' : ''}{delta}</b>
       </p>
-      {me && <RankLine mmr={mmr} played={me.wins + me.losses} />}
+      {me && <RankLine mmr={mmr} played={me.record.games} />}
       {bot && <p className="fine">Against a bot, so it counts for half.</p>}
     </>
   );
@@ -450,6 +451,7 @@ function KingBar({ side }: { side: Side }) {
             <span>{online.names[side]}</span>
             <span className="of">· {kingCard.name}</span>
             <small>{online.mmr[side]}</small>
+            <Title id={online.titles[side]} />
           </h3>
         ) : (
           <h3>

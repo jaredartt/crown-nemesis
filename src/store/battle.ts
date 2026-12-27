@@ -75,6 +75,7 @@ export interface OnlineMatch {
   mmr: [number, number];
   bot: boolean; // the other chair is a computer
   avatars: [string, string];
+  titles: [string, string];
   ended: { reason: OverReason; delta: number; gain?: Gain } | null;
 }
 
@@ -337,7 +338,7 @@ function startOnline(match: MatchSetup, side: Side | null) {
   stage.backs = pair(match.decks).map((d) => d.back);
   stage.turnText = side === null ? [`${names[0]}'s turn`, `${names[1]}'s turn`] : ['Your turn', "Rival's turn"];
   void stage.prepare();
-  const online = { match: match.match, side, names, mmr: pair(match.mmr), bot: match.bot !== undefined, avatars: pair(match.avatars ?? ['', '']), ended: null };
+  const online = { match: match.match, side, names, mmr: pair(match.mmr), bot: match.bot !== undefined, avatars: pair(match.avatars ?? ['', '']), titles: pair(match.titles ?? ['', '']), ended: null };
   set({ ...initial(), ctx, online, chat: (match.chat ?? []).map(viewed) });
   if (side === null) stopClock();
   else startClock();

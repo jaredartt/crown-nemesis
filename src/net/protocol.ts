@@ -5,13 +5,14 @@
 import { DEFAULT_LIBRARY } from '../data/cards';
 import { DEFAULT_RULES } from '../engine/rules';
 import type { Action, Ctx, Side } from '../engine/types';
+import type { Item, Listing, SeasonRecord } from './ladder';
 import type { Gain, Purse } from './season';
 import type { Board, GameConfig } from './settings';
 
 /** Online matches are always played with the published cards, never with Workshop edits. */
 export const ONLINE_CTX: Ctx = { lib: DEFAULT_LIBRARY, rules: DEFAULT_RULES };
 
-const PROTOCOL = 4; // raise when the messages below change shape
+const PROTOCOL = 5; // raise when the messages below change shape
 
 /** Changes whenever a card, a rule or a message does, so two different builds never play each other. */
 export const CARDS_VERSION = (() => {
@@ -44,7 +45,10 @@ export interface Account {
   linked?: Provider[]; // other ways this player can sign in
   avatar?: string; // a card id
   purse: Purse; // season level, Crowns
-  backs: string[]; // card backs bought
+  backs: string[]; // every card back they hold, bought or won
+  record: SeasonRecord; // this season's ranked matches
+  items: Item[]; // season rewards, which can be traded
+  title?: string; // the one they wear, as in `s1-gold`
 }
 
 export interface LiveMatch {
@@ -52,6 +56,7 @@ export interface LiveMatch {
   names: [string, string];
   mmr: [number, number];
   avatars?: [string, string];
+  titles?: [string, string];
   turn: number;
   watchers: number;
 }
@@ -66,6 +71,7 @@ export interface MatchSetup {
   bot?: Side; // the chair a computer sits in
   chat?: ChatLine[]; // said so far, when joining late
   avatars?: [string, string]; // card ids, empty when never chosen
+  titles?: [string, string]; // season titles worn, empty when none
   actions: Action[]; // empty for a new match, the story so far when joining late
 }
 
@@ -85,6 +91,10 @@ export type ClientMessage =
   | { t: 'unqueue' }
   | { t: 'avatar'; card: string }
   | { t: 'buy'; back: string }
+  | { t: 'market' } // what players have up for sale
+  | { t: 'sell'; item: number; price: number | null } // your own; null takes it down again
+  | { t: 'take'; item: number; price: number } // buy it at the price you saw
+  | { t: 'wear'; title: string } // empty for none
   | { t: 'action'; match: string; n: number; action: Action }
   | { t: 'resign'; match: string }
   | { t: 'chat'; match: string; text: string }
@@ -97,6 +107,7 @@ export type ServerMessage =
   | { t: 'welcome'; me: Account | null; config: GameConfig }
   | { t: 'config'; config: GameConfig }
   | { t: 'queued' }
+  | { t: 'market'; list: Listing[] }
   | ({ t: 'start'; side: Side } & MatchSetup)
   | ({ t: 'watching' } & MatchSetup)
   | { t: 'action'; match: string; n: number; action: Action }
@@ -104,4 +115,4 @@ export type ServerMessage =
   | { t: 'over'; match: string; winner: Side; reason: OverReason; mmr: [number, number]; gain?: Gain } // gain: yours, if you played
   | { t: 'chat'; match: string; line: ChatLine }
   | { t: 'matches'; list: LiveMatch[] }
-  | { t: 'error'; code: 'version' | 'deck' | 'signin' | 'gone'; message: string };
+  | { t: 'error'; code: 'version' | 'deck' | 'signin' | 'gone' | 'market'; message: string };

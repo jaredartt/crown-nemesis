@@ -5,7 +5,8 @@
 import { IconArrowLeft, IconCheck, IconCopyPlus, IconEraser, IconPlus, IconSearch, IconTrash, IconWand, IconX } from '@tabler/icons-react';
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { randomDeck } from '../engine/ai';
-import { CARD_BACKS } from '../net/backs';
+import { CARD_BACKS, backOf } from '../net/backs';
+import { readKey } from '../net/ladder';
 import { connect, hasSession, useNet } from '../net/client';
 import { online } from '../net/config';
 import type { CardDef, CardType, Ctx } from '../engine/types';
@@ -199,8 +200,7 @@ export function DeckBuilder() {
 
         <div className="deck-backs" role="radiogroup" aria-label="Card back">
           <small>Card back</small>
-          {CARD_BACKS.map((back) => {
-            if (back.price && !me?.backs.includes(back.id)) return null;
+          {[...CARD_BACKS.filter((b) => !b.price || me?.backs.includes(b.id)), ...[...new Set(me?.backs.filter((id) => readKey(id)))].map(backOf)].map((back) => {
             const on = (deck.back ?? CARD_BACKS[0].id) === back.id;
             return (
               <button key={back.id} role="radio" aria-checked={on} aria-label={back.name} title={back.name} className={on ? 'on' : ''} onClick={() => save({ back: back.id })}>
