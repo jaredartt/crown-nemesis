@@ -8,6 +8,7 @@ import { online } from '../net/config';
 import { DISCORD_INVITE } from '../net/oauth';
 import { currentCtx, deckProblem, isAdmin, useApp } from '../store/app';
 import { startBattle } from '../store/battle';
+import { Avatar } from './Avatar';
 
 type Panel = 'root' | 'play' | 'bots';
 
@@ -20,11 +21,13 @@ const LEVELS: [Difficulty, string][] = [
 const INTRO: Record<Panel, string> = { root: '', play: 'Who do you want to face?', bots: 'How hard should the bot be?' };
 
 export function Menu() {
-  const { go, decks, activeDeck, openSettings, difficulty, setDifficulty, player } = useApp();
+  const { go, decks, activeDeck, openSettings, openAccount, difficulty, setDifficulty, player, avatar } = useApp();
   const [panel, setPanel] = useState<Panel>('root');
   const [hint, setHint] = useState('');
   const deck = decks.find((d) => d.id === activeDeck) ?? decks[0];
-  const problem = deckProblem(currentCtx(), deck);
+  const ctx = currentCtx();
+  const problem = deckProblem(ctx, deck);
+  const picture = ctx.lib[avatar] ?? ctx.lib[deck.kingId];
 
   const open = (next: Panel) => {
     setHint('');
@@ -125,7 +128,17 @@ export function Menu() {
             </button>
           </>
         )}
-        <small>{problem ? `${deck.name}: ${problem}` : `${player ? `${player} · ` : ''}Playing with ${deck.name}`}</small>
+        {player ? (
+          <button className="profile" onClick={() => openAccount(true)} aria-label="Your profile" {...tip('Your name and profile picture.')}>
+            {picture && <Avatar card={picture} />}
+            <span>
+              <b>{player}</b>
+              <small>{problem ? `${deck.name}: ${problem}` : `Playing with ${deck.name}`}</small>
+            </span>
+          </button>
+        ) : (
+          <small>Playing with {deck.name}</small>
+        )}
       </nav>
     </div>
   );

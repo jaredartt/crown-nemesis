@@ -12,6 +12,7 @@ import {
   cancel, canSwap, chooseMenu, clearPinned, clickHand, confirm, endDrag, endTurn, holdCard, hoverHand, leaveBattle, menuOptions, moveDrag, pressSwap,
   refresh, releaseHold, startBattle, startDrag, TURN_WARNING, useBattle,
 } from '../store/battle';
+import { Avatar } from './Avatar';
 import { Art, CardFace } from './CardFace';
 import { rich } from './marks';
 import { History } from './History';
@@ -362,6 +363,7 @@ function Result() {
 
 function KingBar({ side }: { side: Side }) {
   const { shown, ctx, online } = useBattle();
+  const mine = useApp((s) => s.avatar);
   const king = shown?.units.find((u) => u.owner === side && cardOf(ctx, u).type === 'king');
   const kingCard = shown ? ctx.lib[shown.players[side].kingId] : null;
   if (!shown || !kingCard) return null;
@@ -369,7 +371,7 @@ function KingBar({ side }: { side: Side }) {
   const life = king ? king.life : shown.phase === 'placeKing' ? max : 0;
   return (
     <div className={`king-bar side-${side}`}>
-      <Art card={kingCard} crop={kingCard.art.token} ratio={1} className="portrait" />
+      <Avatar card={ctx.lib[online ? online.avatars[side] : side === 0 ? mine : ''] ?? kingCard} className="portrait" />
       <div>
         <h3>
           {online ? online.names[side] : side === 0 ? 'You' : 'Rival'} · {kingCard.name}

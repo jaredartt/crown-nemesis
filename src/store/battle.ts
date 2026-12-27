@@ -58,6 +58,7 @@ export interface OnlineMatch {
   side: Side | null; // the chair you sit in on the server; null when watching
   names: [string, string]; // bottom of the board, top
   ratings: [number, number];
+  avatars: [string, string];
   ended: { reason: OverReason; delta: number } | null;
 }
 
@@ -250,7 +251,7 @@ function startOnline(match: MatchSetup, side: Side | null) {
   stage.duels = app.duels;
   stage.turnText = side === null ? [`${names[0]}'s turn`, `${names[1]}'s turn`] : ['Your turn', `${names[1]}'s turn`];
   void stage.prepare();
-  set({ ...initial(), ctx: ONLINE_CTX, online: { match: match.match, side, names, ratings: pair(match.ratings), ended: null } });
+  set({ ...initial(), ctx: ONLINE_CTX, online: { match: match.match, side, names, ratings: pair(match.ratings), avatars: pair(match.avatars ?? ['', '']), ended: null } });
   if (side === null) stopClock();
   else startClock();
   stage.setMode('battle');

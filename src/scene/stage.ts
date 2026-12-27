@@ -135,7 +135,7 @@ export class Stage {
     const sky = this.sky.load();
     // effects arrive in their own time; nothing waits for them
     void this.fx.load();
-    const gltf = await new GLTFLoader().loadAsync('models/environment.glb', (e) => onProgress(e.total ? e.loaded / e.total : 0.5));
+    const gltf = await new GLTFLoader().loadAsync('models/environment.glb', (e) => onProgress(Math.min(1, e.loaded / __MODEL_BYTES__)));
     gltf.scene.traverse((o) => {
       if (o instanceof THREE.Mesh) {
         o.castShadow = true;

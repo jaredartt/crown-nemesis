@@ -6,6 +6,7 @@ import { NAMES, PROVIDERS, startSignIn, type SignInReturn } from '../net/oauth';
 import { ONLINE_CTX, validDeck } from '../net/protocol';
 import { useApp } from '../store/app';
 import { NAME_RULE } from './Account';
+import { AvatarButton } from './Avatar';
 import { Art } from './CardFace';
 import { Page } from './Pages';
 
@@ -35,7 +36,8 @@ export function Ranked() {
         ) : (
           <div className="sheet lobby">
             <header>
-              <div>
+              <AvatarButton fallback={deck.kingId} />
+              <div className="who">
                 <h2>{me.name}</h2>
                 <small>
                   {me.wins} won · {me.losses} lost
@@ -48,6 +50,7 @@ export function Ranked() {
             </header>
 
             <div className="pills">
+              <small>Your deck</small>
               {decks.map((d) => (
                 <button key={d.id} className={`pill ${d.id === deck.id ? 'on' : ''}`} disabled={searching} onClick={() => selectDeck(d.id)}>
                   {d.name}

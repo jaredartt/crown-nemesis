@@ -1,5 +1,6 @@
 /** The line to the game server: signing in, finding a rival, watching. Reconnects by itself. */
 import { create } from 'zustand';
+import { useApp } from '../store/app';
 import { SERVER, online } from './config';
 import type { SignInReturn } from './oauth';
 import {
@@ -52,6 +53,10 @@ export function connect() {
     const msg = JSON.parse(e.data) as ServerMessage;
     if (msg.t === 'welcome') {
       set({ me: msg.me, connected: true });
+      // the account's picture follows you to any device; a choice made before there was one is kept
+      const mine = useApp.getState().avatar;
+      if (msg.me?.avatar) useApp.setState({ avatar: msg.me.avatar });
+      else if (msg.me && mine) ws.send(JSON.stringify({ t: 'avatar', card: mine } satisfies ClientMessage));
       if (!ready) {
         ready = true;
         if (following && !waiting.some((m) => m.t === following!.t)) waiting.unshift(following);
@@ -79,7 +84,7 @@ export function send(msg: ClientMessage) {
   if (msg.t === 'list' || msg.t === 'watch') following = msg;
   if (msg.t === 'leave') following = null;
   if (socket && ready) return socket.send(JSON.stringify(msg));
-  if (msg.t === 'queue' || msg.t === 'list' || msg.t === 'watch') waiting.push(msg);
+  if (msg.t === 'queue' || msg.t === 'list' || msg.t === 'watch' || msg.t === 'avatar') waiting.push(msg);
   connect();
 }
 
@@ -142,6 +147,12 @@ export function signOut() {
   localStorage.removeItem(KEY);
   set({ me: null, searching: false });
   reconnect();
+}
+
+/** Choose your profile picture, here and, when signed in, on your account. */
+export function chooseAvatar(card: string) {
+  useApp.getState().setAvatar(card);
+  if (online && hasSession()) send({ t: 'avatar', card });
 }
 
 export const findMatch = (deck: Deck) => {

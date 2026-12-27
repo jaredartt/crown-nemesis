@@ -3,6 +3,8 @@ import { IconEye } from '@tabler/icons-react';
 import { useEffect } from 'react';
 import { online } from '../net/config';
 import { connect, send, useNet } from '../net/client';
+import { ONLINE_CTX } from '../net/protocol';
+import { Avatar } from './Avatar';
 import { Page } from './Pages';
 
 export function Watch() {
@@ -29,10 +31,12 @@ export function Watch() {
               <li key={m.id}>
                 <div>
                   <span>
+                    <Face id={m.avatars?.[0]} />
                     <b>{m.names[0]}</b> <small>{m.ratings[0]}</small>
                   </span>
                   <i>vs</i>
                   <span>
+                    <Face id={m.avatars?.[1]} />
                     <b>{m.names[1]}</b> <small>{m.ratings[1]}</small>
                   </span>
                 </div>
@@ -52,3 +56,6 @@ export function Watch() {
     </Page>
   );
 }
+
+/** A player's picture, or nothing if they never chose one. */
+const Face = ({ id }: { id?: string }) => (id && ONLINE_CTX.lib[id] ? <Avatar card={ONLINE_CTX.lib[id]} /> : null);

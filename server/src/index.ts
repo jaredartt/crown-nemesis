@@ -83,7 +83,9 @@ interface Match {
   away: [number, number]; // when each player vanished, 0 while connected
 }
 
-type PlayerRow = { key: string; name: string; salt: string; hash: string; rating: number; wins: number; losses: number };
+type PlayerRow = { key: string; name: string; salt: string; hash: string; rating: number; wins: number; losses: number; avatar: string | null };
+
+const NEW_PLAYER = 'INSERT INTO players (key, name, salt, hash, rating, wins, losses) VALUES (?, ?, ?, ?, 1000, 0, 0)';
 
 const hex = (b: ArrayBuffer | Uint8Array) => [...new Uint8Array(b as ArrayBuffer)].map((x) => x.toString(16).padStart(2, '0')).join('');
 const random = (n: number) => hex(crypto.getRandomValues(new Uint8Array(n)));
@@ -106,6 +108,8 @@ export class Hub extends DurableObject<Env> {
     sql.exec(`CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, key TEXT, created INTEGER)`);
     sql.exec(`CREATE TABLE IF NOT EXISTS matches (id TEXT PRIMARY KEY, data TEXT)`);
     sql.exec(`CREATE TABLE IF NOT EXISTS identities (id TEXT PRIMARY KEY, key TEXT)`);
+    // added after the first players signed up
+    if (!sql.exec('SELECT * FROM players LIMIT 0').columnNames.includes('avatar')) sql.exec('ALTER TABLE players ADD COLUMN avatar TEXT');
   }
 
   // ── accounts
@@ -121,7 +125,7 @@ export class Hub extends DurableObject<Env> {
       .exec<{ id: string }>('SELECT id FROM identities WHERE key = ?', key)
       .toArray()
       .map((r) => r.id.split(':')[0] as Provider);
-    return { name: p.name, rating: p.rating, wins: p.wins, losses: p.losses, linked };
+    return { name: p.name, rating: p.rating, wins: p.wins, losses: p.losses, linked, avatar: p.avatar ?? '' };
   }
 
   private async open(key: string) {
@@ -155,7 +159,7 @@ export class Hub extends DurableObject<Env> {
     const key = name.toLowerCase();
     if (this.player(key)) return { error: 'That name is taken.' };
     // no password: the hash is left empty, which no password can match
-    sql.exec('INSERT INTO players VALUES (?, ?, ?, ?, 1000, 0, 0)', key, name, '', '');
+    sql.exec(NEW_PLAYER, key, name, '', '');
     sql.exec('INSERT INTO identities VALUES (?, ?)', identity, key);
     return this.open(key);
   }
@@ -196,7 +200,7 @@ export class Hub extends DurableObject<Env> {
       const salt = random(16);
       const hash = await derive(password, salt);
       if (this.player(key)) return { error: 'That name is taken.' };
-      this.ctx.storage.sql.exec('INSERT INTO players VALUES (?, ?, ?, ?, 1000, 0, 0)', key, name, salt, hash);
+      this.ctx.storage.sql.exec(NEW_PLAYER, key, name, salt, hash);
       row = this.player(key);
     } else if (!row || (await derive(password, row.salt)) !== row.hash) return { error: 'Wrong name or password.' };
     return this.open(key);
@@ -273,6 +277,13 @@ export class Hub extends DurableObject<Env> {
     if (msg.t === 'unqueue') return this.sit(ws, { name: seat.name });
 
     if (!seat.name) return this.send(ws, { t: 'error', code: 'signin', message: 'Sign in first.' });
+
+    if (msg.t === 'avatar') {
+      const card = String(msg.card);
+      if (!Object.hasOwn(ONLINE_CTX.lib, card)) return;
+      this.ctx.storage.sql.exec('UPDATE players SET avatar = ? WHERE key = ?', card, seat.name);
+      return this.send(ws, { t: 'welcome', me: this.profile(seat.name) });
+    }
 
     if (msg.t === 'queue') return this.queue(ws, seat.name, msg.deck, String(msg.version));
 
@@ -356,6 +367,7 @@ export class Hub extends DurableObject<Env> {
         decks: [theirs.queued!, clean],
         names: [profiles[0].name, profiles[1].name],
         ratings: [profiles[0].rating, profiles[1].rating],
+        avatars: [profiles[0].avatar ?? '', profiles[1].avatar ?? ''],
         actions: [],
       },
       deadline: Date.now() + TURN_MS,
@@ -422,6 +434,7 @@ export class Hub extends DurableObject<Env> {
       id: m.id,
       names: m.setup.names,
       ratings: m.setup.ratings,
+      avatars: m.setup.avatars,
       turn: this.game(m).turn,
       watchers: this.sockets((s) => s.match === m.id && s.side === undefined).length,
     }));

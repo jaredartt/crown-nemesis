@@ -2,11 +2,13 @@
 import { IconArrowRight, IconX } from '@tabler/icons-react';
 import { useState } from 'react';
 import { useApp } from '../store/app';
+import { AvatarButton } from './Avatar';
 
 export const NAME_RULE = /^[A-Za-z0-9_]{3,16}$/;
 
 export function Account() {
-  const { player, setPlayer, openAccount } = useApp();
+  const { player, setPlayer, openAccount, decks, activeDeck } = useApp();
+  const deck = decks.find((d) => d.id === activeDeck) ?? decks[0];
   const [name, setName] = useState(player);
   const ok = NAME_RULE.test(name);
 
@@ -22,7 +24,7 @@ export function Account() {
         }}
       >
         <header>
-          <h2>{player ? 'Your name' : 'Welcome'}</h2>
+          <h2>{player ? 'Your profile' : 'Welcome'}</h2>
           {player && (
             <button type="button" className="icon-btn" onClick={() => openAccount(false)} title="Close">
               <IconX />
@@ -30,6 +32,7 @@ export function Account() {
           )}
         </header>
         <p>{player ? 'Choose the name other players will see.' : 'Choose a player name to start.'}</p>
+        {player && <AvatarButton fallback={deck.kingId} large />}
         <input
           className="field"
           value={name}

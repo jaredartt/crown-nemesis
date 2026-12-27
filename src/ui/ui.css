@@ -82,7 +82,7 @@ svg { width: 1.1em; height: 1.1em; flex: none; }
 }
 .loading h1 { font-size: clamp(1.6rem, 6vw, 2.8rem); letter-spacing: 0.14em; text-transform: uppercase; }
 .loading p { font-size: 0.8rem; color: var(--mute); }
-.progress { width: min(360px, 70vw); height: 8px; background: rgba(255, 255, 255, 0.14); transform: skewX(-30deg); }
+.progress { width: min(360px, 70vw); height: 8px; background: rgba(255, 255, 255, 0.14); transform: skewX(-30deg); overflow: hidden; }
 .progress div { height: 100%; background: var(--blue); transition: width 0.4s var(--ease); }
 .emblem { position: relative; width: 74px; height: 74px; }
 .emblem i { position: absolute; inset: 0; border: 2px solid var(--white); transform: rotate(45deg); animation: turn 2.6s var(--ease) infinite; }
@@ -520,7 +520,7 @@ ul { list-style: none; }
 
 /* ───────── online: ranked lobby, live matches */
 .lobby { width: min(420px, 100%); text-align: left; }
-.lobby > header { align-items: flex-start; }
+.lobby > header { align-items: flex-start; gap: 10px; }
 .lobby .rating { display: flex; flex-direction: column; align-items: flex-end; line-height: 1; }
 .lobby .rating b { font-family: var(--title); font-weight: 500; font-size: 2.1rem; color: var(--blue); }
 .lobby .pill { background: var(--paper); }
@@ -725,3 +725,28 @@ ul { list-style: none; }
 .turn-clock b { min-width: 2ch; text-align: right; font-weight: 400; font-size: 0.85rem; }
 .turn-clock.urgent i { background: var(--red); }
 .turn-clock.urgent b { color: #ff8ba0; }
+
+/* ───────── profile pictures */
+.avatar { flex: none; width: 44px; height: 44px; clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
+.avatar-button { position: relative; flex: none; align-self: center; padding: 0; transition: transform 0.25s var(--ease); }
+.avatar-button:hover { transform: scale(1.06); }
+.avatar-button .avatar { width: 68px; height: 68px; }
+.avatar-button.large .avatar { width: 108px; height: 108px; }
+.avatar-button i { position: absolute; right: 2px; bottom: 2px; display: grid; place-items: center; width: 24px; height: 24px; color: var(--white); background: var(--blue); clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
+.avatar-button i svg { width: 12px; height: 12px; }
+.lobby > header .who { flex: 1; min-width: 0; align-self: center; }
+.lobby > header .rating { align-self: center; }
+.lobby > header h2 { overflow: hidden; text-overflow: ellipsis; }
+.lobby .pills > small { width: 100%; }
+.picker { z-index: 18; }
+.faces { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 6px; }
+.faces button { display: grid; place-items: center; aspect-ratio: 1; padding: 0; background: #d5cfdc; clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); transition: background 0.2s, transform 0.25s var(--ease); }
+.faces button:hover { transform: scale(1.08); }
+.faces button.on { background: var(--blue); }
+.faces button.on .avatar { width: calc(100% - 10px); }
+.faces .avatar { width: calc(100% - 4px); height: auto; aspect-ratio: 1; }
+.menu nav .profile { display: flex; align-items: center; gap: 10px; align-self: flex-start; padding: 4px 8px 4px 0; text-align: left; color: var(--white); }
+.menu nav .profile span { display: flex; flex-direction: column; }
+.menu nav .profile b { font-weight: 400; font-size: 0.9rem; }
+.menu nav .profile small { padding-left: 0; }
+.live li .avatar { display: inline-block; width: 28px; height: 28px; margin-right: 6px; vertical-align: middle; align-self: center; }

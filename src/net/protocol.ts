@@ -37,12 +37,14 @@ export interface Account {
   wins: number;
   losses: number;
   linked?: Provider[]; // other ways this player can sign in
+  avatar?: string; // a card id
 }
 
 export interface LiveMatch {
   id: string;
   names: [string, string];
   ratings: [number, number];
+  avatars?: [string, string];
   turn: number;
   watchers: number;
 }
@@ -53,6 +55,7 @@ export interface MatchSetup {
   decks: [Deck, Deck];
   names: [string, string];
   ratings: [number, number];
+  avatars?: [string, string]; // card ids, empty when never chosen
   actions: Action[]; // empty for a new match, the story so far when joining late
 }
 
@@ -62,6 +65,7 @@ export type ClientMessage =
   | { t: 'hello'; token: string | null }
   | { t: 'queue'; deck: Deck; version: string }
   | { t: 'unqueue' }
+  | { t: 'avatar'; card: string }
   | { t: 'action'; match: string; n: number; action: Action }
   | { t: 'resign'; match: string }
   | { t: 'list' }

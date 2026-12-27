@@ -6,6 +6,7 @@ import { attachStage } from '../store/battle';
 import { connect, finishSignIn, hasSession } from '../net/client';
 import { takeReturn } from '../net/oauth';
 import { Account } from './Account';
+import { AvatarPicker } from './Avatar';
 import { Battle } from './Battle';
 import { DeckBuilder } from './DeckBuilder';
 import { STATUS_ICONS } from './icons';
@@ -20,7 +21,7 @@ import { Workshop } from './Workshop';
 
 export function App() {
   const screen = useApp((s) => s.screen);
-  const { settingsOpen, tutorialOpen, accountOpen, player } = useApp();
+  const { settingsOpen, tutorialOpen, accountOpen, avatarOpen, player } = useApp();
   const host = useRef<HTMLDivElement>(null);
   const [stage, setStage] = useState<Stage | null>(null);
   const [progress, setProgress] = useState(0);
@@ -110,6 +111,7 @@ export function App() {
       {screen === 'ranked' && <Ranked />}
       {settingsOpen && <Settings />}
       {screen === 'menu' && (!player || accountOpen) && <Account />}
+      {avatarOpen && <AvatarPicker />}
       {tutorialOpen && <Tutorial />}
       <Update />
     </>
@@ -117,6 +119,7 @@ export function App() {
 }
 
 function Loading({ progress, failed }: { progress: number; failed: string | null }) {
+  const percent = Math.round(Math.min(1, progress) * 100);
   return (
     <div className="loading">
       <div className="emblem">
@@ -124,10 +127,10 @@ function Loading({ progress, failed }: { progress: number; failed: string | null
         <i />
       </div>
       <h1>Crown Nemesis</h1>
-      <div className="progress" role="progressbar" aria-valuenow={Math.round(progress * 100)}>
-        <div style={{ width: `${progress * 100}%` }} />
+      <div className="progress" role="progressbar" aria-valuenow={percent}>
+        <div style={{ width: `${percent}%` }} />
       </div>
-      <p>{failed ?? `${Math.round(progress * 100)}%`}</p>
+      <p>{failed ?? `${percent}%`}</p>
     </div>
   );
 }

@@ -36,6 +36,10 @@ interface AppState {
   openSettings: (open: boolean) => void;
   player: string; // this player's name, empty until they make an account
   accountOpen: boolean;
+  avatar: string; // the card whose art is your profile picture; empty shows your king
+  avatarOpen: boolean;
+  setAvatar: (card: string) => void;
+  openAvatar: (open: boolean) => void;
   tutorialOpen: boolean;
   setPlayer: (name: string) => void;
   openAccount: (open: boolean) => void;
@@ -86,6 +90,10 @@ export const useApp = create<AppState>()(
       openSettings: (settingsOpen) => set({ settingsOpen }),
       player: '',
       accountOpen: false,
+      avatar: '',
+      avatarOpen: false,
+      setAvatar: (avatar) => set({ avatar, avatarOpen: false }),
+      openAvatar: (avatarOpen) => set({ avatarOpen, settingsOpen: false }),
       tutorialOpen: false,
       // whoever has just made an account is shown around
       setPlayer: (player) => set((s) => ({ player, accountOpen: false, tutorialOpen: s.tutorialOpen || !s.player })),
@@ -154,7 +162,7 @@ export const useApp = create<AppState>()(
           }
         },
       })),
-      partialize: ({ edits, rules, decks, activeDeck, duels, danger, difficulty, fancy, halfRate, volumes, player }) => ({ edits, rules, decks, activeDeck, duels, danger, difficulty, fancy, halfRate, volumes, player }),
+      partialize: ({ edits, rules, decks, activeDeck, duels, danger, difficulty, fancy, halfRate, volumes, player, avatar }) => ({ edits, rules, decks, activeDeck, duels, danger, difficulty, fancy, halfRate, volumes, player, avatar }),
       merge: (saved, current) => {
         const data = (saved ?? {}) as Partial<AppState>;
         return { ...current, ...data, rules: { ...DEFAULT_RULES, ...data.rules } };
