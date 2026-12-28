@@ -53,7 +53,7 @@ export type Selection =
   | {
       kind: 'unit';
       uid: number;
-      mode: 'move' | 'menu' | 'attack' | 'ability' | 'protect';
+      mode: 'move' | 'walk' | 'menu' | 'attack' | 'ability' | 'protect'; // 'walk' is 'move' with the orders put away
       to: Tile; // where it will act from
       target: number | null; // locked unit
       also?: number | null; // the second one, for abilities that take two
@@ -865,8 +865,10 @@ export function menuOptions() {
   const { state: s, unit } = standing(selection);
   const ab = cardOf(ctx, unit).ability;
   const opts = abilityOptions(ctx, s, unit);
+  const real = unitById(state, selection.uid)!;
   return {
     unit,
+    move: !real.moved && reachable(ctx, state, real).size > 1,
     protect: protectTargets(ctx, s, unit).length > 0,
     attack: attackTargets(ctx, s, unit).length > 0 || obstacleTargets(ctx, s, unit).length > 0,
     ability: ab?.kind === 'ability' ? { name: ab.name, ready: !!opts, needsPick: !!opts?.needsPick } : null,
@@ -982,6 +984,16 @@ async function lock(sel: Extract<Selection, { kind: 'unit' }>) {
   refresh();
 }
 
+/** Put the orders away and pick a tile, with the whole board in sight. It starts again from where it stands. */
+export function chooseMove() {
+  const sel = get().selection;
+  if (!myTurn() || sel?.kind !== 'unit') return;
+  const home = tileOf(unitById(get().state!, sel.uid)!);
+  void goTo(sel, home);
+  set({ selection: { ...sel, mode: 'walk', to: home, target: null, also: null, tile: null }, forecast: null });
+  refresh();
+}
+
 /** Attack, ability, wait — from the little menu or from clicking a target. */
 export function chooseMenu(choice: 'attack' | 'ability' | 'defend' | 'wait') {
   const sel = get().selection;
@@ -1041,7 +1053,7 @@ export function cancel() {
     const unit = unitById(get().state!, sel.uid);
     // a card still where it began goes back to choosing where to move, with its orders up
     const home = !!unit && same(sel.to, unit);
-    if (sel.mode === 'attack' || sel.mode === 'ability' || sel.mode === 'protect') set({ selection: { ...sel, mode: home ? 'move' : 'menu', target: null, also: null, tile: null } });
+    if (sel.mode === 'walk' || sel.mode === 'attack' || sel.mode === 'ability' || sel.mode === 'protect') set({ selection: { ...sel, mode: home ? 'move' : 'menu', target: null, also: null, tile: null } });
     else if (sel.mode === 'menu' && unit && !home) {
       void goTo(sel, tileOf(unit));
       set({ selection: { ...sel, mode: 'move', to: tileOf(unit) } });
@@ -1135,7 +1147,7 @@ async function clickTile(tile: Tile | null) {
       return refresh();
     }
 
-    if (sel.mode === 'move') {
+    if (sel.mode === 'move' || sel.mode === 'walk') {
       const real = unitById(state, sel.uid)!;
       // an enemy or an obstacle: walk into range and show the forecast
       const prey = targetAt(state, tile.x, tile.y);
@@ -1460,7 +1472,7 @@ export function refresh() {
     } else if (state.phase === 'play' && sel?.kind === 'unit' && unitById(state, sel.uid)) {
       const real = unitById(state, sel.uid)!;
       const { state: s, unit } = standing(sel);
-      if (sel.mode === 'move') {
+      if (sel.mode === 'move' || sel.mode === 'walk') {
         const moves = real.moved ? [`${real.x},${real.y}`] : [...reachable(ctx, state, real).keys()];
         const reach = stat(ctx, state, real, 'reach');
         if (stat(ctx, state, real, 'strength') > 0)

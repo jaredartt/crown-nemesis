@@ -49,7 +49,7 @@ A change the owner asks for is meant to end up live. If this session works on a 
 - A fallen card never comes back.
 - A card with a status beats twice in its colour, then rests (never a steady pulse). The last seconds of your turn count down in a strip hanging under the top bar.
 - The game never ends a turn for you (only the clock does); End turn lights up when nothing is left to do.
-- Clicking your own card puts its orders up at once. With a target chosen they are only Confirm and Cancel.
+- Clicking your own card puts its orders up at once, Move first: it puts them away so the whole board shows while a tile is picked. With a target chosen they are only Confirm and Cancel.
 - No ability is hard-coded: everything about a card is data that the Workshop can edit.
 - Music, sounds, skies and effects are downloaded open-source CC0 assets, credited in the README.
 - A song that ends is followed by the next of its list; only the menu announces it.
@@ -59,7 +59,7 @@ A change the owner asks for is meant to end up live. If this session works on a 
 - The songs are listed in `src/data/music.ts` (menu and battle, in arrow order), with the title and author the player sees. A new one needs a `gain` so it is as loud as the rest.
 - The loading screen is plain markup and CSS in `index.html` (so it shows before the game arrives, and again while updating): the crest tiled into a lattice that fills from the bottom. It is the only loading bar; only transforms and opacity move.
 - Particle effects are only ever the Effekseer samples in `public/effects` (no home-made or other particles). The owner picks which plays when in Workshop → Effects, and per card ability, passive and status. Healing and each status look the same whoever causes them; a card's own move plays first. They are loaded ahead, during the versus screen. The picker's moving previews are `public/effects/strips` (30 frames each).
-- Everything must work on an iPhone. Check layouts at 375×812 with touch in mind.
+- Everything must work on an iPhone. Check layouts at 375×812 with touch in mind, and the battle also held sideways (812×375), where the hand sinks partly behind the bar.
 
 ## Things to know
 

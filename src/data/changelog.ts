@@ -10,6 +10,17 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.44',
+    date: '2026-12-28',
+    notes: [
+      'Your card’s orders now have Move: it puts them away, so you can see the whole board while you pick a tile.',
+      'Fixed: your fragments no longer pile up into more and more boxes each turn.',
+      'On a phone held sideways the board is big now: your hand tucks behind the bottom bar.',
+      'On an upright tablet, “Choose an enemy” no longer covers your rival’s row.',
+      'The computer no longer sits on a pile of fragments without playing its cards.',
+    ],
+  },
+  {
     version: '0.43',
     date: '2026-12-28',
     notes: ['On phones the dark shade on the main menu reaches further across, so everything is easier to see.'],

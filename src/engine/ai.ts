@@ -18,6 +18,7 @@ import type { Action, Ctx, GameState, Side, StatusDef, Unit } from './types';
 export type Difficulty = 'easy' | 'normal' | 'hard';
 
 const WIN = 1e6;
+const SPENDABLE = 8; // the dearest card and a little over
 const other = (side: Side): Side => (side === 0 ? 1 : 0);
 
 // ───────────────────────── what a position is worth
@@ -96,7 +97,9 @@ export function evaluate(ctx: Ctx, s: GameState, side: Side, w: Weights = BOT_WE
     return total;
   };
 
-  let score = (s.players[side].coins - s.players[other(side)].coins * 0.5) * w.coins + s.players[side].hand.length * w.hand;
+  // fragments are worth keeping only as far as they can soon be spent: a hoard is no reason to hold back
+  const purse = (o: Side) => Math.min(s.players[o].coins, SPENDABLE);
+  let score = (purse(side) - purse(other(side)) * 0.5) * w.coins + s.players[side].hand.length * w.hand;
 
   for (const n of now) {
     const u = n.u;

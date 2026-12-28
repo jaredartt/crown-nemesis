@@ -445,6 +445,7 @@ button.key { font-weight: 500; padding: 0 0.3em; background: color-mix(in srgb, 
 .action-menu button:nth-child(3) { animation-delay: 0.04s; }
 .action-menu button:nth-child(4) { animation-delay: 0.06s; }
 .action-menu button:nth-child(5) { animation-delay: 0.08s; }
+.action-menu button:nth-child(6) { animation-delay: 0.1s; }
 .action-menu button svg { color: var(--blue); transition: color 0.16s; }
 .action-menu button.go:not(:disabled) { background: var(--blue); color: var(--white); }
 .action-menu button.go:not(:disabled) svg { color: var(--white); }
@@ -1403,4 +1404,27 @@ body:has(.menu) .now-playing.toast { right: clamp(20px, 5.5vw, 96px); bottom: au
 }
 @media (max-width: 899px) {
   .battle .status { bottom: auto; top: calc(var(--top-h) + 82px); }
+}
+
+/* A phone held sideways. The hand sinks partly behind a slimmer bar (hold a card to read it), and what
+   would lie across the board stands beside it. Battle.tsx has the same test. */
+@media (max-height: 500px) and (orientation: landscape) {
+  .battle .dock { --h: 34px; }
+  .battle .hand { margin-bottom: -44px; padding-bottom: 0; }
+  .battle .tray { position: relative; z-index: 1; padding-block: 4px max(4px, env(safe-area-inset-bottom)); }
+  .battle .dock .coins { font-size: 1.1rem; }
+  .battle .unit-window { right: auto; width: 272px; }
+  .battle .history { left: max(8px, env(safe-area-inset-left)); translate: none; top: auto; bottom: calc(var(--dock-h) + 8px); }
+  .battle .status { left: auto; right: max(8px, env(safe-area-inset-right)); width: 220px; top: calc(var(--top-h) + 6px); bottom: auto; }
+  .battle .aim p { max-width: 220px; }
+  .battle .forecast { left: auto; right: max(8px, env(safe-area-inset-right)); width: 264px; top: calc(var(--top-h) + 6px); bottom: auto; }
+  .battle:has(.forecast) .hand { visibility: visible; }
+}
+
+/* A tablet held upright: the board is tall enough to reach up under the words, so they take one line,
+   standing in for the card's strip while a target is chosen. */
+@media (min-width: 600px) and (max-width: 899px) and (orientation: portrait) {
+  .battle .status { top: calc(var(--top-h) + 4px); flex-direction: row; justify-content: center; }
+  .battle:has(.aim) .unit-window { visibility: hidden; }
+  .battle:has(.action-menu) .hint { display: none; }
 }

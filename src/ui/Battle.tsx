@@ -10,6 +10,7 @@ import {
   IconPlayerPauseFilled,
   IconRefresh,
   IconShield,
+  IconShoe,
   IconSparkles,
   IconSwords,
   IconUserPlus,
@@ -28,7 +29,7 @@ import { openPlayer, send, useNet } from '../net/client';
 import { useApp } from '../store/app';
 import { useIntro } from '../store/intro';
 import {
-  answerDraw, cancel, canSwap, chooseMenu, chosenEnough, clearPinned, clickHand, confirm, endDrag, endTurn, holdCard, hoverHand, keepThrown, leaveBattle, menuOptions, moveDrag, openCard, pause, pressSwap, nextLesson,
+  answerDraw, cancel, canSwap, chooseMenu, chooseMove, chosenEnough, clearPinned, clickHand, confirm, endDrag, endTurn, holdCard, hoverHand, keepThrown, leaveBattle, menuOptions, moveDrag, openCard, pause, pressSwap, nextLesson,
   refresh, releaseHold, rematch, somethingLeft, startDrag, TURN_WARNING, useBattle,
 } from '../store/battle';
 import { Avatar } from './Avatar';
@@ -57,7 +58,12 @@ function useWindowSize() {
   return size;
 }
 
+/** A phone held sideways: so little height that the hand has to give most of it back to the board.
+ *  The same test as the one in ui.css. */
+const sideways = (w: number, h: number) => w > h && h <= 500;
+
 export function handCardWidth(w: number, h: number) {
+  if (sideways(w, h)) return 72;
   return Math.round(w < 700 ? Math.min(w / 4.45, h * 0.12) : Math.min(150, Math.max(84, h * 0.155)));
 }
 
@@ -151,7 +157,7 @@ export function Battle({ stage }: { stage: Stage }) {
     // the tutorial's speaker stands beside the board on a wide screen, and above it on an upright phone
     const upright = !wide && h > w;
     const side = wide ? (teaching ? Math.max(250, Math.min(340, w * 0.24)) : 250) : teaching && !upright ? Math.min(230, w * 0.28) : 2;
-    stage.setInsets({ top: bars[0] + (wide ? 6 : teaching && upright ? 120 : 52), bottom: bars[1] + 2, left: side, right: side });
+    stage.setInsets({ top: bars[0] + (wide || sideways(w, h) ? 6 : teaching && upright ? 120 : 52), bottom: bars[1] + 2, left: side, right: side });
     return () => stage.setInsets({ top: 0, bottom: 0, left: 0, right: 0 });
   }, [stage, bars, wide, teaching, w, h]);
 
@@ -196,7 +202,7 @@ export function Battle({ stage }: { stage: Stage }) {
   else if (swapping) hint = 'Pick a card to swap';
   else if (selectedCard && selectedCard.cost > me.coins) hint = `${selectedCard.name} needs ${selectedCard.cost} fragments`;
   else if (selectedCard) hint = selectedCard.type === 'item' ? 'Choose a target' : 'Choose a tile next to an ally';
-  else if (selection?.kind === 'unit' && selection.mode === 'move') hint = 'Choose where to move';
+  else if (selection?.kind === 'unit' && (selection.mode === 'move' || selection.mode === 'walk')) hint = 'Choose where to move';
   else if (selection?.kind === 'unit' && selection.mode === 'attack' && selection.target === null) hint = 'Choose an enemy';
 
   const swappable = !!drag && !drag.king && canSwap();
@@ -402,7 +408,6 @@ function Change({ mmr, delta, bot }: { mmr: number; delta: number; bot: boolean 
 
 const ENDINGS = { resign: 'resigned', left: 'left the match', timeout: 'ran out of time', draw: 'agreed to a draw' };
 
-/** The end of a match, laid over the board as the last blow left it. */
 /** Your fragments. When more come in, as they do at the start of your turn, the whole piece swells, a light
  *  crosses it and the number gained floats up, so it is not missed. */
 function Wallet({ coins }: { coins: number }) {
@@ -415,12 +420,12 @@ function Wallet({ coins }: { coins: number }) {
   }, [coins]);
   return (
     <div className="wallet">
-      <div key={gain.times} className={`coins ${gain.times ? 'gained' : ''}`} title="Your fragments">
+      <div key={`box-${gain.times}`} className={`coins ${gain.times ? 'gained' : ''}`} title="Your fragments">
         <Fragment />
         <b key={coins}>{coins}</b>
       </div>
       {gain.times > 0 && (
-        <em key={gain.times} className="got" aria-hidden>
+        <em key={`got-${gain.times}`} className="got" aria-hidden>
           +{gain.n}
         </em>
       )}
@@ -428,6 +433,7 @@ function Wallet({ coins }: { coins: number }) {
   );
 }
 
+/** The end of a match, laid over the board as the last blow left it. */
 function Result() {
   const { shown, online, coach, gaveUp, again } = useBattle();
   if (coach)
@@ -594,7 +600,7 @@ function LifeBar({ life, max, side, ghost }: { life: number; max: number; side: 
 
 /** Whether the card is now waiting for you to point at something. */
 function aims(sel: { mode: string }) {
-  return sel.mode === 'attack' || sel.mode === 'protect' || (sel.mode === 'ability' && !!menuOptions()?.ability?.needsPick);
+  return sel.mode === 'walk' || sel.mode === 'attack' || sel.mode === 'protect' || (sel.mode === 'ability' && !!menuOptions()?.ability?.needsPick);
 }
 
 /** While choosing a target: what the ability does, and the way back, under the board. */
@@ -713,6 +719,11 @@ function ActionMenu({ stage }: { stage: Stage }) {
       <div className="list" key={`${sel.uid}-${sel.mode}`}>
         {(sel.mode === 'menu' || sel.mode === 'move') && (
           <>
+            {options.move && (
+              <button onClick={chooseMove}>
+                <IconShoe /> Move
+              </button>
+            )}
             {options.attack && (
               <button onClick={() => chooseMenu('attack')}>
                 <IconSwords /> Attack
