@@ -35,7 +35,7 @@ npm run build    # static site in dist/
 
 ## Editing cards
 
-**Workshop** (the hammer beside Settings, shown only to the player named `jaredartt`) edits every card: name, type, stats, art, traits, and its ability or passive, built from *when / who / if / does* pills. Nothing about a card is hard-coded, down to the effect it shows in battle; `src/data/cards.ts` is plain data. The **Rules** tab holds the rule numbers and status effects, **Board** the map (the green island or the all-white one), the battlefield's size and how many tiles are blocked, and **Season** the level rewards. Board and Season apply to everyone when saved while signed in as `jaredartt`.
+**Workshop** (the hammer beside Settings, shown only to the player named `jaredartt`) edits every card: name, type, stats, art, traits, and its ability or passive, built from *when / who / if / does* pills. Nothing about a card is hard-coded, down to the effect it shows in battle; `src/data/cards.ts` is plain data. The **Rules** tab holds the rule numbers and status effects, **Board** the map (the green island or the all-white one), the battlefield's size and how many tiles are blocked, **Effects** which of the 284 animations each moment of a match plays (each ability, passive and status can have its own, chosen on the card or in Rules), and **Season** the level rewards. Board, Effects and Season apply to everyone when saved while signed in as `jaredartt`.
 
 Edits are saved in your browser only. Use **Export** and **Import** to move them between devices, or copy them into `src/data/cards.ts` to change the game for everyone.
 
@@ -112,10 +112,9 @@ node scripts/compose-renders.mjs
 - Menu music: [Medieval: The Old Tower Inn](https://opengameart.org/content/medieval-the-old-tower-inn) by RandomMind, CC0
 - Battle music: [Heartfelt Battle](https://opengameart.org/content/heartfelt-battle-loopable-fantasy-stringspianohorn) by request, CC0
 - Sound effects: [50 RPG sound effects](https://opengameart.org/content/50-rpg-sound-effects) and [Interface Sounds](https://opengameart.org/content/interface-sounds) by Kenney, CC0
-- Battle effects: sample effects from the [Effekseer](https://effekseer.github.io) community, CC0, by the Effekseer team, tktk, MAGICALxSPIRAL, AndrewFM and NextSoft, via [effekseer-sample-effects](https://github.com/mrxz/effekseer-sample-effects) (`public/effects/`)
+- Battle effects: the CC0 sample effects from the [Effekseer](https://effekseer.github.io/en/contribute.html) project, by the Effekseer team, tktk, MAGICALxSPIRAL, AndrewFM, NextSoft, Pierre, Suzuki and HATO, most of them via [effekseer-sample-effects](https://github.com/mrxz/effekseer-sample-effects) (`public/effects/`, listed in `src/data/effects.ts`)
 - Effect player: [EffekseerForWebGL](https://github.com/effekseer/EffekseerForWebGL), MIT (`public/effekseer/LICENSE.txt`)
 - Waterfalls are coloured after the Nature Kit's and moved by a shader
-- Torch flame: flipbook by Thomas Iché from [Brackeys' VFX Bundle](https://brackeysgames.itch.io/brackeys-vfx-bundle), CC0 (`public/vfx/flame.webp`)
 - Surface textures: [Poly Haven](https://polyhaven.com), CC0 (`public/surface/`)
 - Icons: [Tabler Icons](https://tabler.io/icons), MIT
 - Fonts: Cinzel and Lexend, SIL Open Font License

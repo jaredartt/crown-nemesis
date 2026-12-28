@@ -5,11 +5,12 @@ import { statusDef } from '../engine/query';
 import { DEFAULT_RULES } from '../engine/rules';
 import type { Ctx, GameEvent, GameState, Side, VfxName } from '../engine/types';
 import { arrowGeometry } from './arrow';
-import { Motes, Torches } from './atmosphere';
+import { Torches } from './atmosphere';
+import { SLOTS, slotFx, type SlotKey } from '../data/fx';
+import { useApp } from '../store/app';
 import { Focus, FRONT_LAYER } from './focus';
 import { Glow } from './glow';
 import { setGrade } from './grade';
-import { Leaves } from './leaves';
 import { quality, surfacesReady } from './surface';
 import { Birds } from './birds';
 import { CameraRig, PORTRAIT, type Insets } from './camera';
@@ -59,6 +60,9 @@ const V = THREE.Vector3;
 const ENEMY_DISTANCE = 1.12;
 type Pose = { p: THREE.Vector3; q: THREE.Quaternion; s: number };
 
+/** Where whatever drifts over the board is centred. */
+const AIR = new THREE.Vector3(0, 0.1, 0);
+
 export class Stage {
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
@@ -79,8 +83,6 @@ export class Stage {
   private snug = false; // built for a tall screen
   private birds = new Birds();
   private torches = new Torches();
-  private motes = new Motes();
-  private leaves = new Leaves();
   private glow = new Glow();
   private focus = new Focus(); // the soft surroundings
   private fancy = true;
@@ -137,7 +139,7 @@ export class Stage {
     this.dim.visible = false;
     this.rig.camera.add(this.dim);
     this.rig.camera.layers.enable(FRONT_LAYER);
-    this.scene.add(this.rig.camera, this.board, this.path, this.cursor, this.birds.group, this.torches.group, this.motes.points, this.leaves.mesh);
+    this.scene.add(this.rig.camera, this.board, this.path, this.cursor, this.birds.group, this.torches.group);
     this.setBoard(4, 5, this.seed);
 
     const el = this.renderer.domElement;
@@ -191,11 +193,9 @@ export class Stage {
   /** The settings switch: surface maps, occlusion, sky light, soft shadows, particles, scattering and grade. */
   setFancy(on: boolean) {
     this.fancy = on;
-    this.leaves.mesh.visible = on && this.map === 'classic';
     quality.value = on ? 1 : 0;
     this.sky.setFancy(on);
     setGrade(this.renderer, on);
-    this.motes.points.visible = on;
   }
 
   /** Which island this is. Changed between matches only: it rebuilds the board. */
@@ -204,9 +204,8 @@ export class Stage {
     this.map = map;
     this.buildBoard(this.width, this.height);
     this.buildLand();
-    // no wooden torches or falling leaves where everything is white
+    // no wooden torches where everything is white
     this.torches.group.visible = map === 'classic';
-    this.leaves.mesh.visible = this.fancy && map === 'classic';
     this.cursor.material.color.set(map === 'white' ? '#2b2644' : '#ffffff');
   }
 
@@ -218,8 +217,6 @@ export class Stage {
     this.focus.setBoard(width, height);
     this.buildLand();
     this.birds.group.position.z = -((height * TILE) / 2 - 2.7);
-    this.leaves.cover((width * TILE) / 2 + 3.3, (height * TILE) / 2 + 2.2);
-    this.motes.points.scale.set((width * TILE + 6.6) / 10.92, 1, (height * TILE + 4.4) / 9.8);
   }
 
   private buildBoard(width: number, height: number) {
@@ -307,7 +304,6 @@ export class Stage {
     sunLight.direction.value.copy(this.sky.sunDirection);
     sunLight.colour.value.copy(this.sky.sunColour);
     this.torches.update(this.time, this.sky.night);
-    if (this.motes.points.visible) this.motes.update(this.time, this.sky.night);
     this.birds.update(this.time);
     this.island?.update(this.time, this.sky.night);
     const pulse = 0.86 + Math.sin(this.time * 3.4) * 0.14;
@@ -331,7 +327,7 @@ export class Stage {
     // fire and crystals bloom more after dark, and not at all through the dimming of a close-up
     const bloom = this.map === 'white' ? 0.95 + this.sky.night * 0.55 : 0.6 + this.sky.night * 0.55;
     if (this.fancy) this.glow.render(this.renderer, this.scene, this.rig.camera, bloom * (this.dim.visible ? 1 - this.dim.material.opacity : 1));
-    if (this.leaves.mesh.visible) this.leaves.update(this.time);
+    this.ambientFx();
     this.fx.draw(dt, this.rig.camera);
   };
 
@@ -644,7 +640,25 @@ export class Stage {
 
   /** Load the art of every card that may appear. */
   prepare() {
+    const choices = useApp.getState().config.fx;
+    void this.fx.preload([
+      ...SLOTS.map((s) => slotFx(choices, s.key)),
+      ...Object.values(this.ctx.lib).map((c) => c.ability?.vfx),
+      ...this.ctx.rules.statuses.map((s) => this.statusEffect(s.id)),
+    ]);
     return Promise.all(Object.values(this.ctx.lib).map((c) => loadImage(c.art.src)));
+  }
+
+  /** The effect the admin chose for a moment of the match. */
+  private slot(key: SlotKey) {
+    return slotFx(useApp.getState().config.fx, key);
+  }
+
+  /** The effects that never end: the torch flames and whatever drifts over the board. */
+  private ambientFx() {
+    const torch = this.map === 'classic' ? this.slot('torch') : '';
+    this.island?.poles.forEach((pole, i) => this.fx.sustain(`torch${i}`, torch, pole.clone().setY(pole.y - 0.04), 1.15));
+    this.fx.sustain('air', this.slot('air'), AIR, Math.max(this.width, this.height) * 1.1);
   }
 
   private makeToken(s: GameState | null, uid: number, cardId: string, owner: Side, x: number, y: number) {
@@ -711,7 +725,7 @@ export class Stage {
     stone.reveal(1.6);
     this.popup(at.clone().setY(0.4), `-${e.amount}`, 'damage');
     sfx('hit');
-    void this.fx.play('impact', at.clone().setY(0.5), { size: 1.4 });
+    void this.fx.play(this.slot('rockHit'), at.clone().setY(0.5), { size: 1.4 });
     await this.tweens.run(0.3, (_, t) => (stone.group.rotation.z = Math.sin(t * 34) * 0.07 * (1 - t)), linear);
     stone.group.rotation.z = 0;
   }
@@ -722,8 +736,7 @@ export class Stage {
     this.stones.delete(uid);
     sfx('death');
     const at = stone.group.position.clone();
-    void this.fx.play('burst', at.clone().setY(0.35), { size: 1.8, color: this.map === 'white' ? '#ffffff' : '#d9c8a8' });
-    void this.fx.play('smoke', at.clone().setY(0.2), { size: 2.1, duration: 0.9 });
+    void this.fx.play(this.slot('rockBreak'), at.clone().setY(0.35), { size: 1.8, duration: 0.6 });
     await this.tweens.run(0.42, (k) => {
       stone.group.scale.set(1 - 0.4 * k, 1 - k, 1 - 0.4 * k);
       stone.group.position.y = -0.15 * k;
@@ -863,8 +876,10 @@ export class Stage {
     flying.dispose();
     token.group.visible = true;
     sfx('summon');
-    void this.fx.play(e.side === 0 ? 'ring' : 'firering', rest.clone().setY(0.04), { size: 1.9, flat: true });
-    void this.fx.play('smoke', rest.clone().setY(0.15), { size: 1.5 });
+    void this.fx.play(this.slot(e.side === 0 ? 'summon' : 'summonRival'), rest.clone().setY(0.06), { size: 1.7 });
+    // a card whose passive is always on shows its own look as it arrives
+    const passive = token.card.ability;
+    if (passive?.when === 'aura' && passive.vfx) void this.fx.play(passive.vfx, this.over(token), { size: 1.45 });
     await this.tweens.run(0.22, (k) => token.group.scale.setScalar(1 + 0.12 * (1 - k)), easeBack);
   }
 
@@ -934,7 +949,7 @@ export class Stage {
     await this.fly(flying.mesh, { p: target.group.position.clone().setY(0.3), q: over.q, s: 0.1 }, 0.22, 0, easeIn);
     flying.dispose();
     sfx('magic');
-    void this.fx.play('vortex', this.over(target), { size: 1.8 });
+    void this.fx.play(card.ability?.vfx || this.slot('item'), this.over(target), { size: 1.8 });
   }
 
   private async move(uid: number, path: [number, number][]) {
@@ -957,7 +972,7 @@ export class Stage {
         x === tx && y === ty ? easeOut : linear,
       );
     }
-    void this.fx.play('smoke', token.group.position.clone().setY(0.08), { size: 0.9, duration: 0.4 });
+    void this.fx.play(this.slot('move'), token.group.position.clone().setY(0.08), { size: 0.9, duration: 0.4 });
   }
 
   /** Show a move before it is committed. */
@@ -979,7 +994,7 @@ export class Stage {
 
   private strikeEffect(token: Token, e: Extract<GameEvent, { type: 'hit' }>) {
     const blow = e.kind === 'attack' || e.kind === 'counter';
-    const name = blow ? (e.kind === 'counter' ? 'impact' : 'hit') : e.status ? this.statusEffect(e.status) : (this.casting ?? 'burst');
+    const name = blow ? this.slot(e.kind === 'counter' ? 'counter' : 'attack') : e.status ? this.statusEffect(e.status) : (this.casting ?? this.slot('attack'));
     void this.fx.play(name, this.over(token), { size: 1.5 });
   }
 
@@ -991,14 +1006,13 @@ export class Stage {
     this.on.banner({ text: e.name, side, kind: 'ability' });
     sfx('magic');
     const at = source.group.position.clone();
-    void this.fx.play(side === 0 ? 'ring' : 'firering', at.clone().setY(0.04), { size: 1.9, flat: true });
-    void this.fx.play('vortex', this.over(source), { size: 1.3 });
+    void this.fx.play(this.slot('ability'), at.clone().setY(0.06), { size: 1.6 });
     await this.tweens.run(0.34, (k) => {
       source.group.position.y = at.y + Math.sin(k * Math.PI) * 0.35;
       source.group.scale.setScalar(1 + Math.sin(k * Math.PI) * 0.14);
     });
     const others = e.targets.filter((t) => t !== e.uid).map((t) => this.tokens.get(t)).filter(Boolean) as Token[];
-    await Promise.all(others.map((t) => this.fx.play('stars', this.over(source), { to: this.over(t), size: 0.8, duration: 0.42 })));
+    await Promise.all(others.map((t) => this.fx.play(this.slot('link'), this.over(source), { to: this.over(t), size: 0.8, duration: 0.42 })));
     // a chosen look plays on everything touched, even when the ability only moves or boosts it
     if (this.casting) for (const t of others.length ? others : [source]) void this.fx.play(this.casting, this.over(t), { size: 1.5 });
   }
@@ -1007,16 +1021,14 @@ export class Stage {
   private critical(at: THREE.Vector3, spot: THREE.Vector3, size: number) {
     this.popup(at, 'Critical!', 'luck crit');
     sfx('death');
-    void this.fx.play('burst', spot, { size: 0.9 * size, color: '#ffc247' });
-    void this.fx.play('stars', spot, { size: 0.8 * size, color: '#ffe08a' });
+    void this.fx.play(this.slot('crit'), spot, { size: 1.1 * size });
   }
 
   /** A shield flashes between the two cards. */
   private parried(at: THREE.Vector3, spot: THREE.Vector3, size: number) {
     this.popup(at, 'Parry!', 'luck parry');
     sfx('defend');
-    void this.fx.play('ring', spot, { size: 1.3 * size, color: '#9fc4ff' });
-    void this.fx.play('impact', spot, { size: 0.9 * size, color: '#dbe8ff' });
+    void this.fx.play(this.slot('parry'), spot, { size: 1.4 * size });
   }
 
   private async hit(e: Extract<GameEvent, { type: 'hit' }>) {
@@ -1046,7 +1058,7 @@ export class Stage {
     token.update({ life: e.life });
     this.popup(token.group.position, `+${e.amount}`, 'heal');
     sfx('heal');
-    void this.fx.play(this.casting ?? 'rise', this.over(token), { size: 1.25, color: this.casting ? '#ffffff' : '#7dffb0' });
+    void this.fx.play(this.casting ?? this.slot('heal'), this.over(token), { size: 1.25 });
     await this.tweens.wait(0.22);
   }
 
@@ -1069,8 +1081,7 @@ export class Stage {
     sfx('death');
     this.tokens.delete(uid);
     const at = token.group.position.clone();
-    void this.fx.play('burst', this.over(token), { size: 2 });
-    void this.fx.play('smoke', this.over(token), { size: 1.7, duration: 0.85 });
+    void this.fx.play(this.slot('death'), this.over(token), { size: 1.8, duration: 0.6 });
     const s = token.group.scale.x;
     await this.tweens.run(0.38, (k) => {
       token.group.scale.setScalar(s * (1 - k));
@@ -1154,7 +1165,7 @@ export class Stage {
         }
         if (crit) {
           // a long wind-up, glowing, before it comes down
-          void this.fx.play('rise', home.p.clone().lerp(this.rig.camera.position, 0.08), { size: 0.55 * home.s, color: '#ffc247', duration: 0.45 });
+          void this.fx.play(this.slot('windup'), home.p.clone().lerp(this.rig.camera.position, 0.08), { size: 0.8 * home.s, duration: 0.45 });
           sfx('magic');
           await this.fly(striker.group, { p: back, q: home.q, s: home.s * 1.22 }, 0.34, 0.06);
           await this.tweens.wait(0.16);
@@ -1166,7 +1177,7 @@ export class Stage {
         sfx('hit');
         this.popup(there.p, e.amount ? `-${e.amount}` : '0', crit ? 'damage big crit' : 'damage big');
         const spark = there.p.clone().lerp(impact, 0.45).lerp(this.rig.camera.position, 0.12);
-        void this.fx.play(e.kind === 'counter' ? 'impact' : 'hit', spark, { size: 1.5 * home.s });
+        void this.fx.play(this.slot(e.kind === 'counter' ? 'counter' : 'attack'), spark, { size: 1.5 * home.s });
         if (crit) this.critical(there.p, spark, home.s);
         const away = there.p.clone().lerp(home.p, crit ? -0.24 : -0.1);
         await this.tweens.wait(crit ? 0.24 : 0.06); // hit stop
@@ -1288,7 +1299,7 @@ export class Stage {
           const token = this.tokens.get(e.to);
           if (token) {
             this.popup(token.group.position, `${e.amount > 0 ? '+' : ''}${e.amount} ${e.stat}`, 'word', '#ffd874');
-            void this.fx.play('rise', this.over(token), { size: 1.2, color: e.amount > 0 ? '#ffd874' : '#ff8ba0' });
+            void this.fx.play(this.casting ?? this.slot(e.amount > 0 ? 'buff' : 'debuff'), this.over(token), { size: 1.2 });
           }
           await this.tweens.wait(0.25);
           break;

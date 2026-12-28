@@ -5,13 +5,15 @@ import { DEFAULT_LIBRARY } from '../data/cards';
 import { describeAbility, KEYWORDS, TRIGGERS, WHO } from '../engine/describe';
 import { DEFAULT_RULES } from '../engine/rules';
 import {
-  type AbilityDef, type CardDef, type CardType, type Condition, type Crop, type Ctx, type Effect, type Keyword, type Rules, type StatusDef, type Trigger, type Who, type VfxName, VFX_NAMES,
+  type AbilityDef, type CardDef, type CardType, type Condition, type Crop, type Ctx, type Effect, type Keyword, type Rules, type StatusDef, type Trigger, type Who,
 } from '../engine/types';
+import { FX, NONE, SLOTS, type Slot } from '../data/fx';
 import { saveConfig, useNet } from '../net/client';
 import { DEFAULT_CONFIG, LIMITS, MAX_LEVEL, cleanConfig, type GameConfig, type Reward } from '../net/settings';
 import { isAdmin, libraryWith, useApp } from '../store/app';
 import { inLife, STEP } from '../store/migrate';
 import { Art, CardFace } from './CardFace';
+import { FxField } from './FxPicker';
 import { STATUS_ICONS } from './icons';
 
 const TYPES: CardType[] = ['king', 'unit', 'structure', 'item'];
@@ -19,7 +21,7 @@ const TYPES: CardType[] = ['king', 'unit', 'structure', 'item'];
 export function Workshop() {
   const app = useApp();
   const ctx: Ctx = useMemo(() => ({ lib: libraryWith(app.edits), rules: app.rules }), [app.edits, app.rules]);
-  const [tab, setTab] = useState<'cards' | 'rules' | 'board' | 'season'>('cards');
+  const [tab, setTab] = useState<'cards' | 'rules' | 'board' | 'effects' | 'season'>('cards');
   const [id, setId] = useState('keidos');
   const [query, setQuery] = useState('');
   // on a phone the list and the editor each take the whole screen
@@ -71,6 +73,9 @@ export function Workshop() {
           <button className={`pill ${tab === 'board' ? 'on' : ''}`} onClick={() => setTab('board')}>
             Board
           </button>
+          <button className={`pill ${tab === 'effects' ? 'on' : ''}`} onClick={() => setTab('effects')}>
+            Effects
+          </button>
           <button className={`pill ${tab === 'season' ? 'on' : ''}`} onClick={() => setTab('season')}>
             Season
           </button>
@@ -101,6 +106,8 @@ export function Workshop() {
         <RulesEditor rules={app.rules} onChange={app.setRules} />
       ) : tab === 'board' ? (
         <BoardEditor />
+      ) : tab === 'effects' ? (
+        <EffectsEditor />
       ) : tab === 'season' ? (
         <SeasonEditor />
       ) : (
@@ -219,15 +226,6 @@ function Stepper({ label, value, min, max, step = 1, onChange }: { label: string
     </div>
   );
 }
-
-/** The animation a card or status shows in battle. */
-const VFX_LABELS: Record<VfxName, string> = {
-  hit: 'spark hit', impact: 'white impact', burst: 'explosion', stars: 'stars', ring: 'blue ring', firering: 'fire ring',
-  vortex: 'vortex', rise: 'rising light', venom: 'rising purple', flame: 'flames', smoke: 'smoke',
-};
-const VfxSelect = ({ value, onChange }: { value: VfxName | undefined; onChange: (v: VfxName | undefined) => void }) => (
-  <Select<VfxName | ''> label="Effect" value={value ?? ''} options={[['', 'automatic'], ...VFX_NAMES.map((n) => [n, VFX_LABELS[n]] as [VfxName, string])]} onChange={(v) => onChange(v || undefined)} />
-);
 
 function Select<T extends string>({ label, value, options, onChange }: { label?: string; value: T; options: [T, string][]; onChange: (v: T) => void }) {
   return (
@@ -394,7 +392,7 @@ function CardEditor({ card, ctx, onChange }: { card: CardDef; ctx: Ctx; onChange
                 <Stepper label="Range (0 = reach)" value={ab.radius} min={0} max={9} onChange={(radius) => setAb({ radius })} />
               )}
               {card.type !== 'item' && <Stepper label="Rest turns" value={ab.cooldown} min={0} max={9} onChange={(cooldown) => setAb({ cooldown })} />}
-              <VfxSelect value={ab.vfx} onChange={(vfx) => setAb({ vfx })} />
+              <FxField label="Effect" value={ab.vfx} auto={{ label: 'Automatic' }} onChange={(vfx) => setAb({ vfx })} />
             </div>
             <Conditions ctx={ctx} list={ab.conditions} onChange={(conditions) => setAb({ conditions })} />
             <Effects ctx={ctx} list={ab.effects} item={card.type === 'item'} onChange={(effects) => setAb({ effects })} />
@@ -598,8 +596,44 @@ function BoardEditor() {
         </div>
       </Block>
       <div className="row">
-        <button className="btn small ghost" onClick={() => saveConfig({ ...DEFAULT_CONFIG, map: config.map })}>
+        <button className="btn small ghost" onClick={() => set({ width: DEFAULT_CONFIG.width, height: DEFAULT_CONFIG.height, obstacles: DEFAULT_CONFIG.obstacles })}>
           <IconRestore /> Default board
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** What each moment of a match plays, for everyone. */
+function EffectsEditor() {
+  const config = useApp((s) => s.config);
+  const set = (key: string, value: string | undefined) => {
+    const fx = { ...config.fx };
+    if (value) fx[key] = value;
+    else delete fx[key];
+    saveConfig(cleanConfig({ ...config, fx }));
+  };
+  return (
+    <div className="editor rules">
+      {[...new Set(SLOTS.map((s) => s.group))].map((group, i) => (
+        <Block key={group} title={group}>
+          {i === 0 && <Shared />}
+          <div className="fx-slots">
+            {SLOTS.filter((s: Slot) => s.group === group).map((s: Slot) => (
+              <FxField
+                key={s.key}
+                label={s.label}
+                value={config.fx?.[s.key]}
+                auto={{ label: s.def ? `Usual: ${FX[s.def].name}` : 'Nothing (usual)', id: s.def || undefined }}
+                onChange={(v) => set(s.key, v === NONE && !s.def ? undefined : v)}
+              />
+            ))}
+          </div>
+        </Block>
+      ))}
+      <div className="row">
+        <button className="btn small ghost" onClick={() => saveConfig(cleanConfig({ ...config, fx: {} }))}>
+          <IconRestore /> Usual effects
         </button>
       </div>
     </div>
@@ -689,7 +723,7 @@ function RulesEditor({ rules, onChange }: { rules: Rules; onChange: (r: Rules) =
               options={[['never', 'when cured'], ['ownerTurnStart', "at its owner's next turn"], ['ownerTurnEnd', "after its owner's turn"]]}
               onChange={(expires) => status(i, { expires })}
             />
-            <VfxSelect value={s.vfx} onChange={(vfx) => status(i, { vfx })} />
+            <FxField label="Effect" value={s.vfx} auto={{ label: 'Automatic' }} onChange={(vfx) => status(i, { vfx })} />
           </div>
           <div className="steppers">
             <Stepper label="Damage each turn" value={s.turnStartDamage} min={0} max={995} step={STEP} onChange={(turnStartDamage) => status(i, { turnStartDamage })} />

@@ -10,6 +10,17 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.21',
+    date: '2026-12-28',
+    notes: [
+      'All new battle effects: 284 animations from the Effekseer library for hits, explosions, arriving cards, healing, parries and more.',
+      'Workshop has a new Effects page to choose which animation plays at each moment, with a live preview.',
+      'Every ability, passive and status can have any of the animations.',
+      'Effects load while the two sides are being introduced, so nothing waits mid-battle.',
+      'Torch flames are new. The falling leaves and floating sparks are gone; butterflies or cherry blossom can be turned on instead.',
+    ],
+  },
+  {
     version: '0.20',
     date: '2026-12-27',
     notes: [

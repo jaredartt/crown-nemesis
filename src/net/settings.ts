@@ -21,6 +21,7 @@ export interface Reward {
 export interface GameConfig extends Board {
   map: MapStyle;
   rewards: Reward[];
+  fx: Record<string, string>; // the effect each moment of a match plays, where it isn't the usual one
 }
 
 export const MAX_LEVEL = 50;
@@ -31,6 +32,7 @@ export const DEFAULT_CONFIG: GameConfig = {
   height: 5,
   obstacles: 12,
   map: 'classic',
+  fx: {},
   rewards: [
     { level: 2, crowns: 2 },
     { level: 5, crowns: 3 },
@@ -55,6 +57,11 @@ export function cleanConfig(raw: unknown): GameConfig {
     height: num(c.height, LIMITS.height, DEFAULT_CONFIG.height),
     obstacles: num(c.obstacles, LIMITS.obstacles, DEFAULT_CONFIG.obstacles),
     map: c.map === 'white' ? 'white' : 'classic',
+    fx: Object.fromEntries(
+      Object.entries(c.fx ?? {})
+        .filter(([k, v]) => /^[a-zA-Z]{1,20}$/.test(k) && typeof v === 'string' && /^[A-Za-z0-9_]{1,60}$/.test(v))
+        .slice(0, 40),
+    ),
     rewards: Array.isArray(c.rewards) ? [...byLevel].sort((a, b) => a[0] - b[0]).map(([level, crowns]) => ({ level, crowns })) : DEFAULT_CONFIG.rewards,
   };
 }

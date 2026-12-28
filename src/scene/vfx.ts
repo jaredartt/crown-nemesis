@@ -3,53 +3,26 @@
  * Effekseer runtime (MIT) into the same picture as the board. Files are in public/effects, see README.
  */
 import * as THREE from 'three';
-import type { VfxName } from '../engine/types';
+import { MODEL_FILES } from '../data/effects';
+import { resolveFx, type FxInfo } from '../data/fx';
 import type { Tweens } from './tween';
 import { linear } from './tween';
 
-interface Look {
-  /** Folder under public/effects. */
-  dir: string;
-  /** The packs were authored at very different sizes. */
-  scale: number;
-  /** Playback speed: they were made to be admired, a turn should not wait for them. */
-  speed: number;
-  /** How long the game waits for it, in seconds. */
-  duration: number;
-  /** How high above the spot it starts. */
-  lift?: number;
-  tint?: [number, number, number];
-}
-
-const LOOKS: Record<VfxName, Look> = {
-  hit: { dir: 'hit', scale: 0.04, speed: 1.5, duration: 0.36 },
-  impact: { dir: 'impact', scale: 0.28, speed: 1.5, duration: 0.34 },
-  burst: { dir: 'burst', scale: 0.25, speed: 1.3, duration: 0.6 },
-  stars: { dir: 'stars', scale: 0.25, speed: 1.6, duration: 0.6 },
-  ring: { dir: 'ring', scale: 0.24, speed: 2, duration: 0.6 },
-  firering: { dir: 'ring', scale: 0.24, speed: 2, duration: 0.6, tint: [255, 110, 80] },
-  vortex: { dir: 'vortex', scale: 0.085, speed: 1.6, duration: 0.6 },
-  rise: { dir: 'rise', scale: 0.28, speed: 1.4, duration: 0.65 },
-  venom: { dir: 'venom', scale: 0.2, speed: 1.4, duration: 0.65, tint: [130, 255, 90] },
-  flame: { dir: 'flame', scale: 0.18, speed: 1.4, duration: 0.7 },
-  smoke: { dir: 'smoke', scale: 0.26, speed: 1.4, duration: 0.6 },
-};
-
 export interface EffectOptions {
-  /** Relative to the effect's usual size. */
+  /** 1 reaches about half a tile from where it starts. */
   size?: number;
-  color?: string;
   duration?: number;
-  /** Lie on the board: it starts at the height given, with no lift. */
-  flat?: boolean;
   /** Travel here while playing, in an arc. */
   to?: THREE.Vector3;
 }
 
+/** How far a size 1 effect reaches, in board units. */
+const REACH = 0.5;
+
 let runtime: Promise<boolean> | undefined;
 
 /** The runtime is a classic script plus a wasm file; fetch both once. */
-function loadRuntime() {
+export function loadRuntime() {
   return (runtime ??= new Promise<boolean>((done) => {
     const script = document.createElement('script');
     script.src = 'effekseer/effekseer.min.js';
@@ -59,39 +32,90 @@ function loadRuntime() {
   }));
 }
 
+const MODELS = new Set(MODEL_FILES);
+const SHARED = /^[0-9A-F]{32}-[0-9A-F]{8}$/;
+
+/** Load one effect; textures and models that several share are kept once, under their own keys. */
+export function loadFx(context: effekseer.EffekseerContext, info: FxInfo) {
+  return new Promise<effekseer.EffekseerEffect | null>((done) => {
+    // a file that never arrives must not keep anything waiting
+    const late = setTimeout(() => done(null), 15000);
+    const effect = context.loadEffect(
+      info.file,
+      1,
+      () => {
+        clearTimeout(late);
+        done(effect);
+      },
+      () => {
+        clearTimeout(late);
+        done(null);
+      },
+      (path) => {
+        const key = path.slice(path.lastIndexOf('/') + 1);
+        return SHARED.test(key) ? `effects/res/${key}${MODELS.has(key) ? '' : '.png'}` : path;
+      },
+    );
+  });
+}
+
+/** Playback speed: they were made to be admired, a turn should not wait for them. */
+export const speedOf = (info: FxInfo) => (info.loop ? 1.3 : Math.min(2.2, Math.max(1, info.len / 48)));
+
+interface Live {
+  age: number;
+  loop: boolean;
+}
+
+interface Sustained {
+  value: string;
+  handle: effekseer.EffekseerHandle;
+  age: number;
+}
+
 export class Effects {
   private context: effekseer.EffekseerContext | null = null;
-  private effects = new Map<string, effekseer.EffekseerEffect>();
-  private live = new Set<effekseer.EffekseerHandle>();
+  private effects = new Map<string, Promise<effekseer.EffekseerEffect | null>>();
+  private ready = new Map<string, effekseer.EffekseerEffect>();
+  private live = new Map<effekseer.EffekseerHandle, Live>();
+  private held = new Map<string, Sustained>();
   private disposed = false;
+  private generation = 0;
+  private started?: Promise<void>;
 
   constructor(private renderer: THREE.WebGLRenderer, private tweens: Tweens) {}
 
-  async load() {
+  load() {
+    return (this.started ??= this.start());
+  }
+
+  private async start() {
     if (!(await loadRuntime()) || this.disposed) return; // the game plays on without sparkle
     const context = effekseer.createContext();
     context.init(this.renderer.getContext() as WebGLRenderingContext, { instanceMaxCount: 4000, squareMaxCount: 8000 });
     // three.js keeps its own record of the graphics state, and is reset after we draw
     context.setRestorationOfStatesFlag(false);
     this.context = context;
-    await Promise.all([...new Set(Object.values(LOOKS).map((l) => l.dir))].map((dir) => this.fetch(dir)));
-    this.renderer.state.reset();
   }
 
-  private fetch(dir: string) {
-    return new Promise<void>((done) => {
-      const effect = this.context!.loadEffect(
-        `effects/${dir}/fx.efkefc`,
-        1,
-        () => {
-          this.effects.set(dir, effect);
-          done();
-        },
-        () => done(),
-        // textures are filed under the keys the effect asks for them by
-        (path) => `${path}.png`,
-      );
-    });
+  private fetch(info: FxInfo) {
+    let found = this.effects.get(info.id);
+    if (!found) {
+      found = this.load().then(async () => {
+        if (!this.context) return null;
+        const effect = await loadFx(this.context, info);
+        if (effect) this.ready.set(info.id, effect);
+        this.renderer.state.reset();
+        return effect;
+      });
+      this.effects.set(info.id, found);
+    }
+    return found;
+  }
+
+  /** Fetch ahead of time whatever these choices stand for, so nothing is loaded mid-blow. */
+  async preload(values: (string | undefined)[]) {
+    await Promise.all(values.map((v) => resolveFx(v)).map((f) => f && this.fetch(f.info)));
   }
 
   /** Call right after the scene is rendered, so effects sit among the 3D things. */
@@ -103,12 +127,60 @@ export class Effects {
     context.setCameraMatrix(camera.matrixWorldInverse.elements as unknown as Float32Array);
     context.draw();
     this.renderer.state.reset();
-    for (const handle of this.live) if (!handle.exists) this.live.delete(handle);
+    for (const [handle, life] of this.live) {
+      life.age += dt;
+      // one that never ends by itself is told to, then cut off
+      if (life.loop && life.age > 1.2) handle.stopRoot();
+      if (!handle.exists || life.age > (life.loop ? 2.6 : 5)) {
+        handle.stop();
+        this.live.delete(handle);
+      }
+    }
+    for (const held of this.held.values()) held.age += dt;
+  }
+
+  private spawn(info: FxInfo, at: THREE.Vector3, size: number, tint?: [number, number, number]) {
+    const effect = this.ready.get(info.id);
+    const handle = effect && this.context ? this.context.play(effect, at.x, at.y, at.z) : null;
+    if (handle) {
+      const s = (REACH / info.r) * size;
+      handle.setScale(s, s, s);
+      if (tint) handle.setAllColor(tint[0], tint[1], tint[2], 255);
+    }
+    return handle;
+  }
+
+  private quench(spot: string) {
+    const held = this.held.get(spot);
+    if (!held) return;
+    held.handle.stop();
+    this.live.delete(held.handle);
+    this.held.delete(spot);
+  }
+
+  /** Keep something burning at a spot: call every frame, and with no value to put it out. */
+  sustain(spot: string, value: string, at: THREE.Vector3, size: number) {
+    if (this.held.get(spot)?.value !== value) this.quench(spot);
+    const found = resolveFx(value);
+    if (!found) return;
+    const { info, tint } = found;
+    if (!this.ready.has(info.id)) return void this.fetch(info);
+    const held = this.held.get(spot);
+    // the next one starts while the last is still going, so there is no gap
+    const period = info.loop ? Infinity : Math.max(0.3, (info.len / 60) * 0.7);
+    if (held?.handle.exists && held.age < period) return;
+    const handle = this.spawn(info, at, size, tint);
+    if (!handle) return;
+    // one that lasts for ever is not cut off by age
+    this.live.set(handle, { age: info.loop ? -Infinity : 0, loop: false });
+    this.held.set(spot, { value, handle, age: 0 });
   }
 
   stop() {
+    this.generation++;
     this.context?.stopAll();
     this.live.clear();
+    this.held.clear();
   }
 
   dispose() {
@@ -118,21 +190,20 @@ export class Effects {
     this.context = null;
   }
 
-  async play(name: VfxName, at: THREE.Vector3, options: EffectOptions = {}) {
-    const look = LOOKS[name];
-    if (!look) return;
-    const { size = 1, color, duration = look.duration, flat = false, to } = options;
-    const effect = this.effects.get(look.dir);
+  async play(value: string, at: THREE.Vector3, options: EffectOptions = {}) {
+    const found = resolveFx(value);
+    if (!found) return;
+    const { info, tint } = found;
+    const { size = 1, duration = Math.min(0.6, Math.max(0.3, info.len / 60 / speedOf(info))), to } = options;
     const from = at.clone();
-    if (!flat) from.y += look.lift ?? 0;
-    const handle = effect && this.context ? this.context.play(effect, from.x, from.y, from.z) : null;
+    const generation = this.generation;
+    // not fetched yet: give it a moment, then go on without it
+    if (!this.ready.has(info.id)) await Promise.race([this.fetch(info), this.tweens.wait(0.3)]);
+    if (generation !== this.generation) return;
+    const handle = this.spawn(info, from, size, tint);
     if (handle) {
-      const s = look.scale * size;
-      handle.setScale(s, s, s);
-      handle.setSpeed(look.speed);
-      const tint = color ? rgb(color) : look.tint;
-      if (tint) handle.setAllColor(tint[0], tint[1], tint[2], 255);
-      this.live.add(handle);
+      handle.setSpeed(speedOf(info));
+      this.live.set(handle, { age: 0, loop: info.loop });
     }
     // the game keeps its rhythm even if the effect could not load
     await this.tweens.run(
@@ -146,10 +217,4 @@ export class Effects {
     );
     if (to && handle) handle.stopRoot();
   }
-}
-
-function rgb(hex: string): [number, number, number] | undefined {
-  if (hex === '#ffffff') return undefined;
-  const n = parseInt(hex.slice(1), 16);
-  return [n >> 16, (n >> 8) & 255, n & 255];
 }

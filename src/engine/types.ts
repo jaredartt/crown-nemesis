@@ -59,9 +59,8 @@ export type Effect =
   | { type: 'refresh' }
   | { type: 'draw'; amount: number };
 
-/** The animated effects that come with the game. */
-export const VFX_NAMES = ['hit', 'impact', 'burst', 'stars', 'ring', 'firering', 'vortex', 'rise', 'venom', 'flame', 'smoke'] as const;
-export type VfxName = (typeof VFX_NAMES)[number];
+/** An animated effect: an id from data/fx, or one of the short names older saves used. */
+export type VfxName = string;
 
 export interface AbilityDef {
   name: string;
