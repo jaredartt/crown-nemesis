@@ -388,7 +388,7 @@ describe('opponent', () => {
       console.log(`seed ${seed}: winner ${s.winner} after ${s.turn} turns`);
     }
     expect(finished).toBeGreaterThanOrEqual(5);
-  }, 60000);
+  }, 240000);
 });
 describe('draws', () => {
   it('are taken by the computer only when it is behind', () => {

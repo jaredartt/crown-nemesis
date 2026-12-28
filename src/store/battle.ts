@@ -4,7 +4,9 @@ import type { Gain } from '../net/season';
 import { LESSONS, TUTORIAL_CTX, tutorialStart } from './tutorial';
 import { LIFE_PER_TILE, tilesOf } from '../engine/obstacles';
 import { setEnding, sfx } from '../audio/audio';
-import { botTakesDraw, chooseActions, randomDeck } from '../engine/ai';
+import { nextMove } from '../bot/client';
+import { weightsOf } from '../data/botWeights';
+import { botTakesDraw, randomDeck } from '../engine/ai';
 import { apply, newGame } from '../engine/game';
 import { botName } from '../net/mmr';
 import { mirrorAction, mirrorEvent, mirrorState } from '../engine/mirror';
@@ -133,6 +135,7 @@ interface BattleState {
   offer: 'mine' | 'theirs' | null; // a draw waiting for an answer
   offered: number; // the turn you last asked for one
   gaveUp: boolean; // you forfeited a match against the computer
+  again: boolean; // this is the rematch a computer allows, so there is no other
 }
 
 const initial = (): BattleState => ({
@@ -165,6 +168,7 @@ const initial = (): BattleState => ({
   offer: null,
   offered: -1,
   gaveUp: false,
+  again: false,
 });
 
 export const useBattle = create<BattleState>(initial);
@@ -227,7 +231,7 @@ export function startBattle(again?: typeof lastRival) {
   const faces = Object.keys(ctx.lib);
   const bot = again ? { name: again.name, avatar: again.avatar } : { name: botName(Math.random()), avatar: faces[Math.floor(Math.random() * faces.length)] };
   lastRival = { deck: rival, ...bot };
-  set({ ...initial(), ctx, state, shown: state, rival: bot, busy: true });
+  set({ ...initial(), ctx, state, shown: state, rival: bot, busy: true, again: !!again });
   startClock();
   stage.setMode('battle');
   app.go('battle');
@@ -481,7 +485,7 @@ function startOnline(match: MatchSetup, side: Side | null) {
   stage.turnText = side === null ? [`${names[0]}'s turn`, `${names[1]}'s turn`] : ['Your turn', "Rival's turn"];
   void stage.prepare();
   const online = { match: match.match, side, names, mmr: pair(match.mmr), bot: match.bot !== undefined, avatars: pair(match.avatars ?? ['', '']), titles: pair(match.titles ?? ['', '']), friendly: match.friendly, casual: match.casual, ended: null };
-  set({ ...initial(), ctx, online, chat: (match.chat ?? []).map(viewed) });
+  set({ ...initial(), ctx, online, chat: (match.chat ?? []).map(viewed), again: !!match.again });
   if (side === null) stopClock();
   else startClock();
   stage.setMode('battle');
@@ -778,7 +782,9 @@ async function enemyTurn(pause = BEAT) {
     await wait(guard ? BEAT : pause);
     while (get().paused && mine === session) await wait(200);
     if (mine !== session) return;
-    const actions = guard > 40 ? [{ type: 'endTurn' } as Action] : chooseActions(ctx, state, useApp.getState().difficulty);
+    const { difficulty, config } = useApp.getState();
+    const actions = guard > 40 ? [{ type: 'endTurn' } as Action] : await nextMove(ctx, state, difficulty, weightsOf(config.bot));
+    if (mine !== session || get().state !== state) return; // the match was left while it was thinking
     await perform(actions, BEAT / 2); // a step, a breath, then the blow
     if (mine === session && get().state === state) await perform([{ type: 'endTurn' }]);
   }

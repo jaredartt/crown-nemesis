@@ -3,7 +3,7 @@
  * Effekseer runtime (MIT) into the same picture as the board. Files are in public/effects, see README.
  */
 import * as THREE from 'three';
-import { MODEL_FILES } from '../data/effects';
+import { HALF_LYING_EFFECTS, LYING_EFFECTS, MODEL_FILES } from '../data/effects';
 import { resolveFx, type FxInfo } from '../data/fx';
 import type { Tweens } from './tween';
 import { linear } from './tween';
@@ -33,6 +33,8 @@ export function loadRuntime() {
 }
 
 const MODELS = new Set(MODEL_FILES);
+/** How far an effect leans back to face the camera: all the way, unless it is made to lie on the floor. */
+const lean = (id: string) => (LYING_EFFECTS.includes(id) ? 0 : HALF_LYING_EFFECTS.includes(id) ? 0.5 : 1);
 const SHARED = /^[0-9A-F]{32}-[0-9A-F]{8}$/;
 
 /** Load one effect; textures and models that several share are kept once, under their own keys. */
@@ -83,6 +85,7 @@ export class Effects {
   private disposed = false;
   private generation = 0;
   private started?: Promise<void>;
+  private facing = new THREE.Euler(0, 0, 0, 'YXZ'); // which way the camera looks
 
   constructor(private renderer: THREE.WebGLRenderer, private tweens: Tweens) {}
 
@@ -121,6 +124,7 @@ export class Effects {
 
   /** Move everything on by one frame; `paint` then draws it. */
   tick(dt: number, camera: THREE.PerspectiveCamera) {
+    this.facing.setFromQuaternion(camera.quaternion, 'YXZ');
     const context = this.context;
     if (!context || !this.live.size) return;
     context.update(dt * 60);
@@ -215,6 +219,9 @@ export class Effects {
     const handle = this.spawn(info, from, size, tint);
     if (handle) {
       handle.setSpeed(speedOf(info));
+      // they are made to be seen from the front: tip them to meet a camera that looks down, or circles turn to ovals
+      const turn = lean(info.id);
+      handle.setRotation(this.facing.x * turn, this.facing.y * turn, 0);
       this.live.set(handle, { age: 0, loop: info.loop });
     }
     // the game keeps its rhythm even if the effect could not load

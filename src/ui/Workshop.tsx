@@ -8,9 +8,10 @@ import {
   type AbilityDef, type CardDef, type CardType, type Condition, type Crop, type Ctx, type Effect, type Keyword, type Rules, type StatusDef, type Trigger, type Who,
 } from '../engine/types';
 import { FX, NONE, SLOTS, cardDefault, cardKey, statusDefault, statusKey, type Slot } from '../data/fx';
+import { useTraining } from '../bot/trainer';
 import { saveConfig, useNet } from '../net/client';
 import { DEFAULT_CONFIG, LIMITS, MAX_LEVEL, cleanConfig, type GameConfig, type Reward } from '../net/settings';
-import { isAdmin, libraryWith, useApp } from '../store/app';
+import { currentCtx, libraryWith, useApp } from '../store/app';
 import { inLife, STEP } from '../store/migrate';
 import { Art, CardFace } from './CardFace';
 import { FxField } from './FxPicker';
@@ -21,7 +22,7 @@ const TYPES: CardType[] = ['king', 'unit', 'structure', 'item'];
 export function Workshop() {
   const app = useApp();
   const ctx: Ctx = useMemo(() => ({ lib: libraryWith(app.edits), rules: app.rules }), [app.edits, app.rules]);
-  const [tab, setTab] = useState<'cards' | 'rules' | 'board' | 'effects' | 'season'>('cards');
+  const [tab, setTab] = useState<'cards' | 'rules' | 'board' | 'effects' | 'season' | 'bots'>('cards');
   const [id, setId] = useState('keidos');
   const [query, setQuery] = useState('');
   // on a phone the list and the editor each take the whole screen
@@ -79,6 +80,9 @@ export function Workshop() {
           <button className={`pill ${tab === 'season' ? 'on' : ''}`} onClick={() => setTab('season')}>
             Season
           </button>
+          <button className={`pill ${tab === 'bots' ? 'on' : ''}`} onClick={() => setTab('bots')}>
+            Bots
+          </button>
         </nav>
         <div className="row end">
           <button className="btn small" onClick={download} title="Save your cards, rules and decks to a file">
@@ -110,6 +114,8 @@ export function Workshop() {
         <EffectsEditor />
       ) : tab === 'season' ? (
         <SeasonEditor />
+      ) : tab === 'bots' ? (
+        <BotsEditor />
       ) : (
         <div className={`workshop-body ${open ? 'editing' : ''}`}>
           <div className="phone-bar">
@@ -594,8 +600,57 @@ function Shared() {
   const me = useNet((s) => s.me);
   return (
     <p className="shared">
-      {me && isAdmin(me.name) ? 'Changes here apply to everyone, from their next match.' : 'Sign in as jaredartt to apply these to everyone. For now they stay on this device.'}
+      {me?.admin ? 'Changes here apply to everyone, from their next match.' : 'Sign in as jaredartt to apply these to everyone. For now they stay on this device.'}
     </p>
+  );
+}
+
+/** Let the computer practise against itself, and put what it learns to use. */
+function BotsEditor() {
+  const t = useTraining();
+  const config = useApp((s) => s.config);
+  const learned = Object.keys(config.bot).length > 0;
+  const use = (bot: Record<string, number>) => saveConfig(cleanConfig({ ...config, bot }));
+  return (
+    <div className="editor rules">
+      <Block title="Bot training">
+        <p>
+          The computer plays itself with slightly different priorities and keeps whatever wins more. It runs on this device only, so it
+          costs nothing and uses none of the server's daily limit. Leave the game open; it waits while you play a match.
+        </p>
+        <dl className="record training">
+          {(
+            [
+              ['Rounds', t.rounds],
+              ['Games played', t.games],
+              ['Improvements', t.kept],
+              ['Wins against the first bot', t.score === null ? '–' : `${Math.round(t.score * 100)}%`],
+            ] as const
+          ).map(([label, value]) => (
+            <div key={label}>
+              <dt>{label}</dt>
+              <dd>{value}</dd>
+            </div>
+          ))}
+        </dl>
+        <div className="row">
+          <button className="btn small primary" onClick={() => (t.running ? t.stop() : t.start(currentCtx()))}>
+            {t.running ? 'Stop training' : 'Start training'}
+          </button>
+          <button className="btn small" disabled={!t.best} onClick={() => t.best && use({ ...t.best })}>
+            Use what it learned
+          </button>
+          <button className="btn small ghost" disabled={!learned} onClick={() => use({})}>
+            Back to the first bot
+          </button>
+          <button className="btn small ghost" disabled={!t.rounds} onClick={t.forget}>
+            Start over
+          </button>
+        </div>
+        <p>{learned ? 'The bots are playing with what training learned.' : 'The bots are playing with their built-in priorities.'}</p>
+        <Shared />
+      </Block>
+    </div>
   );
 }
 

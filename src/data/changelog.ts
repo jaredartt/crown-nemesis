@@ -10,6 +10,19 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.31',
+    date: '2026-12-28',
+    notes: [
+      'A new main menu: white buttons with drawings that come to colour when you point at them, and your profile at the top right.',
+      'Tap your profile to change your name, bio and picture. Tap anybody to see their wins and win streak.',
+      'Much smarter bots. They plan their turn, weigh your best answer and think one turn further. There are three: easy, medium and hard.',
+      'A rematch against a bot brings back the very same one, once.',
+      'In the Workshop, the bots can practise against themselves and get better.',
+      'Both kings’ health bars run across the top, and your fragments, End turn and Swap sit together.',
+      'Battle effects face you, so circles are round. Volume sliders are bigger and quicker.',
+    ],
+  },
+  {
     version: '0.30',
     date: '2026-12-28',
     notes: [

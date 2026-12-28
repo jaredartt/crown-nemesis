@@ -5,7 +5,7 @@
  * shrinks with play, so early matches move the number a lot and later ones about 10 between equals.
  * Rank thresholds are the 1v1 ones players have measured in the game.
  */
-import type { Style } from '../engine/ai';
+import type { Difficulty } from '../engine/ai';
 
 export interface Skill {
   mu: number;
@@ -101,13 +101,9 @@ export function rankOf(mmr: number): Rank {
   return { name, division, color };
 }
 
-/** How a computer opponent of this MMR plays: loosely at the bottom, looking ahead near the top. */
-export function botStyle(mmr: number): Style {
-  return {
-    careless: mmr < 455,
-    noise: Math.min(18, Math.max(0, ((815 - mmr) / 815) * 18)),
-    deep: mmr >= 935,
-  };
+/** Which of the three computer opponents plays at this MMR: all look ahead, they differ in what they pick. */
+export function botLevel(mmr: number): Difficulty {
+  return mmr <= 800 ? 'easy' : mmr <= 1100 ? 'normal' : 'hard';
 }
 
 const BOT_NAMES = ['Aldric', 'Brenna', 'Cassian', 'Delia', 'Edric', 'Fiora', 'Gareth', 'Hilde', 'Isolde', 'Joran', 'Kestrel', 'Lysa', 'Magnus', 'Nerys', 'Orsin', 'Perrin', 'Rhoda', 'Stellan', 'Thea', 'Ulric'];

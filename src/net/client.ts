@@ -22,11 +22,14 @@ interface NetState {
   social: Social | null; // friends, requests and challenges
   found: { q: string; list: (PlayerCard & { relation: Relation })[] } | null; // the last search
   profile: Profile | null; // the last player looked at
-  viewing: string; // whose profile the Social page has open
+  viewing: string; // whose profile window is up
+  viewingFace: string; // the card a computer opponent wears, having no profile to ask for
+  back: string; // whose window to reopen after watching one of their matches
+  edited: string | null; // what came of saving your profile: empty when it worked, null while waiting
   said: string; // something about friends or challenges worth showing for a moment
 }
 
-const NOBODY = { social: null, found: null, profile: null, viewing: '' };
+const NOBODY = { social: null, found: null, profile: null, viewing: '', viewingFace: '', back: '', edited: null };
 
 export const useNet = create<NetState>(() => ({ connected: false, me: null, searching: false, since: 0, matches: [], notice: '', returned: null, market: [], said: '', ...NOBODY }));
 const set = useNet.setState;
@@ -72,6 +75,9 @@ export function connect() {
       const mine = useApp.getState().avatar;
       if (msg.me?.avatar) useApp.setState({ avatar: msg.me.avatar });
       else if (msg.me && mine) ws.send(JSON.stringify({ t: 'avatar', card: mine } satisfies ClientMessage));
+      // and so does the name, if it was changed somewhere else
+      const player = useApp.getState().player;
+      if (msg.me && player && player !== msg.me.name) useApp.setState({ player: msg.me.name });
       if (!ready) {
         ready = true;
         if (following && !waiting.some((m) => m.t === following!.t)) waiting.unshift(following);
@@ -84,6 +90,7 @@ export function connect() {
     else if (msg.t === 'found') set({ found: { q: msg.q, list: msg.list } });
     else if (msg.t === 'profile') set({ profile: msg.profile });
     else if (msg.t === 'notice') set({ said: msg.message });
+    else if (msg.t === 'edited') set({ edited: msg.error });
     else {
       if (msg.t === 'start') set({ searching: false, notice: '' });
       onMatch(msg);
@@ -103,7 +110,7 @@ export function send(msg: ClientMessage) {
   if (msg.t === 'list' || msg.t === 'watch') following = msg;
   if (msg.t === 'leave') following = null;
   if (socket && ready) return socket.send(JSON.stringify(msg));
-  if (msg.t === 'social' || msg.t === 'profile' || msg.t === 'find' || msg.t === 'queue' || msg.t === 'list' || msg.t === 'watch' || msg.t === 'avatar' || msg.t === 'buy' || msg.t === 'config' || msg.t === 'market' || msg.t === 'sell' || msg.t === 'take' || msg.t === 'wear') waiting.push(msg);
+  if (msg.t === 'social' || msg.t === 'profile' || msg.t === 'find' || msg.t === 'queue' || msg.t === 'list' || msg.t === 'watch' || msg.t === 'avatar' || msg.t === 'edit' || msg.t === 'buy' || msg.t === 'config' || msg.t === 'market' || msg.t === 'sell' || msg.t === 'take' || msg.t === 'wear') waiting.push(msg);
   connect();
 }
 
@@ -168,6 +175,20 @@ export function signOut() {
   localStorage.removeItem(KEY);
   set({ me: null, searching: false, ...NOBODY });
   reconnect();
+}
+
+/** Show somebody's profile over whatever is on screen. A computer opponent has a name and a face only. */
+export function openPlayer(name: string, face = '') {
+  set({ viewing: name, viewingFace: face, profile: null });
+}
+export const closePlayer = () => set({ viewing: '', viewingFace: '' });
+// it never follows you to another screen
+useApp.subscribe((now, before) => now.screen !== before.screen && useNet.getState().viewing && closePlayer());
+
+/** Your name and bio, as others see them. The answer comes back as `edited`. */
+export function saveProfile(name: string, bio: string) {
+  set({ edited: null });
+  send({ t: 'edit', name, bio });
 }
 
 /** The admin's change to the board or the season: kept here at once, and sent to everyone. */

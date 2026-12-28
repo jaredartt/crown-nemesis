@@ -7,6 +7,7 @@ import { attachStage, startTutorial } from '../store/battle';
 import { connect, finishSignIn, hasSession } from '../net/client';
 import { takeReturn } from '../net/oauth';
 import { Account } from './Account';
+import { PlayerWindow } from './PlayerWindow';
 import { AvatarPicker } from './Avatar';
 import { Battle } from './Battle';
 import { DeckBuilder } from './DeckBuilder';
@@ -145,7 +146,8 @@ export function App() {
       {screen === 'informal' && <Ranked casual />}
       {screen === 'social' && <Social />}
       {settingsOpen && <Settings />}
-      {screen === 'menu' && accountOpen && <Account />}
+      {screen !== 'battle' && screen !== 'loading' && accountOpen && <Account />}
+      <PlayerWindow />
       {avatarOpen && <AvatarPicker />}
       <MusicToast />
       <Notices />

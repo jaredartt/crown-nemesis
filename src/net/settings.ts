@@ -2,6 +2,7 @@
  * What the one admin may change for everybody: the board, how much of it is blocked, and what each
  * season level pays. The server keeps it; the game keeps a copy for when it is offline.
  */
+import { WEIGHT_NAMES } from '../data/botWeights';
 import type { Ctx } from '../engine/types';
 
 export interface Board {
@@ -22,6 +23,7 @@ export interface GameConfig extends Board {
   map: MapStyle;
   rewards: Reward[];
   fx: Record<string, string>; // the effect each moment of a match plays, where it isn't the usual one
+  bot: Record<string, number>; // what training has changed about the computer's priorities
 }
 
 export const MAX_LEVEL = 50;
@@ -33,6 +35,7 @@ export const DEFAULT_CONFIG: GameConfig = {
   obstacles: 12,
   map: 'classic',
   fx: {},
+  bot: {},
   rewards: [
     { level: 2, crowns: 2 },
     { level: 5, crowns: 3 },
@@ -62,6 +65,7 @@ export function cleanConfig(raw: unknown): GameConfig {
         .filter(([k, v]) => /^[A-Za-z0-9:_-]{1,48}$/.test(k) && typeof v === 'string' && /^[A-Za-z0-9_]{1,60}$/.test(v))
         .slice(0, 120),
     ),
+    bot: Object.fromEntries(Object.entries(c.bot ?? {}).filter(([k, v]) => (WEIGHT_NAMES as string[]).includes(k) && typeof v === 'number' && v >= 0 && v <= 500)),
     rewards: Array.isArray(c.rewards) ? [...byLevel].sort((a, b) => a[0] - b[0]).map(([level, crowns]) => ({ level, crowns })) : DEFAULT_CONFIG.rewards,
   };
 }

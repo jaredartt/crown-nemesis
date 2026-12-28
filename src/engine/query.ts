@@ -118,9 +118,12 @@ function auraCovers(ctx: Ctx, source: Unit, ab: AbilityDef, target: Unit): boole
   }
 }
 
+/** Most cards radiate nothing: a cheap way past them, for questions asked thousands of times a turn. */
+const mayRadiate = (card: CardDef) => card.ability?.when === 'aura' || !!card.extra?.length;
+
 export function silenced(ctx: Ctx, s: GameState, u: Unit): boolean {
   return s.units.some((src) => {
-    if (src.life <= 0 || src.uid === u.uid) return false;
+    if (src.life <= 0 || src.uid === u.uid || !mayRadiate(cardOf(ctx, src))) return false;
     return abilitiesOf(cardOf(ctx, src)).some((ab) => ab.when === 'aura' && ab.effects.some((e) => e.type === 'silence') && auraCovers(ctx, src, ab, u));
   });
 }
@@ -131,7 +134,7 @@ export const hasKeyword = (ctx: Ctx, s: GameState, u: Unit, k: Keyword) => cardO
 export function modifier(ctx: Ctx, s: GameState, u: Unit, name: ModName, against?: Unit): number {
   let total = 0;
   for (const src of s.units) {
-    if (src.life <= 0) continue;
+    if (src.life <= 0 || !mayRadiate(cardOf(ctx, src))) continue;
     for (const ab of abilitiesOf(cardOf(ctx, src))) {
       if (ab.when !== 'aura' || silenced(ctx, s, src) || !auraCovers(ctx, src, ab, u)) continue;
       for (const e of ab.effects) {

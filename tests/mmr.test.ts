@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BOT_SHARE, START, botStyle, mmrOf, rankOf, rate, type Skill } from '../src/net/mmr';
+import { BOT_SHARE, START, botLevel, mmrOf, rankOf, rate, type Skill } from '../src/net/mmr';
 
 const settled: Skill = { mu: 40, sigma: 2.5 };
 const change = (before: Skill, after: Skill) => mmrOf(after.mu) - mmrOf(before.mu);
@@ -44,9 +44,6 @@ describe('MMR', () => {
   });
 
   it('gives stronger bots at higher MMR', () => {
-    expect(botStyle(300).careless).toBe(true);
-    expect(botStyle(300).noise).toBeGreaterThan(botStyle(700).noise);
-    expect(botStyle(900)).toEqual({ careless: false, noise: 0, deep: false });
-    expect(botStyle(1200).deep).toBe(true);
+    expect([300, 800, 801, 1100, 1101].map(botLevel)).toEqual(['easy', 'easy', 'normal', 'normal', 'hard']);
   });
 });

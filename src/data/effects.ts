@@ -288,3 +288,8 @@ export const EFFECT_ROWS: [id: string, r: number, len: number, loop: 0 | 1][] = 
   ["tktk02_Sword5", 2.79, 123, 0],
   ["tktk02_Sword6", 4.19, 81, 0],
 ];
+
+// How each one stands to the camera, measured by drawing it from the front and from above. Most are made
+// upright and turn to face the screen; these lie on the floor and stay there, or are partly both.
+export const LYING_EFFECTS: string[] = ["Effekseer01_Laser01", "Effekseer01_Simple_Ring_Shape2", "MAGICALxSPIRAL_Holy2", "MAGICALxSPIRAL_Rock1", "MAGICALxSPIRAL_Salamander2", "MAGICALxSPIRAL_Sylph4", "MAGICALxSPIRAL_Undine3", "MAGICALxSPIRAL_Undine4", "MAGICALxSPIRAL_foot_smoke1", "Pierre02_FireBall", "tktk01_Fire5", "tktk01_Fire8", "tktk01_Sword7"];
+export const HALF_LYING_EFFECTS: string[] = ["AndrewFM01_blue_laser", "AndrewFM01_drill", "Effekseer01_Laser02", "MAGICALxSPIRAL_A_Salamander1", "MAGICALxSPIRAL_A_Sylph1", "MAGICALxSPIRAL_A_Undine1", "MAGICALxSPIRAL_StairBroken3", "NextSoft01_Spear2", "Pierre01_Herald", "Pierre01_MissileBoost", "tktk01_Arrow1", "tktk01_Blow12", "tktk01_Cure3", "tktk01_Fire4", "tktk01_Light1", "tktk01_Sword5", "tktk01_Sword8", "tktk02_Blow2", "tktk02_Fire7", "tktk02_Spear2"];

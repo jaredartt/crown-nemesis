@@ -1,6 +1,6 @@
 /** The 2D heads-up display over the 3D battlefield. */
 import {
-  IconCheck, IconSquareRotatedFilled, IconEye, IconHourglass, IconPlayerPauseFilled, IconRefresh, IconShield, IconSparkles, IconSwords, IconX, IconZoomIn, IconZoomOut,
+  IconCheck, IconEye, IconHourglass, IconPlayerPauseFilled, IconRefresh, IconShield, IconSparkles, IconSwords, IconX, IconZoomIn, IconZoomOut,
   IconCrown, IconArrowRight, IconUserPlus,
 } from '@tabler/icons-react';
 import { LESSONS } from '../store/tutorial';
@@ -10,7 +10,7 @@ import { describeAbility } from '../engine/describe';
 import { cardOf, maxLife, stat, statusesOf, unitById } from '../engine/query';
 import type { Side } from '../engine/types';
 import type { Stage } from '../scene/stage';
-import { send, useNet } from '../net/client';
+import { openPlayer, send, useNet } from '../net/client';
 import { useApp } from '../store/app';
 import { useIntro } from '../store/intro';
 import {
@@ -27,6 +27,7 @@ import { RankLine } from './Rank';
 import { ReplayBar } from './ReplayBar';
 import { Versus } from './Versus';
 import { Zooms } from './Zoom';
+import { Fragment } from './Mark';
 
 function useWindowSize() {
   const [size, setSize] = useState([window.innerWidth, window.innerHeight]);
@@ -321,7 +322,7 @@ export function Battle({ stage }: { stage: Stage }) {
             <>
               <div>
                 <div className="coins" title="Your fragments">
-                  <IconSquareRotatedFilled />
+                  <Fragment />
                   <b key={me.coins}>{me.coins}</b>
                 </div>
               </div>
@@ -377,7 +378,7 @@ const ENDINGS = { resign: 'resigned', left: 'left the match', timeout: 'ran out 
 
 /** The end of a match, laid over the board as the last blow left it. */
 function Result() {
-  const { shown, online, coach, gaveUp } = useBattle();
+  const { shown, online, coach, gaveUp, again } = useBattle();
   if (coach)
     return (
       <div className="result won">
@@ -443,9 +444,12 @@ function Result() {
             </button>
           ) : (
             <>
-              <button className="btn primary" disabled={answer === 'asked' || answer === 'gone'} onClick={rematch}>
-                <IconRefresh /> {answer === 'asked' ? 'Waiting…' : 'Rematch'}
-              </button>
+              {/* a computer is met once more, and no more */}
+              {!(again && (!online || online.bot)) && (
+                <button className="btn primary" disabled={answer === 'asked' || answer === 'gone'} onClick={rematch}>
+                  <IconRefresh /> {answer === 'asked' ? 'Waiting…' : 'Rematch'}
+                </button>
+              )}
               {online && !online.bot && <AddFriend name={rival} />}
               <button
                 className="btn"
@@ -496,13 +500,17 @@ function KingBar({ side }: { side: Side }) {
   if (!shown || !kingCard) return null;
   const max = king ? maxLife(ctx, king) : kingCard.life;
   const life = king ? king.life : shown.phase === 'placeKing' ? max : 0;
+  const name = online ? online.names[side] : side === 0 ? player || 'You' : (rival?.name ?? 'Rival');
+  const face = online ? online.avatars[side] : side === 0 ? mine : (rival?.avatar ?? '');
+  // your own has nothing to show until you have an account
+  const open = side === 0 && !online && !player ? undefined : () => openPlayer(name, face || kingCard.id);
   return (
-    <div className={`king-bar side-${side}`}>
+    <div className={`king-bar side-${side}`} role="button" tabIndex={0} aria-label={`${name}’s profile`} onClick={open} onKeyDown={(e) => e.key === 'Enter' && open?.()}>
       {/* the picture each one chose; their king until they have */}
-      <Avatar card={ctx.lib[online ? online.avatars[side] : side === 0 ? mine : (rival?.avatar ?? '')] ?? kingCard} className="portrait" />
+      <Avatar card={ctx.lib[face] ?? kingCard} className="portrait" />
       <div>
         <h3 className="versus">
-          <span>{online ? online.names[side] : side === 0 ? player || 'You' : (rival?.name ?? 'Rival')}</span>
+          <span>{name}</span>
           {online && <small>{online.mmr[side]}</small>}
           {online && <Title id={online.titles[side]} />}
         </h3>

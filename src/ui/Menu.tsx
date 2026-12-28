@@ -2,26 +2,32 @@
 import {
   IconArrowLeft, IconAward, IconBrandDiscord, IconBuildingStore, IconCards, IconEye, IconHammer, IconMusic, IconPlayerPlayFilled, IconRobot, IconSettings, IconSwords, IconTrophy, IconUsers,
 } from '@tabler/icons-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { VERSION } from '../data/changelog';
 import type { Difficulty } from '../engine/ai';
 import { useNet } from '../net/client';
 import { online } from '../net/config';
-import { current, levelOf } from '../net/season';
+import { MAX_LEVEL } from '../net/settings';
+import { current, levelOf, XP_PER_LEVEL } from '../net/season';
 import { DISCORD_INVITE } from '../net/oauth';
 import { currentCtx, deckProblem, isAdmin, useApp } from '../store/app';
 import { startBattle } from '../store/battle';
 import { Avatar } from './Avatar';
+import { Art } from './CardFace';
 import { Mark } from './Mark';
 import { announce } from '../store/music';
 
 type Panel = 'root' | 'play' | 'bots';
+const FACE_RATIO = 15 / 4; // the shape of the drawing at the right end of a front button (ui.css has the same)
 
 const LEVELS: [Difficulty, string][] = [
   ['easy', 'The bot plays loosely and misses chances.'],
   ['normal', 'A fair fight.'],
   ['hard', 'The bot weighs your answer before it moves.'],
 ];
+
+/** Whose drawing fills each of the front buttons. */
+const FACES = { play: 'mako', decks: 'eva', shop: 'umiro', social: 'anna-unno', watch: 'wuzu' } as const;
 
 const INTRO: Record<Panel, string> = { root: '', play: 'Who do you want to face?', bots: 'How hard should the bot be?' };
 
@@ -63,6 +69,20 @@ export function Menu() {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
+  /** A front button: a drawing clipped into its right end. */
+  const front = (key: keyof typeof FACES, icon: ReactNode, label: ReactNode, onClick: () => void, hintText: string) => {
+    const face = ctx.lib[FACES[key]];
+    return (
+      <button className="btn big toned" onClick={onClick} {...tip(hintText)}>
+        {face && <Art card={face} crop={{ ...face.art.token, zoom: 1 }} ratio={FACE_RATIO} className="face-in" />}
+        {icon} {label}
+      </button>
+    );
+  };
+  const xp = purse?.xp ?? 0;
+  const level = levelOf(xp);
+  const into = level >= MAX_LEVEL ? XP_PER_LEVEL : xp % XP_PER_LEVEL;
+
   return (
     <div className="menu">
       <div className="title">
@@ -82,48 +102,17 @@ export function Menu() {
       <nav key={panel}>
         {panel === 'root' && (
           <>
-            <button className="btn primary big" onClick={() => open('play')} {...tip('Face another player or a bot.')}>
-              <IconPlayerPlayFilled /> Play
-            </button>
-            <button className="btn big" onClick={() => go('decks')} {...tip('Choose your king and the cards you bring.')}>
-              <IconCards /> Decks
-            </button>
-            <button className="btn big" onClick={() => go('shop')} {...tip('New looks for your cards and board.')}>
-              <IconBuildingStore /> Shop
-            </button>
-            <button className="btn big" onClick={() => go('social')} {...tip('Friends, challenges and past matches.')}>
-              <IconUsers /> Social {waiting > 0 && <i className="count">{waiting}</i>}
-            </button>
-            <button className="btn big" onClick={() => go('watch')} {...tip('Follow matches being played right now.')}>
-              <IconEye /> Watch
-            </button>
-            <div className="tiles">
-              <button className="btn big" onClick={() => openSettings(true)} aria-label="Settings" {...tip('Settings: sound, graphics and the tutorial.')}>
-                <IconSettings />
-              </button>
-              <button className="btn big" onClick={announce} aria-label="Music" {...tip('Music: see what is playing and pick another song.')}>
-                <IconMusic />
-              </button>
-              <button className="btn big" onClick={() => go('season')} aria-label="Season pass" {...tip('Season pass: your level and Crowns.')}>
-                <IconAward />
-              </button>
-              {DISCORD_INVITE && (
-                <a className="btn big" href={DISCORD_INVITE} target="_blank" rel="noopener noreferrer" aria-label="Discord" {...tip('Join the Crown Nemesis Discord server.')}>
-                  <IconBrandDiscord />
-                </a>
-              )}
-              {isAdmin(player) && (
-                <button className="btn big" onClick={() => go('workshop')} aria-label="Workshop" {...tip('Workshop: edit cards, abilities and rules.')}>
-                  <IconHammer />
-                </button>
-              )}
-            </div>
+            {front('play', <IconPlayerPlayFilled />, 'Play', () => open('play'), 'Face another player or a bot.')}
+            {front('decks', <IconCards />, 'Decks', () => go('decks'), 'Choose your king and the cards you bring.')}
+            {front('shop', <IconBuildingStore />, 'Shop', () => go('shop'), 'New looks for your cards and board.')}
+            {front('social', <IconUsers />, <>Social {waiting > 0 && <i className="count">{waiting}</i>}</>, () => go('social'), 'Friends, challenges and past matches.')}
+            {front('watch', <IconEye />, 'Watch', () => go('watch'), 'Follow matches being played right now.')}
           </>
         )}
         {panel === 'play' && (
           <>
             <button
-              className={`btn primary big ${online ? '' : 'soon'}`}
+              className={`btn big ${online ? '' : 'soon'}`}
               onClick={() => (online ? go('ranked') : setHint('Playing against other people is opening soon.'))}
               {...tip(online ? 'Play another person and climb the ladder.' : 'Playing against other people is opening soon.')}
             >
@@ -159,23 +148,45 @@ export function Menu() {
             </button>
           </>
         )}
-        {player ? (
-          <button className="profile" onClick={() => openAccount(true)} aria-label="Your profile" {...tip('Your name and profile picture.')}>
-            {picture && <Avatar card={picture} />}
-            <span>
-              <b>{player}</b>
-              {purse && (
-                <small>
-                  Level {levelOf(purse.xp)} · {purse.crowns} {purse.crowns === 1 ? 'Crown' : 'Crowns'}
-                </small>
-              )}
-              <small>{problem ? `${deck.name}: ${problem}` : `Playing with ${deck.name}`}</small>
-            </span>
-          </button>
-        ) : (
-          <small>Playing with {deck.name}</small>
-        )}
       </nav>
+
+      <button className="me-card" onClick={() => openAccount(true)} aria-label="Your profile" {...tip('Your profile: picture, name and bio.')}>
+        {picture && <Avatar card={picture} />}
+        <span>
+          <b>{player || 'Sign in'}</b>
+          <small className="deck">{problem ? `${deck.name}: ${problem}` : `Deck: ${deck.name}`}</small>
+          <span className="xp" role="progressbar" aria-valuenow={into} aria-valuemax={XP_PER_LEVEL} aria-label="Experience">
+            <i style={{ width: `${(into / XP_PER_LEVEL) * 100}%` }} />
+          </span>
+          <small className="lv">
+            <span>Level {level}</span>
+            <span>{level >= MAX_LEVEL ? 'Top level' : `${into} / ${XP_PER_LEVEL} XP`}</span>
+            {purse && <span>{purse.crowns} {purse.crowns === 1 ? 'Crown' : 'Crowns'}</span>}
+          </small>
+        </span>
+      </button>
+
+      <div className="corner">
+        <button className="btn big ghost" onClick={() => go('season')} aria-label="Season pass" {...tip('Season pass: your level and Crowns.')}>
+          <IconAward />
+        </button>
+        <button className="btn big ghost" onClick={announce} aria-label="Music" {...tip('Music: see what is playing and pick another song.')}>
+          <IconMusic />
+        </button>
+        <button className="btn big ghost" onClick={() => openSettings(true)} aria-label="Settings" {...tip('Settings: sound, graphics and the tutorial.')}>
+          <IconSettings />
+        </button>
+        {DISCORD_INVITE && (
+          <a className="btn big ghost" href={DISCORD_INVITE} target="_blank" rel="noopener noreferrer" aria-label="Discord" {...tip('Join the Crown Nemesis Discord server.')}>
+            <IconBrandDiscord />
+          </a>
+        )}
+        {(me ? me.admin : isAdmin(player)) && (
+          <button className="btn big ghost" onClick={() => go('workshop')} aria-label="Workshop" {...tip('Workshop: edit cards, abilities and rules.')}>
+            <IconHammer />
+          </button>
+        )}
+      </div>
     </div>
   );
 }

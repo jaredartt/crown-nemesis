@@ -110,8 +110,9 @@ export function setEnding(next: typeof ending) {
   mix();
 }
 
-/** Bring volumes and the current track in line with the screen and the sliders. */
-function mix() {
+/** Bring volumes and the current track in line with the screen and the sliders. `quick` is for a slider
+ *  being dragged: still smooth, but it keeps up with the finger. */
+function mix(quick = false) {
   if (!ac) return;
   const { screen, volumes } = useApp.getState();
   const current: Track = screen === 'battle' ? (ending ?? 'battle') : 'menu';
@@ -125,7 +126,7 @@ function mix() {
     const own = track === 'menu' || track === 'battle' ? songOf(track).gain : 1;
     slot.level = wanted ? curve(track === 'menu' ? volumes.menu : volumes.battle) * MUSIC_LEVEL * own : 0;
     // an ending takes its time coming in, and the battle its time going out
-    const slow = !!ending && screen === 'battle' ? 0.9 : ease(track);
+    const slow = quick && slot.source ? 0.05 : !!ending && screen === 'battle' ? 0.9 : ease(track);
     slot.gain?.gain.setTargetAtTime(slot.level, ac.currentTime, slow);
     if (wanted) {
       slot.wanted = true;
@@ -147,13 +148,13 @@ export function initAudio() {
       for (const name of Object.keys(LEVEL)) void buffer(`audio/sfx/${name}.mp3`);
     }
     if (ac.state === 'running') mix();
-    else void ac.resume().then(mix);
+    else void ac.resume().then(() => mix());
   };
   for (const type of ['pointerdown', 'touchend', 'keydown']) window.addEventListener(type, unlock, { capture: true });
   // some browsers let a page you have used before (say, coming back from signing in) play at once
   unlock();
   useApp.subscribe((now, before) => {
-    if (now.screen !== before.screen || now.volumes !== before.volumes) mix();
+    if (now.screen !== before.screen || now.volumes !== before.volumes) mix(now.screen === before.screen);
   });
   document.addEventListener('visibilitychange', () => void (document.hidden ? ac?.suspend() : ac?.resume()));
   // the arrows were pressed: the old song goes, the chosen one comes

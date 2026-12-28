@@ -19,7 +19,7 @@ npm run build    # static site in dist/
 
 - A short tutorial, a practice battle against a scripted rival, opens for a new player. It is also in Settings.
 - Who goes first is random. Drag cards from your hand onto the board, or click a card and then a tile. On a phone, press and hold a card to read it; tap anywhere to put it away.
-- **Play → Vs bots** has Easy, Normal and Hard. **Play → Ranked**, **Play → Informal** (matchmaking that leaves MMR alone), **Social** and **Watch** need the server below.
+- **Play → Vs bots** has Easy, Normal and Hard. All three plan the whole turn and look at your answer (`src/engine/ai.ts`, weights in `src/data/botWeights.ts`); easy picks a fair turn, normal a good one, hard the best. Ranked bots follow the MMR: easy up to 800, normal to 1100, then hard. **Play → Ranked**, **Play → Informal** (matchmaking that leaves MMR alone), **Social** and **Watch** need the server below.
 - A deck is 1 king or queen plus 15 other cards, with no repeats. You hold 4 cards.
 - Each turn you gain 2 fragments (unspent ones carry over) and your hand refills.
 - Summon next to one of your own cards. A summoned card usually waits a turn.
@@ -35,7 +35,7 @@ npm run build    # static site in dist/
 
 ## Editing cards
 
-**Workshop** (the hammer beside Settings, shown only to the player named `jaredartt`) edits every card: name, type, stats, art, traits, and its ability or passive, built from *when / who / if / does* pills. Nothing about a card is hard-coded, down to the effect it shows in battle; `src/data/cards.ts` is plain data. The **Rules** tab holds the rule numbers and status effects, **Board** the map (the green island or the all-white one), the battlefield's size and how many tiles are blocked, **Effects** which of the 284 animations plays for healing, each status, each card's ability and each moment of a match (cards and statuses also have the same choice on their own pages), and **Season** the level rewards. Board, Effects and Season apply to everyone when saved while signed in as `jaredartt`.
+**Workshop** (the hammer beside Settings, shown only to the player named `jaredartt`) edits every card: name, type, stats, art, traits, and its ability or passive, built from *when / who / if / does* pills. Nothing about a card is hard-coded, down to the effect it shows in battle; `src/data/cards.ts` is plain data. The **Rules** tab holds the rule numbers and status effects, **Board** the map (the green island or the all-white one), the battlefield's size and how many tiles are blocked, **Effects** which of the 284 animations plays for healing, each status, each card's ability and each moment of a match (cards and statuses also have the same choice on their own pages), and **Season** the level rewards. Board, Effects and Season apply to everyone when saved while signed in as `jaredartt`. **Bots** trains the computer: it plays itself on your own device (nothing goes to the server) and you can put what it learns to use for everyone.
 
 Edits are saved in your browser only. Use **Export** and **Import** to move them between devices, or copy them into `src/data/cards.ts` to change the game for everyone.
 

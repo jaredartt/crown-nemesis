@@ -93,39 +93,78 @@ svg { width: 1.1em; height: 1.1em; flex: none; }
 .emblem i:last-child { inset: 20px; border: 0; background: var(--blue); animation-delay: 0.18s; }
 @keyframes turn { to { transform: rotate(405deg); } }
 
-/* ───────── menu */
+/* ───────── menu: the logo and your profile along the top, the buttons along the bottom */
 .menu {
-  position: fixed; inset: 0; display: flex; flex-direction: column; justify-content: center; gap: 36px; padding: 6vmin 7vw;
-  background: linear-gradient(90deg, rgba(14, 10, 24, 0.82) 0%, rgba(14, 10, 24, 0.45) 36%, transparent 62%);
+  --pad: clamp(18px, 5vmin, 56px); --side: clamp(20px, 5.5vw, 96px); --row: 46px;
+  position: fixed; inset: 0; background: linear-gradient(90deg, rgba(14, 10, 24, 0.82) 0%, rgba(14, 10, 24, 0.45) 36%, transparent 62%);
   pointer-events: none; animation: fade 0.9s var(--ease);
 }
-.menu > * { pointer-events: auto; align-self: flex-start; }
-.menu h1 { font-size: clamp(2.4rem, 7vw, 5rem); line-height: 1.02; text-transform: uppercase; letter-spacing: 0.04em; }
+.menu > * { pointer-events: auto; position: absolute; }
+.menu .title { left: var(--side); top: var(--pad); }
+.menu h1 { font-size: 1em; line-height: 1.02; text-transform: uppercase; letter-spacing: 0.04em; }
 .menu h1 span { display: block; color: var(--white); -webkit-text-stroke: 0; }
 .menu h1 span::after { content: ''; display: block; width: 46%; height: 6px; margin-top: 10px; background: var(--blue); transform: skewX(-15deg); }
-.menu .title p { margin-top: 14px; min-height: 2.9em; max-width: 22rem; opacity: 0.8; line-height: 1.45; text-wrap: balance; }
-.menu nav { display: flex; flex-direction: column; gap: 10px; width: min(300px, 100%); }
-.menu nav small { opacity: 0.6; font-size: 0.75rem; padding-left: 8px; }
-.menu nav .btn { animation: slide-in 0.6s var(--ease) backwards; }
+.menu .title p { margin-top: 12px; min-height: 2.9em; max-width: 22rem; opacity: 0.8; line-height: 1.45; text-wrap: balance; }
+.menu nav { left: var(--side); bottom: var(--pad); display: flex; flex-direction: column; gap: 9px; width: 254px; }
+.menu nav .btn { min-width: 0; width: 100%; height: var(--row); padding-block: 0; animation: slide-in 0.6s var(--ease) backwards; }
 .menu nav > :nth-child(2) { animation-delay: 0.05s; }
 .menu nav > :nth-child(3) { animation-delay: 0.1s; }
 .menu nav > :nth-child(4) { animation-delay: 0.15s; }
-.menu nav .tiles { display: flex; }
-/* their slanted sides stand as far apart as the long buttons do, 10px: the lean is taken back out */
-.menu nav .tiles .btn + .btn { margin-left: calc(10.5px - var(--rhomb-x)); }
-.menu nav .tiles .btn { flex: 1; min-width: 0; padding-inline: 0; justify-content: center; animation-delay: 0.2s; }
-.menu nav .tiles svg { width: 22px; height: 22px; }
+.menu nav > :nth-child(5) { animation-delay: 0.2s; }
 .menu nav .btn.level { text-transform: capitalize; gap: 0.8em; }
 .menu nav .btn em { margin-left: auto; font-style: normal; font-size: 0.7rem; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.75; }
 .menu nav .btn.soon { opacity: 0.7; }
-/* beside the name, sitting on the same line as its last word (the margin clears the blue rule) */
-.menu .brand { position: relative; isolation: isolate; display: flex; align-items: flex-end; gap: 4px; }
-/* the crest stands behind the name, twice its height; its size follows the name's */
-.menu .brand { font-size: clamp(2.4rem, 7vw, 5rem); }
+/* every button is white; the front ones carry a drawing on the right that fades away toward the word: faint
+   and grey until pointed at, then in its own colours */
+.menu nav .btn, .menu .corner .btn { background: var(--white); color: var(--ink); }
+.menu nav .btn:hover:not(:disabled), .menu .corner .btn:hover:not(:disabled), .menu .btn:focus-visible { background: var(--white); color: var(--blue); }
+.menu .btn.toned { position: relative; isolation: isolate; }
+.menu .btn .face-in {
+  position: absolute; z-index: -1; top: 0; right: 0; height: 100%; width: auto; aspect-ratio: 15 / 4; background: none; pointer-events: none;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000); mask-image: linear-gradient(90deg, transparent, #000);
+  opacity: 0.5; filter: grayscale(1); transition: opacity 0.3s var(--ease), filter 0.3s var(--ease);
+}
+.menu .btn.toned:hover .face-in, .menu .btn.toned:focus-visible .face-in, .menu .btn.toned:active .face-in { opacity: 1; filter: grayscale(0); }
+.menu .btn .face-in img { transition: transform 0.6s var(--ease); }
+.menu .btn.toned:hover .face-in img, .menu .btn.toned:focus-visible .face-in img { transform: scale(1.08); }
+.menu nav .btn.level.primary .pips i.on { background: var(--blue); }
+/* the small ones share the buttons' height, and their bottom line */
+.menu .corner { right: var(--side); bottom: var(--pad); display: flex; }
+.menu .corner .btn { width: 76px; height: var(--row); min-width: 0; padding: 0; justify-content: center; animation: slide-in 0.6s var(--ease) 0.2s backwards; }
+/* their slanted sides stand as far apart as the long buttons do: the lean is taken back out */
+.menu .corner .btn + .btn { margin-left: calc(9.5px - var(--rhomb-x)); }
+.menu .corner svg { width: 24px; height: 24px; }
+/* you, top right, on the same line as the top of the logo */
+.me-card {
+  right: var(--side); top: var(--pad); display: flex; align-items: center; gap: 14px; width: min(340px, calc(100vw - 40px)); padding: 12px 28px 12px 22px;
+  text-align: left; color: var(--white); background: var(--bar);
+  clip-path: polygon(18px 0, 100% 0, calc(100% - 18px) 100%, 0 100%); transition: transform 0.35s var(--ease), filter 0.25s;
+}
+.me-card::before { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--blue); }
+.me-card:hover { transform: translateY(-2px); }
+.me-card:hover b { color: #8fb0ff; }
+.me-card .avatar { width: 62px; height: 62px; }
+.me-card > span { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1; }
+.me-card b { font-family: var(--title); font-weight: 500; font-size: 1.1rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.me-card small { font-size: 0.7rem; opacity: 0.75; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.me-card .xp { display: block; height: 8px; margin: 2px 0; background: rgba(255, 255, 255, 0.16); transform: skewX(-15deg); }
+.me-card .xp i { display: block; height: 100%; background: var(--blue); transition: width 0.5s var(--ease); }
+.me-card small.lv { display: flex; justify-content: space-between; gap: 8px; }
+/* the logo: the crest stands behind the name at twice its height, and needs that much room above it */
+.menu .brand { position: relative; isolation: isolate; display: flex; align-items: flex-end; gap: 4px; margin-top: 0.98em; font-size: clamp(2.3rem, min(7vw, 9vh), 5rem); }
 .menu .name { position: relative; }
 /* centred on the two words (the blue stroke under them, 16px with its gap, is left out of the sum) */
 .menu .crest-mark { position: absolute; z-index: -1; width: 4em; height: 4em; left: 50%; top: calc(50% - 8px); translate: -50% -50%; color: var(--white); opacity: 0.2; pointer-events: none; }
+/* beside the name, on the same line as its last word (the margin clears the blue rule) */
 .menu .version { margin-bottom: 14px; padding: 6px 8px; color: var(--white); font-size: 0.85rem; opacity: 0.75; text-shadow: 0 1px 4px rgba(14, 10, 24, 0.8); }
+/* narrow or short screens: one column, everything the same, only stacked */
+@media (max-width: 720px), (max-height: 560px) {
+  .menu { display: flex; flex-direction: column; align-items: flex-start; gap: 14px; overflow-y: auto; pointer-events: auto; padding: max(var(--pad), env(safe-area-inset-top)) var(--side) max(var(--pad), env(safe-area-inset-bottom)); }
+  .menu > * { position: static; flex: none; }
+  .menu > :first-child { margin-top: auto; }
+  .menu > :last-child { margin-bottom: auto; }
+  .menu nav { width: min(254px, 100%); }
+}
 .pips { display: inline-flex; gap: 3px; }
 .pips i { width: 7px; height: 16px; background: currentColor; opacity: 0.22; transform: skewX(-15deg); }
 .pips i.on { opacity: 1; }
@@ -201,10 +240,8 @@ svg { width: 1.1em; height: 1.1em; flex: none; }
   padding: max(8px, env(safe-area-inset-top)) 14px 8px; border-bottom: 1px solid rgba(255, 255, 255, 0.1);
 }
 .topbar .king-bar { min-width: 0; }
-.topbar .king-bar > div:not(.avatar) { min-width: 0; }
-/* yours reads from the left edge, theirs from the right, and each health drains towards the middle */
-.topbar .king-bar.side-0 { justify-self: end; }
-.topbar .king-bar.side-1 { justify-self: start; }
+.topbar .king-bar > div:not(.avatar) { min-width: 0; flex: 1; }
+/* yours reads from the left edge, theirs from the right, each as long as the bar allows, draining towards the middle */
 .topbar .king-bar.side-0 h3 { justify-content: flex-start; }
 .topbar .king-bar.side-1 { flex-direction: row-reverse; text-align: right; padding: 6px 8px 6px 20px; }
 .topbar .king-bar.side-1 .portrait { margin: 0 8px 0 0; }
@@ -223,7 +260,8 @@ svg { width: 1.1em; height: 1.1em; flex: none; }
 .king-bar { display: flex; align-items: center; gap: 10px; padding: 6px 20px 6px 8px; background: var(--raised); clip-path: polygon(14px 0, 100% 0, calc(100% - 14px) 100%, 0 100%); transition: opacity 0.3s; }
 .king-bar .portrait { width: 40px; height: 40px; margin-left: 8px; clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
 .king-bar h3 { font-size: 0.75rem; margin-bottom: 5px; white-space: nowrap; }
-.king-bar .lifebar { width: 150px; }
+.king-bar .lifebar { width: 100%; }
+.topbar .king-bar .lifebar { height: 12px; }
 .lifebar { position: relative; height: 9px; background: rgba(255, 255, 255, 0.2); transform: skewX(-15deg); }
 .lifebar i { position: absolute; left: 0; top: 0; bottom: 0; transition: width 0.45s var(--ease); }
 .lifebar.side-0 i.full { background: #5b93ff; }
@@ -276,14 +314,16 @@ svg { width: 1.1em; height: 1.1em; flex: none; }
 @keyframes beckon { to { transform: scale(1.09); } }
 
 .dock { position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; align-items: center; }
-/* the bar under the hand: three equal parts */
+/* the bar under the hand: three equal parts, side by side */
 .tray {
-  align-self: stretch; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: center; gap: 8px; background: var(--bar);
+  align-self: stretch; display: flex; justify-content: center; align-items: center; background: var(--bar);
   padding: 8px 14px max(8px, env(safe-area-inset-bottom)); border-top: 1px solid rgba(255, 255, 255, 0.1);
 }
-.tray > div { display: flex; justify-content: center; min-width: 0; }
-.tray .coins, .tray > div > .btn { width: 100%; max-width: 210px; justify-content: center; }
-.tray > .watching, .tray > .replay-bar { grid-column: 1 / -1; }
+.tray > div { display: flex; flex: 0 1 210px; min-width: 0; }
+/* their slanted sides run parallel, a hair apart: the lean is taken back out of the space between */
+.tray > div + div { margin-left: calc(var(--between) - var(--lean-x)); }
+.tray .coins, .tray > div > .btn { width: 100%; justify-content: center; }
+.tray > .watching, .tray > .replay-bar { flex: 1; }
 /* the bars' pieces are all one height and lean alike, so their edges run parallel and the gaps stay even */
 .dock, .topbar { --h: 48px; --lean-x: 13px; --between: 6px; }
 .dock .coins, .dock .tray .btn, .topbar .king-bar {
@@ -291,8 +331,8 @@ svg { width: 1.1em; height: 1.1em; flex: none; }
   clip-path: polygon(var(--rhomb-x) 0, 100% 0, calc(100% - var(--rhomb-x)) 100%, 0 100%);
 }
 .coins { display: flex; align-items: center; gap: 8px; font-size: 2rem; padding: 4px 26px 4px 18px; background: var(--white); color: var(--ink); clip-path: polygon(14px 0, 100% 0, calc(100% - 14px) 100%, 0 100%); }
-.coins svg { color: var(--blue); width: 0.8em; height: 0.8em; }
-.coins b { font-weight: 400; animation: bump 0.45s var(--ease); }
+.coins svg { color: var(--blue); width: 0.92em; height: 0.92em; }
+.coins b { font-family: var(--title); font-weight: 500; animation: bump 0.45s var(--ease); }
 @keyframes bump { from { display: inline-block; transform: scale(1.6); color: var(--blue); } }
 .hand { display: flex; gap: clamp(5px, 0.8vw, 12px); padding: 0 8px 8px; pointer-events: none; }
 .hand .slot { width: var(--hand-w); transition: transform 0.4s var(--ease), filter 0.25s; animation: deal 0.55s var(--ease) backwards; }
@@ -562,6 +602,9 @@ ul { list-style: none; }
 .editor { overflow: auto; display: flex; flex-direction: column; gap: 10px; min-height: 0; padding-right: 4px; }
 .editor.rules { flex: 1; width: min(860px, 100%); align-self: center; padding: 0 16px 24px; }
 .block { background: var(--panel); padding: 12px 16px 14px; flex: none; }
+.record.training { grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); width: 100%; }
+.block .record div { background: rgba(255, 255, 255, 0.08); }
+.block .record dt { color: inherit; opacity: 0.65; }
 .block h3 { font-size: 0.82rem; letter-spacing: 0.14em; text-transform: uppercase; margin-bottom: 10px; }
 .block > div { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
 .block p { font-size: 0.84rem; line-height: 1.5; opacity: 0.9; }
@@ -702,13 +745,6 @@ ul { list-style: none; }
 .face i { position: absolute; right: 0; bottom: 0; width: 11px; height: 11px; clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
 .face.online i { background: #4ddc8f; }
 .face.playing i { background: var(--blue); }
-.social .player { display: flex; align-items: center; gap: 12px; }
-.social .player .who { display: flex; flex-direction: column; gap: 3px; flex: 1; min-width: 0; }
-.social .player h3 { margin: 0; font-size: 1.1rem; color: inherit; }
-.social .player small { color: var(--mute); font-size: 0.74rem; }
-.social .player .rating { text-align: right; }
-.social .player .rating b { display: block; font-weight: 400; font-size: 1.4rem; }
-.social .back { align-self: flex-start; }
 .relations { display: flex; flex-wrap: wrap; gap: 6px; }
 .matches li { background: var(--raised); border-radius: 8px; }
 .matches button { width: 100%; min-height: 60px; padding: 8px 14px 8px 10px; }
@@ -744,17 +780,14 @@ ul { list-style: none; }
 @media (max-width: 899px) {
   .topbar { gap: 4px; padding-inline: 6px; }
   .topbar .king-bar { gap: 6px; padding: 5px 14px 5px 4px; }
-  .topbar .king-bar.side-0, .topbar .king-bar.side-1 { justify-self: stretch; }
   .topbar .king-bar h3 { overflow: hidden; }
   .topbar .king-bar.side-1 { padding: 5px 4px 5px 14px; }
-  .topbar .king-bar > div:not(.avatar) { flex: 1; }
   .topbar .king-bar h3 span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .topbar .king-bar h3 .title-tag { display: none; }
-  .king-bar .lifebar { width: 100%; }
   .king-bar .portrait { width: 30px; height: 30px; }
   .icon-btn { width: 34px; height: 34px; }
   .dock, .topbar { --h: 44px; --lean-x: 12px; --between: 5px; }
-  .tray { gap: 6px; padding-inline: 8px; }
+  .tray { padding-inline: 8px; }
   .tray .btn { padding-inline: 0.4em; font-size: 0.9rem; }
   .coins { font-size: 1.3rem; gap: 5px; padding: 0 16px; }
   .zoom { --zoom-w: min(58vw, 230px, 29vh); pointer-events: auto; }
@@ -872,18 +905,19 @@ ul { list-style: none; }
 .settings label > span { grid-area: name; }
 .settings label b { grid-area: value; font-weight: 400; opacity: 0.7; }
 .settings input[type='range'] {
-  grid-area: slider; width: 100%; height: 22px; margin: 4px 0; padding: 0 4px; border: 0; cursor: pointer;
+  grid-area: slider; width: 100%; height: 22px; margin: 4px 0; padding: 0; border: 0; cursor: pointer;
   -webkit-appearance: none; appearance: none;
   /* blue up to the middle of the knob (--v is the value, 0 to 1), as a switch that is on */
-  --fill: calc(13px + (100% - 26px) * var(--v, 0.5));
+  --fill: calc(9px + (100% - 18px) * var(--v, 0.5));
   background: linear-gradient(90deg, var(--blue) var(--fill), var(--control) var(--fill));
   clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
 }
+/* the knob is as tall as the bar and leans with it, so at either end it sits flush */
 .settings input[type='range']::-webkit-slider-thumb {
-  -webkit-appearance: none; width: 18px; height: 16px; border: 0; border-radius: 0; background: var(--white);
-  clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
+  -webkit-appearance: none; width: 18px; height: 22px; border: 0; border-radius: 0; background: var(--white);
+  clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
 }
-.settings input[type='range']::-moz-range-thumb { width: 18px; height: 16px; border: 0; border-radius: 0; background: var(--white); clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%); }
+.settings input[type='range']::-moz-range-thumb { width: 18px; height: 22px; border: 0; border-radius: 0; background: var(--white); clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%); }
 .settings input[type='range']::-moz-range-track { background: transparent; }
 .settings input[type='range']:focus-visible { outline: 0; filter: brightness(1.2); }
 .switch { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 34px; font-size: 0.85rem; text-align: left; }
@@ -924,11 +958,34 @@ ul { list-style: none; }
 .faces button.on { background: var(--blue); }
 .faces .avatar { width: calc(100% - 4px); height: auto; aspect-ratio: 1; }
 .faces button.on .avatar { width: calc(100% - 10px); }
-.menu nav .profile { display: flex; align-items: center; gap: 10px; align-self: flex-start; padding: 4px 8px 4px 0; text-align: left; color: var(--white); }
-.menu nav .profile span { display: flex; flex-direction: column; }
-.menu nav .profile b { font-weight: 400; font-size: 0.9rem; }
-.menu nav .profile small { padding-left: 0; }
 .live li .avatar { display: inline-block; width: 28px; height: 28px; margin-right: 6px; vertical-align: middle; align-self: center; }
+
+/* ───────── profiles */
+.record { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.record div { display: flex; flex-direction: column-reverse; align-items: center; gap: 2px; padding: 10px 4px; background: var(--paper); }
+.record dt { font-size: 0.66rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--mute); text-align: center; }
+.record dd { font-family: var(--title); font-weight: 500; font-size: 1.5rem; }
+.account label { display: flex; flex-direction: column; gap: 4px; }
+.account label > span { font-size: 0.7rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--mute); }
+.account textarea { padding-block: 12px; min-height: 84px; resize: none; line-height: 1.4; font-family: inherit; }
+.player-window .sheet { width: min(440px, 100%); color: var(--white); background: var(--bar); border: 1px solid rgba(255, 255, 255, 0.1); }
+.player-window .sheet .icon-btn { background: var(--control); }
+.player-window .sheet .btn:not(.primary) { background: var(--control); color: var(--white); }
+.player-window .sheet .btn:hover:not(:disabled):not(.primary) { background: var(--white); color: var(--ink); }
+.player-window .sheet small, .player-window .record dt { color: rgba(255, 255, 255, 0.65); }
+.player-window .record div { background: var(--raised); }
+.player-window .sheet > * { flex: none; }
+.player-window .player { justify-content: flex-start; gap: 12px; }
+.player-window .player .who { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; flex: 1; min-width: 0; }
+.player-window .player h2 { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.player-window .player .avatar { width: 62px; height: 62px; }
+.player-window .avatar.blank { font-size: 1.4rem; }
+.player-window .bio { font-size: 0.9rem; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
+.player-window .hush { text-align: center; color: var(--mute); font-size: 0.86rem; line-height: 1.6; }
+.player-window h3 { font-size: 0.82rem; color: var(--mute); }
+.live li b + small, .live li button:not(.btn) { vertical-align: baseline; }
+.live li span > button { font-weight: 700; color: inherit; text-decoration: underline; text-underline-offset: 3px; }
+.king-bar[role='button'] { cursor: pointer; }
 
 /* ───────── season pass and Crowns */
 .season { gap: 18px; }
@@ -1081,18 +1138,31 @@ ul { list-style: none; }
 
 /* short screens (small phones with the browser bars showing): everything closer together */
 @media (max-height: 640px) {
-  .menu { gap: 14px; padding-block: 12px; }
+  .menu { --row: 41px; --pad: 14px; }
   .menu h1, .menu .brand { font-size: 2rem; }
   .menu h1 span::after { height: 4px; margin-top: 6px; }
   .menu .version { margin-bottom: 7px; }
   .menu .title p { margin-top: 6px; min-height: 1.45em; }
   .menu nav { gap: 7px; }
-  .menu nav .btn { padding-block: 0.7em; }
+}
+/* narrow screens: one column, your profile at the top, everything looking the same */
+@media (max-width: 620px) {
+  .menu { display: flex; flex-direction: column; align-items: flex-start; gap: 16px; overflow-y: auto; pointer-events: auto; padding: max(var(--pad), env(safe-area-inset-top)) var(--side) max(var(--pad), env(safe-area-inset-bottom)); }
+  .menu > * { position: static; flex: none; }
+  .menu .title { margin-top: auto; }
+  .menu .corner { margin-bottom: auto; }
+}
+/* on a phone your profile is just your picture, in the top right corner */
+@media (max-width: 620px), (max-height: 560px) {
+  .menu .me-card { position: absolute; top: max(var(--pad), env(safe-area-inset-top)); right: max(var(--side), env(safe-area-inset-right)); width: auto; padding: 8px; background: var(--bar); clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
+  .menu .me-card::before, .me-card > span { display: none; }
+  .menu .me-card .avatar { width: 54px; height: 54px; }
 }
 /* a phone on its side: the buttons sit two abreast */
-@media (max-height: 460px) and (min-width: 620px) {
-  .menu nav { display: grid; grid-template-columns: 1fr 1fr; width: min(548px, 100%); }
-  .menu nav > .tiles, .menu nav > .profile, .menu nav > small { grid-column: 1 / -1; }
+@media (max-height: 460px) and (min-width: 621px) {
+  .menu .title p { display: none; }
+  .menu nav { display: grid; grid-template-columns: 1fr 1fr; width: 396px; }
+  .menu .corner .btn { width: 62px; }
 }
 
 /* ───────── ranked: your badge, your deck, one button */
@@ -1208,6 +1278,11 @@ ul { list-style: none; }
 /* comes from beyond the right edge, fading up; leaves the same way */
 .now-playing.toast { position: fixed; z-index: 30; right: max(12px, env(safe-area-inset-right)); bottom: max(14px, env(safe-area-inset-bottom)); translate: calc(100% + 28px) 0; opacity: 0; visibility: hidden; transition: translate 0.55s cubic-bezier(0.22, 0.8, 0.25, 1), opacity 0.55s cubic-bezier(0.22, 0.8, 0.25, 1), visibility 0s 0.55s; }
 .now-playing.toast.in { translate: 0 0; opacity: 1; visibility: visible; pointer-events: auto; transition-delay: 0s; }
+/* on the menu the small buttons have the corner, so the song stands above them */
+body:has(.menu) .now-playing.toast { right: clamp(20px, 5.5vw, 96px); bottom: calc(clamp(18px, 5vmin, 56px) + 58px); }
+@media (max-width: 620px) {
+  body:has(.menu) .now-playing.toast { right: max(12px, env(safe-area-inset-right)); bottom: max(14px, env(safe-area-inset-bottom)); }
+}
 .settings .now-playing { justify-content: space-between; background: var(--raised); box-shadow: none; }
 .settings .now-playing .song { flex: 1; min-width: 0; }
 

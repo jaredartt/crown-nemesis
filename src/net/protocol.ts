@@ -13,7 +13,7 @@ import type { PlayerCard, Profile, Relation, Social } from './social';
 /** Online matches are always played with the published cards, never with Workshop edits. */
 export const ONLINE_CTX: Ctx = { lib: DEFAULT_LIBRARY, rules: DEFAULT_RULES };
 
-const PROTOCOL = 8; // raise when the messages below change shape
+const PROTOCOL = 9; // raise when the messages below change shape
 
 /** Changes whenever a card, a rule or a message does, so two different builds never play each other. */
 export const CARDS_VERSION = (() => {
@@ -41,8 +41,13 @@ export type Provider = 'google' | 'discord';
 export interface Account {
   name: string;
   mmr: number;
-  wins: number;
+  wins: number; // ranked, for placement and rewards
   losses: number;
+  bio?: string;
+  won?: number; // against people, and against a computer in Ranked
+  lost?: number;
+  streak?: number; // wins in a row, counted the same way
+  admin?: boolean; // may change the board and the season for everyone
   linked?: Provider[]; // other ways this player can sign in
   avatar?: string; // a card id
   purse: Purse; // season level, Crowns
@@ -72,6 +77,7 @@ export interface MatchSetup {
   bot?: Side; // the chair a computer sits in
   friendly?: boolean; // a challenge between friends: nothing at stake
   casual?: boolean; // informal: found like a ranked match, but MMR stays put
+  again?: boolean; // a rematch against a computer, which is not offered twice
   chat?: ChatLine[]; // said so far, when joining late
   avatars?: [string, string]; // card ids, empty when never chosen
   titles?: [string, string]; // season titles worn, empty when none
@@ -81,6 +87,7 @@ export interface MatchSetup {
 export type OverReason = 'king' | 'resign' | 'left' | 'timeout' | 'draw';
 
 export const CHAT_MAX = 140; // characters in one message
+export const BIO_MAX = 160;
 
 export interface ChatLine {
   from: string;
@@ -93,6 +100,7 @@ export type ClientMessage =
   | { t: 'queue'; deck: Deck; version: string; casual?: boolean }
   | { t: 'unqueue' }
   | { t: 'avatar'; card: string }
+  | { t: 'edit'; name: string; bio: string } // your own profile
   | { t: 'buy'; back: string }
   | { t: 'market' } // what players have up for sale
   | { t: 'sell'; item: number; price: number | null } // your own; null takes it down again
@@ -123,6 +131,7 @@ export type ServerMessage =
   | { t: 'welcome'; me: Account | null; config: GameConfig }
   | { t: 'config'; config: GameConfig }
   | { t: 'queued' }
+  | { t: 'edited'; error: string } // empty when your profile was saved
   | { t: 'market'; list: Listing[] }
   | ({ t: 'start'; side: Side } & MatchSetup)
   | ({ t: 'watching' } & MatchSetup)

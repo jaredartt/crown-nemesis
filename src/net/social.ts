@@ -41,11 +41,16 @@ export interface ReplayMeta {
   bot?: Side;
   friendly?: boolean;
   casual?: boolean;
+  side?: Side; // the chair of the player whose list this is
 }
 
 export interface Profile extends PlayerCard {
   wins: number;
   losses: number;
+  bio: string;
+  won: number;
+  lost: number;
+  streak: number;
   relation: Relation;
   matches: ReplayMeta[]; // newest first
 }

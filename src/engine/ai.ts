@@ -1,91 +1,71 @@
 /**
- * The computer opponent. It tries every legal move on a copy of the game and keeps the one that
- * leaves the best position, so any ability built in the Workshop works without special code.
+ * The computer opponent.
+ *
+ * It tries every legal move on a copy of the game, so any ability built in the Workshop works without
+ * special code. It plans a whole turn at a time, keeping the most promising lines (a "beam search"), then
+ * for the best of them plays out your strongest answer and its own follow-up: three turns deep. What a
+ * position is worth comes from `evaluate`, and the weights in data/botWeights.ts.
+ *
+ * Every level sees the same things. They differ in what they pick: hard takes the best turn it found,
+ * medium a good one, easy an okay one.
  */
+import { BOT_WEIGHTS, type Weights } from '../data/botWeights';
 import { apply, type DeckList } from './game';
-import { abilityOptions, attackTargets, canAct, cardOf, dist, itemTargets, obstacleAt, obstacleTargets, protectTargets, reachable, stat, statusesOf, summonTiles, throwTiles, toPlay } from './query';
+import { abilitiesOf, abilityOptions, attackTargets, canAct, cardOf, dist, itemTargets, maxLife, obstacleAt, obstacleTargets, protectTargets, reachable, silenced, stat, statusesOf, summonTiles, throwTiles, toPlay } from './query';
 import { withoutLuck } from './rules';
-import type { Action, Ctx, GameState, Side, Unit } from './types';
-
-const POINT = 0.1; // life and strength run to about a hundred; weigh ten of them as one
-
-function unitValue(ctx: Ctx, s: GameState, u: Unit) {
-  const card = cardOf(ctx, u);
-  let v = 2 + card.cost * 1.6 + (u.life * 1.1 + stat(ctx, s, u, 'strength') * 1.4) * POINT;
-  for (const d of statusesOf(ctx, u)) v += d.negative ? -(1.2 + d.turnStartDamage * 1.5 * POINT + (d.blocksAction ? 3 : 0)) : 0.3;
-  return v;
-}
+import type { Action, Ctx, GameState, Side, StatusDef, Unit } from './types';
 
 export type Difficulty = 'easy' | 'normal' | 'hard';
 
-/** How well the computer plays. */
-export interface Style {
-  careless: boolean; // ignores what the other side could do back
-  noise: number; // how badly it misjudges each option
-  deep: boolean; // looks at the answer a move would get
+const WIN = 1e6;
+const other = (side: Side): Side => (side === 0 ? 1 : 0);
+
+// ───────────────────────── what a position is worth
+
+/** A piece and its numbers as they stand, auras included. */
+interface Numbers {
+  u: Unit;
+  strength: number;
+  speed: number;
+  reach: number;
 }
 
-const STYLES: Record<Difficulty, Style> = {
-  easy: { careless: true, noise: 14, deep: false },
-  normal: { careless: false, noise: 0, deep: false },
-  hard: { careless: false, noise: 0, deep: true },
-};
+/** What a piece is worth to whoever has it, before any status. */
+function pieceValue(ctx: Ctx, s: GameState, n: Numbers, w: Weights) {
+  const u = n.u;
+  const card = cardOf(ctx, u);
+  const power = abilitiesOf(card).some((a) => !a.limit || (u.fires?.[0] ?? 0) < a.limit) && !silenced(ctx, s, u);
+  return (
+    w.body + card.cost * w.cost + u.life * w.life + n.strength * w.strength +
+    Math.max(0, n.reach - 1) * w.reach + n.speed * w.speed + (power ? w.power : 0)
+  );
+}
 
-/** `careless` ignores what the other side could do back. */
-export function evaluate(ctx: Ctx, s: GameState, side: Side, careless = false): number {
-  if (s.winner !== null) return s.winner === side ? 1e6 : -1e6;
-  const foe: Side = side === 0 ? 1 : 0;
-  const kings = [0, 1].map((o) => s.units.find((u) => u.owner === o && cardOf(ctx, u).type === 'king'));
-  const myKing = kings[side];
-  const theirKing = kings[foe];
-  let score = s.players[side].coins * 0.45;
-
-  if (myKing) score += myKing.life * 7 * POINT;
-  if (theirKing) score -= theirKing.life * 7 * POINT;
-
-  // the walk to each king, round whatever is in the way
-  const fields = s.obstacles.length ? [myKing, theirKing].map((k) => (k ? walk(ctx, s, k) : null)) : null;
-
-  for (const u of s.units) {
-    const mine = u.owner === side;
-    score += (mine ? 1 : -1) * unitValue(ctx, s, u);
-    const target = mine ? theirKing : myKing;
-    const card = cardOf(ctx, u);
-    // fighters press toward the other king; kings hang back
-    if (target && card.type === 'unit') {
-      const steps = fields?.[mine ? 1 : 0]?.[u.y * ctx.rules.width + u.x] ?? dist(u, target);
-      const gap = Math.max(0, steps - stat(ctx, s, u, 'reach'));
-      score += (mine ? -1 : 1) * gap * 0.55;
-    }
-  }
-
-  // what the opponent could do to us next turn
-  const danger = (victimSide: Side) => {
-    let total = 0;
-    const attackers = s.units.filter((u) => u.owner !== victimSide && stat(ctx, s, u, 'strength') > 0);
-    for (const v of s.units.filter((u) => u.owner === victimSide)) {
-      let incoming = 0;
-      for (const a of attackers) {
-        if (dist(a, v) <= stat(ctx, s, a, 'speed') + stat(ctx, s, a, 'reach')) incoming += stat(ctx, s, a, 'strength');
-      }
-      if (!incoming) continue;
-      for (const d of statusesOf(ctx, v)) incoming *= d.damageTakenMultiplier;
-      const isKing = cardOf(ctx, v).type === 'king';
-      const lethal = incoming >= v.life;
-      total += Math.min(incoming, v.life) * POINT * (isKing ? 2.4 : 0.35) + (lethal ? (isKing ? 45 : unitValue(ctx, s, v) * 0.3) : 0);
-    }
-    return total;
-  };
-  if (!careless) score -= danger(side);
-  score += danger(foe) * 0.15;
-  return score;
+/**
+ * How much one status helps (positive) or hurts the piece that has it. Nothing here names a status: each
+ * is read by what it does, so a burn that bites every turn weighs more than a mark that does little.
+ */
+function statusValue(ctx: Ctx, n: Numbers, d: StatusDef, value: number, incoming: number, w: Weights) {
+  const u = n.u;
+  const whole = maxLife(ctx, u);
+  const turns = d.expires === 'never' ? 3 : 1; // one that stays until cured is good for a few
+  const share = (flat: number, pct: number | undefined) => flat + ((pct ?? 0) * whole) / 100;
+  let pain = share(d.turnStartDamage, d.turnStartPct) * turns;
+  if (n.strength > 0) pain += share(d.strikeSelfDamage, d.strikeSelfPct) * 0.8;
+  // harder or softer to hurt: what that is worth depends on who is in reach to hurt it
+  pain += (incoming || whole * 0.25) * (d.damageTakenMultiplier - 1) + (incoming ? d.bonusDamageTaken : d.bonusDamageTaken * 0.4);
+  let v = -w.pain * Math.min(pain, u.life) * w.life;
+  if (pain >= u.life) v -= w.pain * value * 0.5; // it is going to die of it
+  if (d.blocksAction) v -= value * w.stun;
+  if (!pain && !d.blocksAction) v += d.negative ? -w.curse : w.boon;
+  return v;
 }
 
 /** How many steps every tile is from `to`, walking round obstacles. */
 function walk(ctx: Ctx, s: GameState, to: { x: number; y: number }): number[] {
   const { width, height } = ctx.rules;
-  const steps = new Array<number>(width * height).fill(width + height);
-  steps[to.y * width + to.x] = 0;
+  const far = new Array<number>(width * height).fill(width + height);
+  far[to.y * width + to.x] = 0;
   const queue: [number, number][] = [[to.x, to.y]];
   for (let i = 0; i < queue.length; i++) {
     const [x, y] = queue[i];
@@ -93,131 +73,295 @@ function walk(ctx: Ctx, s: GameState, to: { x: number; y: number }): number[] {
       const nx = x + dx;
       const ny = y + dy;
       if (nx < 0 || ny < 0 || nx >= width || ny >= height || obstacleAt(s, nx, ny)) continue;
-      if (steps[ny * width + nx] <= steps[y * width + x] + 1) continue;
-      steps[ny * width + nx] = steps[y * width + x] + 1;
+      if (far[ny * width + nx] <= far[y * width + x] + 1) continue;
+      far[ny * width + nx] = far[y * width + x] + 1;
       queue.push([nx, ny]);
     }
   }
-  return steps;
+  return far;
 }
 
-interface Plan {
+/** The position as `side` sees it: above zero is better than even. */
+export function evaluate(ctx: Ctx, s: GameState, side: Side, w: Weights = BOT_WEIGHTS): number {
+  if (s.phase === 'over') return s.winner === null ? 0 : s.winner === side ? WIN : -WIN;
+  const kings = [0, 1].map((o) => s.units.find((u) => u.owner === o && cardOf(ctx, u).type === 'king'));
+  const fields = s.obstacles.length ? kings.map((k) => (k ? walk(ctx, s, k) : null)) : null;
+  const { width, height } = ctx.rules;
+
+  // each piece's numbers, worked out once per position
+  const now = s.units.map((u): Numbers => ({ u, strength: stat(ctx, s, u, 'strength'), speed: stat(ctx, s, u, 'speed'), reach: stat(ctx, s, u, 'reach') }));
+  const incomingTo = (v: Unit) => {
+    let total = 0;
+    for (const a of now) if (a.u.owner !== v.owner && a.strength > 0 && dist(a.u, v) <= a.speed + a.reach) total += a.strength;
+    return total;
+  };
+
+  let score = (s.players[side].coins - s.players[other(side)].coins * 0.5) * w.coins + s.players[side].hand.length * w.hand;
+
+  for (const n of now) {
+    const u = n.u;
+    const mine = u.owner === side;
+    const card = cardOf(ctx, u);
+    const king = card.type === 'king';
+    let incoming = incomingTo(u);
+    const statuses = statusesOf(ctx, u);
+    for (const d of statuses) if (d.damageTakenMultiplier < 1) incoming *= d.damageTakenMultiplier;
+    const value = king ? 0 : pieceValue(ctx, s, n, w);
+
+    let own = value;
+    for (const d of statuses) own += statusValue(ctx, n, d, king ? 25 : value, incoming, w);
+
+    // what it stands to lose
+    if (incoming > 0) {
+      const dies = incoming >= u.life;
+      const lost = Math.min(incoming, u.life);
+      if (mine) own -= king ? lost * w.kingThreat + (dies ? 60 : 0) : lost * w.life * w.threat + (dies ? value * w.threat : 0);
+      else own -= king ? lost * w.kingThreat * w.pressure * 2 + (dies ? 12 : 0) : lost * w.life * w.pressure + (dies ? value * w.pressure : 0);
+    }
+
+    if (king) {
+      const left = u.life / maxLife(ctx, u);
+      own += u.life * w.king - (1 - left) ** 2 * w.kingDanger;
+      for (const f of s.units) if (f.owner === u.owner && f.uid !== u.uid && dist(f, u) === 1) own += w.guard;
+    } else {
+      // the middle of the board has the most ways out
+      const off = Math.abs(u.x - (width - 1) / 2) / width + Math.abs(u.y - (height - 1) / 2) / height;
+      own += (1 - off) * w.centre;
+      // fighters press toward the other king; kings hang back
+      const target = kings[other(u.owner)];
+      if (target && card.type === 'unit') {
+        const away = fields?.[other(u.owner)]?.[u.y * width + u.x] ?? dist(u, target);
+        own -= Math.max(0, away - n.reach) * w.advance;
+      }
+    }
+    score += mine ? own : -own * w.boldness;
+  }
+  return score;
+}
+
+// ───────────────────────── looking for moves
+
+/** One thing to do (walking and then acting counts as one) and the position it leaves. */
+interface Step {
   actions: Action[];
-  score: number;
-}
-
-interface Option extends Plan {
   after: GameState;
 }
 
-/** Every move worth looking at, scored by the position it leaves. */
-function options(ctx: Ctx, s: GameState, careless: boolean): Option[] {
-  const side = toPlay(s);
-  const player = s.players[side];
+/** Every single thing the side to play could do now, short of ending its turn. */
+function steps(ctx: Ctx, s: GameState): Step[] {
+  const list: Step[] = [];
   // a card in the air: where to put it is all there is to decide
   if (s.pending) {
-    return throwTiles(ctx, s).map(([x, y]) => {
-      const after = apply(ctx, s, { type: 'throw', x, y }).state;
-      return { actions: [{ type: 'throw', x, y }], score: evaluate(ctx, after, side, careless), after };
-    });
+    for (const [x, y] of throwTiles(ctx, s)) list.push({ actions: [{ type: 'throw', x, y }], after: apply(ctx, s, { type: 'throw', x, y }).state });
+    return list;
   }
-  const list: Option[] = [{ actions: [{ type: 'endTurn' }], score: evaluate(ctx, s, side, careless) + 0.05, after: s }];
+  const side = toPlay(s);
+  const player = s.players[side];
 
-  const consider = (actions: Action[], bias = 0) => {
-    let state = s;
-    for (const a of actions) {
-      const step = apply(ctx, state, a);
-      if (step.state === state) return; // illegal
-      state = step.state;
-    }
-    list.push({ actions, score: evaluate(ctx, state, side, careless) + bias, after: state });
+  const consider = (from: GameState, before: Action[], action: Action) => {
+    const step = apply(ctx, from, action);
+    if (step.state !== from) list.push({ actions: [...before, action], after: step.state }); // else it was illegal
   };
 
   for (const cardId of player.hand) {
     const card = ctx.lib[cardId];
     if (!card || card.cost > player.coins) continue;
-    if (card.type === 'item') {
-      for (const t of itemTargets(ctx, s, side, cardId)) consider([{ type: 'item', cardId, target: t.uid }], -card.cost * 0.4);
-    } else {
-      // a body on the board is worth more than the coins it costs
-      for (const [x, y] of summonTiles(ctx, s, side)) consider([{ type: 'summon', cardId, x, y }], 1.5);
-    }
+    if (card.type === 'item') for (const t of itemTargets(ctx, s, side, cardId)) consider(s, [], { type: 'item', cardId, target: t.uid });
+    else for (const [x, y] of summonTiles(ctx, s, side)) consider(s, [], { type: 'summon', cardId, x, y });
   }
 
   for (const u of s.units) {
     if (u.owner !== side || !canAct(ctx, u)) continue;
-    const spots: [number, number][] = u.moved
-      ? [[u.x, u.y]]
-      : [...reachable(ctx, s, u).keys()].map((k) => k.split(',').map(Number) as [number, number]);
+    const spots: [number, number][] = u.moved ? [[u.x, u.y]] : [...reachable(ctx, s, u).keys()].map((k) => k.split(',').map(Number) as [number, number]);
     for (const [x, y] of spots) {
       const moving = x !== u.x || y !== u.y;
-      const prefix: Action[] = moving ? [{ type: 'move', uid: u.uid, x, y }] : [];
-      const after = moving ? apply(ctx, s, prefix[0]).state : s;
+      const before: Action[] = moving ? [{ type: 'move', uid: u.uid, x, y }] : [];
+      const after = moving ? apply(ctx, s, before[0]).state : s;
       const moved = after.units.find((m) => m.uid === u.uid);
       // it walked into something that finished it off
       if (!moved) continue;
-      consider([...prefix, { type: 'wait', uid: u.uid }]);
-      for (const t of protectTargets(ctx, after, moved)) consider([...prefix, { type: 'defend', uid: u.uid, target: t.uid }]);
-      for (const t of attackTargets(ctx, after, moved)) consider([...prefix, { type: 'attack', uid: u.uid, target: t.uid }], 0.4);
-      // clearing the way is worth a little, when there is nothing better to hit
-      for (const o of obstacleTargets(ctx, after, moved)) consider([...prefix, { type: 'attack', uid: u.uid, target: o.uid }], 0.12);
+      // or onto a trap that now waits for someone to choose
+      if (after.pending) {
+        list.push({ actions: before, after });
+        continue;
+      }
+      consider(after, before, { type: 'wait', uid: u.uid });
+      for (const t of protectTargets(ctx, after, moved)) consider(after, before, { type: 'defend', uid: u.uid, target: t.uid });
+      for (const t of attackTargets(ctx, after, moved)) consider(after, before, { type: 'attack', uid: u.uid, target: t.uid });
+      for (const o of obstacleTargets(ctx, after, moved)) consider(after, before, { type: 'attack', uid: u.uid, target: o.uid });
       const opts = abilityOptions(ctx, after, moved);
       if (!opts) continue;
       if (cardOf(ctx, u).ability!.who === 'two') {
-        for (const a of opts.units)
-          for (const b of opts.units) if (a.uid < b.uid) consider([...prefix, { type: 'ability', uid: u.uid, target: a.uid, target2: b.uid }], 0.1);
-      } else if (opts.units.length) for (const t of opts.units) consider([...prefix, { type: 'ability', uid: u.uid, target: t.uid }], 0.2);
-      else if (opts.tiles.length)
-        for (const [tx, ty] of opts.tiles) consider([...prefix, { type: 'ability', uid: u.uid, x: tx, y: ty }], 1);
-      else consider([...prefix, { type: 'ability', uid: u.uid }], 0.2);
+        for (const a of opts.units) for (const b of opts.units) if (a.uid < b.uid) consider(after, before, { type: 'ability', uid: u.uid, target: a.uid, target2: b.uid });
+      } else if (opts.units.length) for (const t of opts.units) consider(after, before, { type: 'ability', uid: u.uid, target: t.uid });
+      else if (opts.tiles.length) for (const [tx, ty] of opts.tiles) consider(after, before, { type: 'ability', uid: u.uid, x: tx, y: ty });
+      else consider(after, before, { type: 'ability', uid: u.uid });
     }
   }
-
   return list;
 }
 
-/** The first of the highest scores. */
-const top = <T extends Plan>(list: T[]) => list.reduce((a, b) => (b.score > a.score ? b : a));
+/** Two orders that arrive at the same board are one line, not two. */
+const signature = (s: GameState) =>
+  `${s.players.map((p) => `${p.coins}:${p.hand.join()}`).join('|')}|${s.units
+    .map((u) => `${u.uid}.${u.x}.${u.y}.${u.life}.${u.acted ? 1 : 0}${u.moved ? 1 : 0}.${u.statuses.map((x) => x.id).join()}.${u.buffs.length}`)
+    .join(';')}|${s.obstacles.map((o) => o.life).join()}`;
 
-/** The position after the other side has answered with the pieces it has on the board. */
-function answered(ctx: Ctx, s: GameState): GameState {
-  let state = apply(ctx, s, { type: 'endTurn' }).state;
-  if (state.phase !== 'play') return state;
-  const foe = state.active;
-  state.players[foe].hand = []; // no peeking: its cards are unknown to us
-  state.players[foe].deck = [];
-  for (let i = 0; i < 5 && state.phase === 'play' && state.active === foe; i++) {
-    const best = top(options(ctx, state, false));
-    if (best.actions[0].type === 'endTurn') break;
-    state = best.after;
+/** A turn as far as it has been planned: what to do, in order, and where that leaves things. */
+interface Line {
+  plan: Step[];
+  state: GameState;
+  score: number;
+}
+
+export interface Depth {
+  beam: number; // lines kept at each step of its own turn
+  answers: number; // how many of the best turns are tested against a reply
+  follow: boolean; // and then against its own follow-up
+}
+
+const FULL: Depth = { beam: 7, answers: 9, follow: true };
+/** Cheaper, for the thousands of games training plays. */
+export const QUICK: Depth = { beam: 2, answers: 3, follow: false };
+
+const MAX_STEPS = 9; // things done in one turn: far more than a turn ever holds
+const CROWDED = 11; // pieces on the board beyond which there is too much to try everything as deeply
+
+/** Every way of spending the rest of this turn worth thinking about, best-looking first. */
+function turns(ctx: Ctx, s: GameState, side: Side, w: Weights, beam: number): Line[] {
+  const start: Line = { plan: [], state: s, score: evaluate(ctx, s, side, w) };
+  const all: Line[] = [start];
+  const seen = new Set([signature(s)]);
+  let frontier = [start];
+  for (let depth = 0; depth < MAX_STEPS && frontier.length; depth++) {
+    const next: Line[] = [];
+    for (const line of frontier) {
+      if (line.state.phase !== 'play' || toPlay(line.state) !== side) continue;
+      for (const step of steps(ctx, line.state)) {
+        const key = signature(step.after);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        next.push({ plan: [...line.plan, step], state: step.after, score: evaluate(ctx, step.after, side, w) });
+      }
+    }
+    next.sort((a, b) => b.score - a.score);
+    // the first choice matters most: keep lines that open differently, not nine versions of one
+    const openings = new Map<string, number>();
+    const room = depth ? Math.max(1, Math.ceil(beam / 3)) : 1;
+    frontier = [];
+    for (const line of next) {
+      const first = JSON.stringify(line.plan[0].actions);
+      const n = openings.get(first) ?? 0;
+      if (n >= room) continue;
+      openings.set(first, n + 1);
+      frontier.push(line);
+      if (frontier.length >= beam) break;
+    }
+    // at the first step every opening is kept to be judged, not only the ones searched further
+    all.push(...(depth ? frontier : next));
   }
-  return state;
+  return all.sort((a, b) => b.score - a.score);
+}
+
+/** The side to play does whatever looks best, one thing at a time, then ends its turn. */
+function playOut(ctx: Ctx, s: GameState, w: Weights): GameState {
+  if (s.phase !== 'play') return s;
+  const side = toPlay(s);
+  let state = s;
+  let score = evaluate(ctx, state, side, w);
+  for (let i = 0; i < MAX_STEPS && state.phase === 'play' && toPlay(state) === side; i++) {
+    let best: GameState | null = null;
+    let bestScore = state.pending ? -Infinity : score + 0.01;
+    for (const step of steps(ctx, state)) {
+      const value = evaluate(ctx, step.after, side, w);
+      if (value > bestScore) {
+        best = step.after;
+        bestScore = value;
+      }
+    }
+    if (!best) break;
+    state = best;
+    score = bestScore;
+  }
+  return state.phase === 'play' ? apply(ctx, state, { type: 'endTurn' }).state : state;
+}
+
+/** Nobody may look at cards they have not been shown: the other hand, and what either draws next. */
+function hide(s: GameState, side: Side): GameState {
+  return { ...s, players: s.players.map((p, i) => ({ ...p, hand: i === side ? p.hand : [], deck: [] })) as unknown as GameState['players'] };
+}
+
+/** A turn the computer could take, with what it expects to come of it. */
+export interface Choice {
+  actions: Action[]; // the first thing to do
+  score: number;
+  idle: boolean; // ends the turn without doing anything
+}
+
+/** The turns worth considering, best first, each judged by the answer it would get. */
+export function think(ctx: Ctx, s: GameState, w: Weights = BOT_WEIGHTS, depth: Depth = FULL): Choice[] {
+  ctx = withoutLuck(ctx); // it plans on averages, not on knowing the dice
+  const side = toPlay(s);
+  const share = s.units.length > CROWDED ? 0.6 : 1; // keep a packed board from taking all day
+  const lines = turns(ctx, hide(s, side), side, w, Math.ceil(depth.beam * share));
+
+  // the best-looking turns, one for each way of starting, and doing nothing for comparison
+  const picked: Line[] = [];
+  const starts = new Set<string>();
+  for (const line of lines) {
+    if (!line.plan.length) continue;
+    const first = JSON.stringify(line.plan[0].actions);
+    if (starts.has(first)) continue;
+    starts.add(first);
+    picked.push(line);
+    if (picked.length >= Math.ceil(depth.answers * share)) break;
+  }
+  if (!s.pending || !picked.length) picked.push(lines.find((l) => !l.plan.length)!);
+
+  return picked
+    .map((line): Choice => {
+      let score = line.score;
+      if (line.state.phase === 'play' && !line.state.pending) {
+        // its turn ends, you answer, it follows up
+        const answered = playOut(ctx, apply(ctx, line.state, { type: 'endTurn' }).state, w);
+        const reply = evaluate(ctx, answered, side, w);
+        if (reply <= -WIN) score = -WIN;
+        else if (!depth.follow) score = line.score * 0.3 + reply * 0.7;
+        else {
+          const next = evaluate(ctx, playOut(ctx, answered, w), side, w);
+          if (next >= WIN && reply < WIN) score = line.score * 0.3 + reply * 0.5 + 40; // a win is lined up
+          else score = line.score * 0.25 + reply * 0.45 + Math.max(-1000, Math.min(next, WIN)) * 0.3;
+        }
+      }
+      const actions = line.plan.length ? line.plan[0].actions : [{ type: 'endTurn' } as Action];
+      return { actions, score, idle: !line.plan.length };
+    })
+    .sort((a, b) => b.score - a.score);
+}
+
+/**
+ * Hard takes the best turn. Medium takes a good one: often the best, otherwise a close second. Easy takes
+ * an okay one: something reasonable that is usually not the best.
+ */
+export function pick(choices: Choice[], level: Difficulty, rand: () => number = Math.random): Choice {
+  const best = choices[0];
+  // nobody passes up winning
+  if (level === 'hard' || best.score >= WIN / 2) return best;
+  const margin = level === 'normal' ? 7 : 26;
+  const near = choices.filter((c) => c === best || (!c.idle && c.score >= best.score - margin));
+  const weights = level === 'normal' ? [5, 3, 2] : [1, 3, 3, 3, 2, 2];
+  const pool = near.slice(0, weights.length);
+  let roll = rand() * pool.reduce((sum, _, i) => sum + weights[i], 0);
+  return pool.find((_, i) => (roll -= weights[i]) < 0) ?? best;
 }
 
 /** The next action(s) for the side to play. A move and its action come back together. */
-export function chooseActions(ctx: Ctx, s: GameState, level: Difficulty | Style = 'normal', rand: () => number = Math.random): Action[] {
+export function chooseActions(ctx: Ctx, s: GameState, level: Difficulty = 'normal', rand: () => number = Math.random, w: Weights = BOT_WEIGHTS, depth: Depth = FULL): Action[] {
   if (s.phase === 'placeKing') return [{ type: 'placeKing', x: Math.floor(rand() * ctx.rules.width) }];
-  ctx = withoutLuck(ctx); // it plans on averages, not on knowing the dice
-  const side = toPlay(s);
-  const player = s.players[side];
-  const style = typeof level === 'string' ? STYLES[level] : level;
-  const list = options(ctx, s, style.careless);
-
-  // a weak player plays by feel: every option is misjudged a little, so it often misses the best one
-  if (style.noise) for (const o of list.slice(1)) if (o.score < 1e5) o.score += (rand() - 0.5) * style.noise;
-  let best = top(list);
-
-  // a strong one looks at the answer each promising move would get
-  if (style.deep && best.score < 1e5 && !s.pending) {
-    const promising = [...list].sort((a, b) => b.score - a.score).slice(0, 8);
-    if (!promising.includes(list[0])) promising.push(list[0]);
-    best = top(promising.map((o) => {
-      const reply = answered(ctx, o.after === s ? s : o.after);
-      return { ...o, score: o.score * 0.35 + (evaluate(ctx, reply, side, true) + o.score - evaluate(ctx, o.after, side)) * 0.65 };
-    }));
-  }
+  const best = pick(think(ctx, s, w, depth), level, rand);
 
   // nothing better to do: swap out a card it can't afford yet
+  const player = s.players[toPlay(s)];
   if (!s.pending && best.actions[0].type === 'endTurn' && player.cycles < ctx.rules.cyclesPerTurn && player.deck.length) {
     const stuck = player.hand.filter((id) => (ctx.lib[id]?.cost ?? 0) > player.coins + ctx.rules.coinsPerTurn * 2);
     if (stuck.length) return [{ type: 'cycle', cardId: stuck[0] }];
@@ -255,5 +399,5 @@ export function botTakesDraw(ctx: Ctx, s: GameState, side: Side): boolean {
   // how much of its king is left, and what else it has standing: kings do not all start with the same health
   const worth = (owner: Side) =>
     s.units.filter((u) => u.owner === owner).reduce((sum, u) => sum + (cardOf(ctx, u).type === 'king' ? (100 * u.life) / cardOf(ctx, u).life : u.life / 4), 0);
-  return worth(side) < worth(side === 0 ? 1 : 0);
+  return worth(side) < worth(other(side));
 }

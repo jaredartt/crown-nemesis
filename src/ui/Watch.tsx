@@ -2,7 +2,7 @@
 import { IconEye } from '@tabler/icons-react';
 import { useEffect } from 'react';
 import { online } from '../net/config';
-import { connect, send, useNet } from '../net/client';
+import { connect, openPlayer, send, useNet } from '../net/client';
 import { ONLINE_CTX } from '../net/protocol';
 import { Avatar } from './Avatar';
 import { Page } from './Pages';
@@ -33,12 +33,12 @@ export function Watch() {
                 <div>
                   <span>
                     <Face id={m.avatars?.[0]} />
-                    <b>{m.names[0]}</b> <small>{m.mmr[0]}</small> <Title id={m.titles?.[0]} />
+                    <button onClick={() => openPlayer(m.names[0], m.avatars?.[0])}>{m.names[0]}</button> <small>{m.mmr[0]}</small> <Title id={m.titles?.[0]} />
                   </span>
                   <i>vs</i>
                   <span>
                     <Face id={m.avatars?.[1]} />
-                    <b>{m.names[1]}</b> <small>{m.mmr[1]}</small> <Title id={m.titles?.[1]} />
+                    <button onClick={() => openPlayer(m.names[1], m.avatars?.[1])}>{m.names[1]}</button> <small>{m.mmr[1]}</small> <Title id={m.titles?.[1]} />
                   </span>
                 </div>
                 <em>

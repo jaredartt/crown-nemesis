@@ -40,6 +40,7 @@ export function MusicToast() {
   const announced = useMusic((s) => s.announced);
   const index = useMusic((s) => s.menu);
   const screen = useApp((s) => s.screen);
+  const inSettings = useApp((s) => s.settingsOpen);
   const [shown, setShown] = useState(false);
   const [over, setOver] = useState(false);
   const seen = useRef(0);
@@ -57,7 +58,8 @@ export function MusicToast() {
     return () => clearTimeout(timer);
   }, [shown, over, index, announced]);
 
-  const away = screen === 'battle' || screen === 'loading';
+  // (Settings has its own copy of this)
+  const away = screen === 'battle' || screen === 'loading' || inSettings;
   return (
     <div
       className={`now-playing toast ${shown && !away ? 'in' : ''}`}

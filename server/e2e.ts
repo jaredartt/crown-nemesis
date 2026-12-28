@@ -238,6 +238,26 @@ async function main() {
   again2(1, second[0].match);
   check((await p[1].next('rematch')).state === 'gone', 'and no rematch can be had with who left');
 
+  // left waiting long enough, you get a computer: it can be met once more, and then no more
+  const carol = await account('register', `carol_${run}`, 'correct horse');
+  const c = await signedIn(carol.body.token!);
+  c.send({ t: 'queue', deck: randomDeck(ONLINE_CTX), version: CARDS_VERSION });
+  await c.next('queued');
+  await new Promise((ok) => setTimeout(ok, 11_000));
+  const machine = await c.next('start');
+  check(machine.bot === 1 && !machine.again, `after a wait, a computer (${machine.names[1]}) takes the other chair`);
+  const meet = (match: string) => c.send({ t: 'rematch', match, deck: randomDeck(ONLINE_CTX), version: CARDS_VERSION });
+  c.send({ t: 'resign', match: machine.match });
+  await c.next('over');
+  meet(machine.match);
+  const encore = await c.next('start');
+  check(encore.again && encore.names[1] === machine.names[1] && JSON.stringify(encore.decks[1]) === JSON.stringify(machine.decks[1]), 'a rematch is the same computer with the same cards');
+  c.send({ t: 'resign', match: encore.match });
+  await c.next('over');
+  meet(encore.match);
+  check((await c.next('rematch')).state === 'gone', 'and there is no third meeting');
+  c.ws.close();
+
   await social(p, a.body.token!);
 
   [...p, watcher, stranger].forEach((c) => c.ws.close());
@@ -330,6 +350,8 @@ async function social(p: Client[], aliceToken: string) {
   clear();
   p[0].send({ t: 'profile', name: alice });
   const mine = (await p[0].next('profile')).profile;
+  check(mine.lost >= MATCHES_KEPT && mine.streak === 0 && mine.won + mine.lost > mine.wins + mine.losses, `friendly matches count on the profile (${mine.won} won, ${mine.lost} lost)`);
+  check(mine.matches.every((m) => m.side === 0 || m.side === 1), 'each recording says which chair was theirs');
   check(mine.relation === 'self' && mine.matches.length === MATCHES_KEPT && mine.matches[0].id === ids.at(-1), `the last ${MATCHES_KEPT} are kept, newest first`);
   check((await replay(ids.at(-1)!)) && !(await replay(ids[0])), 'older recordings are thrown away');
   const none = await duel(0);
@@ -363,6 +385,23 @@ async function social(p: Client[], aliceToken: string) {
   await until(p[1], 'social', (m) => m.challenges.length === 0 && m.friends[0]?.presence === 'offline');
   check(true, 'leaving withdraws the challenge and shows you offline');
   p[0] = await signedIn(aliceToken);
+
+  // your name and bio are yours to change; friends and history follow
+  clear();
+  const zed = `zed_${run}`;
+  p[0].send({ t: 'edit', name: bruno.toUpperCase(), bio: '' });
+  check((await p[0].next('edited')).error.includes('taken'), "nobody can take another player's name");
+  p[0].send({ t: 'edit', name: zed, bio: '  Likes\n\ncrowns.  ' });
+  check((await p[0].next('edited')).error === '', 'a name and bio are saved');
+  await until(p[1], 'social', (m) => m.friends.some((f) => f.name === zed));
+  p[1].send({ t: 'profile', name: zed });
+  const renamed = (await p[1].next('profile')).profile;
+  check(renamed.bio === 'Likes crowns.' && renamed.matches.length === MATCHES_KEPT && renamed.relation === 'friend', 'friends see the new name, bio and the same history');
+  check((await account('login', zed, 'correct horse')).body.token, 'signing in goes by the new name');
+  check((await account('register', alice, 'correct horse')).status === 400, 'the old name stays theirs');
+  p[0].send({ t: 'edit', name: alice, bio: '' });
+  check((await p[0].next('edited')).error === '', 'and they can have it back');
+  await until(p[1], 'social', (m) => m.friends.some((f) => f.name === alice));
 }
 
 main().catch((e) => {

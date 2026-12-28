@@ -3,13 +3,14 @@
  * card's data, so a card edited in the Workshop wears the right icons by itself.
  */
 import {
-  IconArrowBackUpDouble, IconArrowBigDownLines, IconArrowBigRightLines, IconArrowsExchange, IconShield, IconShieldCheck, IconArrowBigUpLines, IconBolt, IconCards, IconSquareRotatedFilled,
+  IconArrowBackUpDouble, IconArrowBigDownLines, IconArrowBigRightLines, IconArrowsExchange, IconShield, IconShieldCheck, IconArrowBigUpLines, IconBolt, IconCards,
   IconFeather, IconHeartPlus, IconRefresh, IconRun, IconSparkles, IconSword, IconSwords, IconUserPlus, IconVolumeOff,
 } from '@tabler/icons-react';
 import type { ReactNode } from 'react';
 import { abilitiesOf } from '../engine/query';
 import type { CardDef, Ctx, Keyword, StatusDef } from '../engine/types';
 import { STATUS_ICONS } from './icons';
+import { Fragment } from './Mark';
 
 export interface Mark {
   key: string;
@@ -40,7 +41,7 @@ export const statusMark = (d: StatusDef): Mark => ({
 const DAMAGE: Mark = { key: 'damage', label: 'Damage', color: '#d93a55', icon: <IconSword /> };
 const HEAL: Mark = { key: 'heal', label: 'Heal', color: '#1f9d5c', icon: <IconHeartPlus /> };
 // what a match is paid in; crowns are the shop's money, so these are fragments, a rhombus each
-const COINS: Mark = { key: 'coins', label: 'Fragments', color: '#2f6bff', icon: <IconSquareRotatedFilled /> };
+const COINS: Mark = { key: 'coins', label: 'Fragments', color: '#2f6bff', icon: <Fragment /> };
 
 /** The statuses a card's ability hands out or asks about. */
 export function statusesIn(ctx: Ctx, card: CardDef): StatusDef[] {

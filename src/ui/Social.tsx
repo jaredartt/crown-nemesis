@@ -1,16 +1,15 @@
 /** Friends, finding players, and the last matches anyone has played. */
-import { IconArrowLeft, IconChevronRight, IconEye, IconPlayerPlayFilled, IconSearch, IconSwords, IconUserPlus, IconX } from '@tabler/icons-react';
+import { IconChevronRight, IconEye, IconSearch, IconSwords, IconUserPlus, IconX } from '@tabler/icons-react';
 import { useEffect, useState, type ReactNode } from 'react';
-import { acceptChallenge, challenge, connect, fetchReplay, send, unchallenge, useNet } from '../net/client';
+import { acceptChallenge, challenge, connect, openPlayer, send, unchallenge, useNet } from '../net/client';
 import { online } from '../net/config';
 import { ONLINE_CTX, validDeck } from '../net/protocol';
-import { flipReplay, type PlayerCard, type Profile, type Relation, type ReplayMeta } from '../net/social';
+import { type PlayerCard, type Relation } from '../net/social';
 import { useApp } from '../store/app';
-import { startReplay } from '../store/battle';
 import { SignIn } from './Account';
 import { Avatar } from './Avatar';
 import { Page } from './Pages';
-import { Title } from './Title';
+import { Matches } from './PlayerWindow';
 
 /** The deck you would play a friend with, or a trip to the deck builder to finish it. */
 export function useDeck() {
@@ -19,22 +18,17 @@ export function useDeck() {
   return (use: (d: typeof deck) => void) => (validDeck(ONLINE_CTX, deck) ? use(deck) : go('decks'));
 }
 
-const open = (name: string) => {
-  useNet.setState({ viewing: name, profile: null });
-  send({ t: 'profile', name });
-};
-const shut = () => useNet.setState({ viewing: '', profile: null });
-
 export function Social() {
-  const { me, connected, viewing } = useNet();
+  const { me, connected } = useNet();
 
   useEffect(() => {
     if (!online) return;
     connect();
     send({ t: 'social' });
-    // back from a replay: the profile it was opened from is still the one to show
-    const name = useNet.getState().viewing;
-    if (name) send({ t: 'profile', name });
+    // back from a replay: the profile it was opened from is shown again
+    const name = useNet.getState().back;
+    if (name) openPlayer(name);
+    useNet.setState({ back: '' });
   }, []);
 
   return (
@@ -50,7 +44,7 @@ export function Social() {
       ) : (
         <div className="social">
           {!connected && <p className="hush">Connecting…</p>}
-          {viewing ? <ProfileView key={viewing} /> : <Home />}
+          <Home />
         </div>
       )}
     </Page>
@@ -72,9 +66,11 @@ function Home() {
     return () => clearTimeout(timer);
   }, [q, searching]);
 
+  // the window over this page asks for other players' profiles; yours is asked for again when it shuts
+  const viewing = useNet((s) => s.viewing);
   useEffect(() => {
-    if (tab === 'matches') send({ t: 'profile', name: me.name });
-  }, [tab, me.name]);
+    if (tab === 'matches' && !viewing) send({ t: 'profile', name: me.name });
+  }, [tab, me.name, viewing]);
 
   const results = searching && found?.q === q.trim() ? found.list : null;
 
@@ -160,10 +156,10 @@ function Home() {
   );
 }
 
-const STATUS = { offline: 'Offline', online: 'Online', playing: 'In a match' };
+export const STATUS = { offline: 'Offline', online: 'Online', playing: 'In a match' };
 
 /** Their picture, or their initial when they never chose one. */
-function Face({ p }: { p: Pick<PlayerCard, 'avatar' | 'name'> }) {
+export function Face({ p }: { p: Pick<PlayerCard, 'avatar' | 'name'> }) {
   const card = ONLINE_CTX.lib[p.avatar];
   return card ? <Avatar card={card} /> : <span className="avatar blank">{p.name[0]}</span>;
 }
@@ -172,7 +168,7 @@ function Face({ p }: { p: Pick<PlayerCard, 'avatar' | 'name'> }) {
 function Person({ p, children }: { p: PlayerCard; children?: ReactNode }) {
   return (
     <li>
-      <button className="who" onClick={() => open(p.name)}>
+      <button className="who" onClick={() => openPlayer(p.name)}>
         <span className={`face ${p.presence}`}>
           <Face p={p} />
           <i />
@@ -232,7 +228,7 @@ function Ask({ p }: { p: PlayerCard & { relation: Relation } }) {
 }
 
 /** Challenge a friend who is free, or watch one who is busy. */
-function Play({ p }: { p: PlayerCard }) {
+export function Play({ p }: { p: PlayerCard }) {
   const challenging = useNet((s) => s.social?.challenging);
   const withDeck = useDeck();
   if (p.presence === 'playing' && p.match)
@@ -266,147 +262,5 @@ export function Answer({ name }: { name: string }) {
         <IconX />
       </button>
     </>
-  );
-}
-
-function ProfileView() {
-  const { profile, viewing, social } = useNet();
-  // whatever changes between you shows at once
-  useEffect(() => {
-    if (social) send({ t: 'profile', name: viewing });
-  }, [social, viewing]);
-
-  const p = profile && profile.name.toLowerCase() === viewing.toLowerCase() ? profile : null;
-  return (
-    <>
-      <button className="btn small ghost back" onClick={shut}>
-        <IconArrowLeft /> Back
-      </button>
-      {!p ? (
-        <p className="hush">Loading…</p>
-      ) : (
-        <>
-          <header className="player">
-            <span className={`face ${p.presence}`}>
-              <Face p={p} />
-              <i />
-            </span>
-            <div className="who">
-              <h3>{p.name}</h3>
-              <Title id={p.title} />
-              <small>
-                {STATUS[p.presence]} · {p.wins} won · {p.losses} lost
-              </small>
-            </div>
-            <div className="rating">
-              <b>{p.mmr}</b>
-              <small>MMR</small>
-            </div>
-          </header>
-          {p.relation !== 'self' && <Relations p={p} />}
-          <h3>Last matches</h3>
-          <Matches name={p.name} />
-        </>
-      )}
-    </>
-  );
-}
-
-function Relations({ p }: { p: Profile }) {
-  const [sure, setSure] = useState<'' | 'unfriend' | 'block'>('');
-  const name = p.name;
-  const press = (what: 'unfriend' | 'block') => {
-    if (sure !== what) return setSure(what);
-    send({ t: what, name });
-    setSure('');
-  };
-  return (
-    <div className="relations">
-      {p.relation === 'friend' && <Play p={p} />}
-      {(p.relation === 'none' || p.relation === 'incoming') && (
-        <button className="btn small primary" onClick={() => send({ t: 'friend', name })}>
-          <IconUserPlus /> {p.relation === 'incoming' ? 'Accept request' : 'Add friend'}
-        </button>
-      )}
-      {p.relation === 'outgoing' && (
-        <button className="btn small ghost" onClick={() => send({ t: 'unfriend', name })}>
-          Asked <IconX />
-        </button>
-      )}
-      {p.relation !== 'friend' && p.presence === 'playing' && p.match && (
-        <button className="btn small" onClick={() => send({ t: 'watch', match: p.match! })}>
-          <IconEye /> Watch
-        </button>
-      )}
-      {p.relation === 'friend' && (
-        <button className="btn small ghost" onClick={() => press('unfriend')}>
-          {sure === 'unfriend' ? 'Sure?' : 'Remove friend'}
-        </button>
-      )}
-      {p.relation === 'blocked' ? (
-        <button className="btn small ghost" onClick={() => send({ t: 'unblock', name })}>
-          Unblock
-        </button>
-      ) : (
-        <button className="btn small ghost" onClick={() => press('block')}>
-          {sure === 'block' ? 'Block them?' : 'Block'}
-        </button>
-      )}
-    </div>
-  );
-}
-
-const ago = (at: number) => {
-  const min = Math.floor((Date.now() - at) / 60_000);
-  if (min < 1) return 'just now';
-  if (min < 60) return `${min} min ago`;
-  if (min < 60 * 24) return `${Math.floor(min / 60)} h ago`;
-  const days = Math.floor(min / 60 / 24);
-  return days === 1 ? 'yesterday' : `${days} days ago`;
-};
-
-/** A player's recorded matches, each one a press away from being watched. */
-function Matches({ name }: { name: string }) {
-  const profile = useNet((s) => s.profile);
-  const [loading, setLoading] = useState('');
-  const list = profile && profile.name.toLowerCase() === name.toLowerCase() ? profile.matches : null;
-  if (!list) return <p className="hush">Loading…</p>;
-  if (!list.length) return <p className="hush">No matches recorded yet. Ranked and friend matches show up here.</p>;
-
-  const watch = async (m: ReplayMeta, side: number) => {
-    setLoading(m.id);
-    const replay = await fetchReplay(m.id);
-    setLoading('');
-    if (!replay) return useNet.setState({ said: 'That match could not be loaded.' });
-    // only if you are still here waiting for it
-    if (useApp.getState().screen !== 'social') return;
-    startReplay(side === 1 ? flipReplay(replay) : replay);
-  };
-
-  return (
-    <ul className="matches">
-      {list.map((m) => {
-        const side = m.names[1].toLowerCase() === name.toLowerCase() ? 1 : 0;
-        const won = m.winner === side;
-        return (
-          <li key={m.id}>
-            <button onClick={() => void watch(m, side)} disabled={!!loading} aria-label={`Watch the match against ${m.names[1 - side]}`}>
-              <em className={m.winner === null ? 'drawn' : won ? 'won' : 'lost'}>{m.winner === null ? 'Draw' : won ? 'Won' : 'Lost'}</em>
-              <Face p={{ avatar: m.avatars[1 - side], name: m.names[1 - side] }} />
-              <span>
-                <b>vs {m.names[1 - side]}</b>
-                <small>
-                  {m.turns} {m.turns === 1 ? 'turn' : 'turns'} · {ago(m.at)}
-                  {m.friendly && ' · friendly'}
-                  {m.casual && ' · informal'}
-                  {m.bot !== undefined && ' · bot'}
-                </small>
-              </span>
-              {loading === m.id ? <small>Loading…</small> : <IconPlayerPlayFilled className="more" />}
-            </button>
-          </li>
-        );
-      })}
-    </ul>
   );
 }

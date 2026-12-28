@@ -5,10 +5,11 @@
  */
 import { DurableObject } from 'cloudflare:workers';
 import { toPlay } from '../../src/engine/query';
+import { weightsOf } from '../../src/data/botWeights';
 import { botTakesDraw, chooseActions, randomDeck } from '../../src/engine/ai';
 import { apply, newGame } from '../../src/engine/game';
 import type { Action, GameEvent, GameState, Side } from '../../src/engine/types';
-import { BOT_SHARE, BOT_WAIT_MS, PLACEMENTS, START, botName, botStyle, mmrOf, rate, type Skill } from '../../src/net/mmr';
+import { BOT_SHARE, BOT_WAIT_MS, PLACEMENTS, START, botLevel, botName, mmrOf, rate, type Skill } from '../../src/net/mmr';
 import { PRICE_MAX, after, earned, softReset, type Item, type ItemKind, type Listing, type SeasonRecord } from '../../src/net/ladder';
 import { CARD_BACKS } from '../../src/net/backs';
 import { award, current, seasonOf, type Gain, type Purse } from '../../src/net/season';
@@ -18,7 +19,7 @@ import {
 } from '../../src/net/social';
 import { identify, type ProviderIds } from './signin';
 import {
-  CARDS_VERSION, CHAT_MAX, ONLINE_CTX, validDeck,
+  BIO_MAX, CARDS_VERSION, CHAT_MAX, ONLINE_CTX, validDeck,
   type Account, type ChatLine, type ClientMessage, type Deck, type LiveMatch, type MatchSetup, type OverReason, type Provider, type ServerMessage,
 } from '../../src/net/protocol';
 
@@ -124,6 +125,7 @@ interface Match {
   setup: MatchSetup; // setup.actions is the whole story
   friendly?: boolean; // a challenge: it moves no MMR and pays nothing
   casual?: boolean; // informal: it pays as usual but moves no MMR and counts towards no rank
+  again?: boolean; // the one rematch a computer allows
   deadline: number;
   away: [number, number]; // when each player vanished, 0 while connected
   offer?: { side: Side; turn: number; open: boolean }; // the last draw asked for
@@ -131,6 +133,7 @@ interface Match {
 
 type PlayerRow = {
   key: string; name: string; salt: string; hash: string; mu: number; sigma: number; wins: number; losses: number; avatar: string | null;
+  bio: string | null; won: number | null; lost: number | null; streak: number | null;
   season: number | null; xp: number | null; crowns: number | null; day: string | null; today: number | null; backs: string | null;
   rseason: number | null; sgames: number | null; swins: number | null; peak: number | null; title: string | null;
 };
@@ -146,6 +149,9 @@ const NEW_PLAYER = `INSERT INTO players (key, name, salt, hash, mu, sigma, wins,
 
 /** A match is played on the board it began with, whatever is changed later. */
 const rulesOf = (m: Match) => onBoard(ONLINE_CTX, m.setup.board ?? { ...DEFAULT_CONFIG, obstacles: 0 });
+
+/** No control or direction-changing characters, one space at a time. */
+const tidy = (raw: string, max: number) => [...raw.replace(/[\p{Cc}\p{Cf}\s]+/gu, ' ').trim()].slice(0, max).join('');
 
 const hex = (b: ArrayBuffer | Uint8Array) => [...new Uint8Array(b as ArrayBuffer)].map((x) => x.toString(16).padStart(2, '0')).join('');
 const random = (n: number) => hex(crypto.getRandomValues(new Uint8Array(n)));
@@ -181,6 +187,10 @@ export class Hub extends DurableObject<Env> {
     // added after the first players signed up
     const has = (column: string) => sql.exec('SELECT * FROM players LIMIT 0').columnNames.includes(column);
     if (!has('avatar')) sql.exec('ALTER TABLE players ADD COLUMN avatar TEXT');
+    if (!has('bio')) sql.exec('ALTER TABLE players ADD COLUMN bio TEXT');
+    // profiles count every match against people, and against a computer only in Ranked
+    const uncounted = !has('won');
+    if (uncounted) for (const column of ['won', 'lost', 'streak']) sql.exec(`ALTER TABLE players ADD COLUMN ${column} INTEGER`);
     for (const [column, type] of [['season', 'INTEGER'], ['xp', 'INTEGER'], ['crowns', 'INTEGER'], ['day', 'TEXT'], ['today', 'INTEGER'], ['backs', 'TEXT']])
       if (!has(column)) sql.exec(`ALTER TABLE players ADD COLUMN ${column} ${type}`);
     // MMR replaced a plain Elo rating that began at 1000; players keep their lead or deficit
@@ -198,6 +208,19 @@ export class Hub extends DurableObject<Env> {
         `UPDATE players SET rseason = ?, sgames = wins + losses, swins = wins, peak = CASE WHEN wins + losses >= ${PLACEMENTS} THEN MAX(0, CAST(ROUND(mu * 20 + 100) AS INTEGER)) ELSE 0 END`,
         seasonOf(Date.now()),
       );
+    }
+    if (uncounted) {
+      // what was already counted was ranked; the run of wins is read back from the recordings
+      sql.exec('UPDATE players SET won = wins, lost = losses, streak = 0');
+      for (const { key } of sql.exec<{ key: string }>('SELECT key FROM players').toArray()) {
+        let run = 0;
+        for (const m of this.history(key)) {
+          if (m.bot !== undefined && m.casual) continue;
+          if (m.winner !== m.side) break;
+          run++;
+        }
+        if (run) sql.exec('UPDATE players SET streak = ? WHERE key = ?', run, key);
+      }
     }
   }
 
@@ -291,6 +314,48 @@ export class Hub extends DurableObject<Env> {
     this.showMarket();
   }
 
+  /** A player's permanent key, from the name they go by now. Empty when nobody does. */
+  private keyOf(name: string): string {
+    return this.ctx.storage.sql.exec<{ key: string }>('SELECT key FROM players WHERE lower(name) = ?', name.toLowerCase()).toArray()[0]?.key ?? '';
+  }
+
+  /** Whether a name is anyone's: in use, or the one they signed up with. */
+  private taken(name: string, except = '') {
+    return this.ctx.storage.sql.exec('SELECT 1 FROM players WHERE (key = ?1 OR lower(name) = ?1) AND key != ?2', name.toLowerCase(), except).toArray().length > 0;
+  }
+
+  /** Your name and bio. The key underneath never changes, so friends and history stay yours. */
+  private editProfile(ws: WebSocket, key: string, name: string, raw: string) {
+    const no = (error: string) => this.send(ws, { t: 'edited', error });
+    if (this.tooMany(key)) return no('Too many tries. Wait a moment.');
+    const p = this.player(key);
+    const bio = tidy(raw, BIO_MAX);
+    if (name !== p.name) {
+      if (!NAME.test(name)) return no('Names are 3 to 16 letters, numbers or _.');
+      if (this.taken(name, key)) return no('That name is taken.');
+      if (this.matches().some((m) => m.players.includes(key))) return no('Finish your match first.');
+    }
+    this.ctx.storage.sql.exec('UPDATE players SET name = ?, bio = ? WHERE key = ?', name, bio, key);
+    for (const other of this.sockets((s) => s.name === key)) this.welcome(other, this.profile(key));
+    this.send(ws, { t: 'edited', error: '' });
+    this.showSocial(key);
+    this.tellFriends(key);
+    this.showMarket();
+  }
+
+  /** Wins, losses and the run of wins: against people, and against a computer only in Ranked. */
+  private tally(m: Match, winner: Side | null) {
+    if (m.bot && m.casual) return;
+    m.players.forEach((key, side) => {
+      if (!key) return;
+      const won = side === winner ? 1 : 0;
+      this.ctx.storage.sql.exec(
+        'UPDATE players SET won = COALESCE(won, 0) + ?1, lost = COALESCE(lost, 0) + ?2, streak = CASE WHEN ?1 THEN COALESCE(streak, 0) + 1 ELSE 0 END WHERE key = ?3',
+        won, winner === null || won ? 0 : 1, key,
+      );
+    });
+  }
+
   private profile(key: string): Account | null {
     const p = this.player(key);
     if (!p) return null;
@@ -300,6 +365,7 @@ export class Hub extends DurableObject<Env> {
       .map((r) => r.id.split(':')[0] as Provider);
     return {
       name: p.name, mmr: mmrOf(p.mu), wins: p.wins, losses: p.losses, linked, avatar: p.avatar ?? '',
+      bio: p.bio ?? '', won: p.won ?? 0, lost: p.lost ?? 0, streak: p.streak ?? 0, admin: key === ADMIN,
       purse: current(purseOf(p), Date.now()), backs: this.backs(key), record: recordOf(p), items: this.items(key), title: this.title(key),
     };
   }
@@ -333,7 +399,7 @@ export class Hub extends DurableObject<Env> {
     if (!name) return { needName: true };
     if (!NAME.test(name)) return { error: 'Names are 3 to 16 letters, numbers or _.' };
     const key = name.toLowerCase();
-    if (this.player(key)) return { error: 'That name is taken.' };
+    if (this.taken(key)) return { error: 'That name is taken.' };
     // no password: the hash is left empty, which no password can match
     sql.exec(NEW_PLAYER, key, name, '', '');
     sql.exec('INSERT INTO identities VALUES (?, ?)', identity, key);
@@ -369,13 +435,13 @@ export class Hub extends DurableObject<Env> {
     if (this.limited(ip)) return { error: 'Too many tries. Wait a minute.' };
     if (!NAME.test(name)) return { error: 'Names are 3 to 16 letters, numbers or _.' };
     if (password.length < 8 || password.length > 100) return { error: 'Use a password of at least 8 characters.' };
-    const key = name.toLowerCase();
+    let key = create ? name.toLowerCase() : this.keyOf(name);
     let row = this.player(key);
     if (create) {
-      if (row) return { error: 'That name is taken.' };
+      if (this.taken(key)) return { error: 'That name is taken.' };
       const salt = random(16);
       const hash = await derive(password, salt);
-      if (this.player(key)) return { error: 'That name is taken.' };
+      if (this.taken(key)) return { error: 'That name is taken.' };
       this.ctx.storage.sql.exec(NEW_PLAYER, key, name, salt, hash);
       row = this.player(key);
     } else if (!row || (await derive(password, row.salt)) !== row.hash) return { error: 'Wrong name or password.' };
@@ -473,6 +539,8 @@ export class Hub extends DurableObject<Env> {
       return this.welcome(ws, this.profile(seat.name));
     }
 
+    if (msg.t === 'edit') return this.editProfile(ws, seat.name, String(msg.name), String(msg.bio));
+
     if (msg.t === 'buy') {
       const back = CARD_BACKS.find((b) => b.id === msg.back);
       const row = this.player(seat.name);
@@ -496,11 +564,12 @@ export class Hub extends DurableObject<Env> {
     if (msg.t === 'social') return this.showSocial(seat.name);
     if (msg.t === 'find') return this.find(ws, seat.name, String(msg.q));
     if (msg.t === 'profile') return this.look(ws, seat.name, String(msg.name));
-    if (msg.t === 'friend' || msg.t === 'unfriend' || msg.t === 'block' || msg.t === 'unblock') return this.relate(ws, seat.name, msg.t, String(msg.name).toLowerCase());
-    if (msg.t === 'challenge') return this.challenge(ws, seat.name, String(msg.name).toLowerCase(), msg.deck, String(msg.version));
+    // names can change, so what arrives is looked up first
+    if (msg.t === 'friend' || msg.t === 'unfriend' || msg.t === 'block' || msg.t === 'unblock') return this.relate(ws, seat.name, msg.t, this.keyOf(String(msg.name)));
+    if (msg.t === 'challenge') return this.challenge(ws, seat.name, this.keyOf(String(msg.name)), msg.deck, String(msg.version));
     if (msg.t === 'unchallenge') return this.withdraw(seat.name);
-    if (msg.t === 'accept') return this.accept(ws, seat.name, String(msg.name).toLowerCase(), msg.deck, String(msg.version));
-    if (msg.t === 'decline') return this.decline(seat.name, String(msg.name).toLowerCase());
+    if (msg.t === 'accept') return this.accept(ws, seat.name, this.keyOf(String(msg.name)), msg.deck, String(msg.version));
+    if (msg.t === 'decline') return this.decline(seat.name, this.keyOf(String(msg.name)));
     if (msg.t === 'chat') return this.say(seat, String(msg.match), String(msg.text));
     if (msg.t === 'rematch') return this.rematch(ws, seat, String(msg.match), msg.deck, String(msg.version));
 
@@ -632,7 +701,7 @@ export class Hub extends DurableObject<Env> {
   private async start(
     sockets: WebSocket[],
     players: [string, string],
-    setup: Pick<MatchSetup, 'decks' | 'names' | 'mmr' | 'avatars' | 'titles' | 'bot' | 'casual'>,
+    setup: Pick<MatchSetup, 'decks' | 'names' | 'mmr' | 'avatars' | 'titles' | 'bot' | 'casual' | 'again'>,
     bot?: Match['bot'],
     friendly?: boolean,
   ) {
@@ -644,6 +713,7 @@ export class Hub extends DurableObject<Env> {
       bot,
       friendly,
       casual: setup.casual,
+      again: setup.again,
       chat: [],
       setup: { ...setup, friendly, board: { width, height, obstacles }, match: id, seed: crypto.getRandomValues(new Uint32Array(1))[0] & 0x7fffffff, actions: [] },
       deadline: Date.now() + TURN_MS,
@@ -673,9 +743,9 @@ export class Hub extends DurableObject<Env> {
   private think(id: string) {
     let m = this.match(id);
     if (!m?.bot) return;
-    const style = botStyle(mmrOf(m.bot.skill.mu));
+    const level = botLevel(mmrOf(m.bot.skill.mu));
     let wait = 0;
-    for (const action of chooseActions(rulesOf(m), this.game(m), style)) {
+    for (const action of chooseActions(rulesOf(m), this.game(m), level, Math.random, weightsOf(this.config().bot))) {
       const events = this.play(m, action);
       if (!events) {
         if (!wait && !this.play(m, { type: 'endTurn' })) this.finish(m, m.bot!.side === 0 ? 1 : 0, 'timeout');
@@ -695,8 +765,7 @@ export class Hub extends DurableObject<Env> {
     const t = this.talk.get(seat.name);
     if (!t || t.until < now) this.talk.set(seat.name, { n: 1, until: now + 10_000 });
     else if (++t.n > 6) return;
-    // no control or direction-changing characters, one space at a time
-    const text = [...raw.replace(/[\p{Cc}\p{Cf}\s]+/gu, ' ').trim()].slice(0, CHAT_MAX).join('');
+    const text = tidy(raw, CHAT_MAX);
     if (!text) return;
     const match = this.match(id);
     const playing = match ? match.players.indexOf(seat.name) : -1;
@@ -768,6 +837,7 @@ export class Hub extends DurableObject<Env> {
     const sql = this.ctx.storage.sql;
     // both are rated on what each was before the match
     const rows = m.players.map((k) => this.player(k));
+    this.tally(m, winner);
     if (m.friendly) return this.close(m, winner, reason, m.setup.mmr, []);
     if (winner === null) {
       // nobody's MMR or record moves, and both are paid as for a loss
@@ -820,7 +890,7 @@ export class Hub extends DurableObject<Env> {
         match: m.id,
         rival: m.players[1 - seat.side],
         friendly: !!m.friendly,
-        bot: m.bot ? { name: m.setup.names[m.bot.side], deck: m.setup.decks[m.bot.side], skill: m.bot.skill } : undefined,
+        bot: m.bot && !m.again ? { name: m.setup.names[m.bot.side], deck: m.setup.decks[m.bot.side], skill: m.bot.skill } : undefined,
       };
       this.sit(ws, { name: seat.name, room: seat.room, was: seat.side, last });
       if (seat.name) this.welcome(ws, this.profile(seat.name));
@@ -853,6 +923,7 @@ export class Hub extends DurableObject<Env> {
         titles: [p.title ?? '', ''],
         bot: 1,
         casual: true,
+        again: true,
       }, { side: 1, skill: last.bot.skill, at: 0 });
     }
 
@@ -923,9 +994,9 @@ export class Hub extends DurableObject<Env> {
   /** A player's latest matches, newest first. */
   private history(key: string): ReplayMeta[] {
     return this.ctx.storage.sql
-      .exec<{ meta: string }>('SELECT meta FROM replays WHERE a = ?1 OR b = ?1 ORDER BY at DESC, rowid DESC LIMIT ?2', key, MATCHES_KEPT)
+      .exec<{ meta: string; a: string }>('SELECT meta, a FROM replays WHERE a = ?1 OR b = ?1 ORDER BY at DESC, rowid DESC LIMIT ?2', key, MATCHES_KEPT)
       .toArray()
-      .map((r) => JSON.parse(r.meta) as ReplayMeta);
+      .map((r) => ({ ...(JSON.parse(r.meta) as ReplayMeta), side: (r.a === key ? 0 : 1) as Side }));
   }
 
   /** The whole recording as text, ready to be sent. */
@@ -1001,7 +1072,7 @@ export class Hub extends DurableObject<Env> {
     const keys = q.length < 2 ? [] : this.ctx.storage.sql
       .exec<{ key: string }>(
         // whoever has blocked you is not there to be found
-        'SELECT key FROM players WHERE instr(key, ?1) > 0 AND key != ?2 AND key NOT IN (SELECT key FROM blocks WHERE other = ?2) ORDER BY instr(key, ?1), length(key), key LIMIT 12',
+        'SELECT key FROM players WHERE instr(lower(name), ?1) > 0 AND key != ?2 AND key NOT IN (SELECT key FROM blocks WHERE other = ?2) ORDER BY instr(lower(name), ?1), length(name), name LIMIT 12',
         q, me,
       )
       .toArray()
@@ -1010,11 +1081,11 @@ export class Hub extends DurableObject<Env> {
   }
 
   private look(ws: WebSocket, me: string, name: string) {
-    const key = name.toLowerCase();
+    const key = this.keyOf(name);
     if (this.tooMany(me)) return;
     const p = this.player(key);
     if (!p || this.has('blocks', key, me)) return this.send(ws, { t: 'notice', message: 'No player by that name.' });
-    const profile: Profile = { ...this.cardOf(key), wins: p.wins, losses: p.losses, relation: this.relation(me, key), matches: this.history(key) };
+    const profile: Profile = { ...this.cardOf(key), wins: p.wins, losses: p.losses, bio: p.bio ?? '', won: p.won ?? 0, lost: p.lost ?? 0, streak: p.streak ?? 0, relation: this.relation(me, key), matches: this.history(key) };
     this.send(ws, { t: 'profile', profile });
   }
 
