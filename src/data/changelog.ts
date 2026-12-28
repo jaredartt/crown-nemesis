@@ -10,6 +10,16 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.38',
+    date: '2026-12-28',
+    notes: [
+      'Battle music and sound effects start at 50.',
+      'The Protect shield now shows when a protected card is struck in a close-up fight too.',
+      'Bigger status marks on the board, and kings wear a crown mark in the corner.',
+      'Status words, critical hits and parries stand on a plate of their own colour.',
+    ],
+  },
+  {
     version: '0.37',
     date: '2026-12-28',
     notes: [

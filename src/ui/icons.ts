@@ -1,5 +1,6 @@
 /** Tabler icons that statuses may use, as raw SVG so the 3D board can draw them too. */
 import bolt from '@tabler/icons/outline/bolt.svg?raw';
+import crown from '@tabler/icons/filled/crown.svg?raw';
 import droplet from '@tabler/icons/outline/droplet.svg?raw';
 import eyeOff from '@tabler/icons/outline/eye-off.svg?raw';
 import flame from '@tabler/icons/outline/flame.svg?raw';
@@ -27,5 +28,7 @@ export const STATUS_ICONS: Record<string, string> = {
   'eye-off': eyeOff,
 };
 
-export const iconUrl = (name: string, color = '#ffffff') =>
-  `data:image/svg+xml;charset=utf-8,${encodeURIComponent((STATUS_ICONS[name] ?? STATUS_ICONS.star).replace(/currentColor/g, color))}`;
+export const iconUrl = (name: string, color = '#ffffff') => {
+  const svg = name === 'crown' ? crown : (STATUS_ICONS[name] ?? STATUS_ICONS.star); // the crown marks kings, no status
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg.replace(/currentColor/g, color))}`;
+};

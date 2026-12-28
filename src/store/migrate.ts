@@ -2,8 +2,8 @@
 import { DEFAULT_LIBRARY } from '../data/cards';
 import type { CardDef, Effect, Rules } from '../engine/types';
 
-export const DATA_VERSION = 4; // 1: life and strength grew tenfold. 2: they go in fives. 3: structures and items left.
-// 4: fire and poison take a share of a card's life, as in the first game.
+export const DATA_VERSION = 5; // 1: life and strength grew tenfold. 2: they go in fives. 3: structures and items left.
+// 4: fire and poison take a share of a card's life, as in the first game. 5: battle music and effects start at half.
 export const STEP = 5;
 
 /** Whether an effect's amount is counted in life and strength, not tiles, coins or cards. */
@@ -73,6 +73,9 @@ const shares = (rules: Rules): Rules => ({
         : s,
   ),
 });
+
+/** Sliders nobody had moved follow the newer, quieter starting levels; chosen ones stay. */
+export const quieter = <V extends { battle: number; sfx: number }>(v: V): V => ({ ...v, battle: v.battle === 0.6 ? 0.5 : v.battle, sfx: v.sfx === 0.8 ? 0.5 : v.sfx });
 
 /** Saved card edits and rules from the given version, made current. */
 export function upgrade(version: number, cards: Record<string, CardDef>, rules?: Rules) {

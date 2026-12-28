@@ -57,7 +57,7 @@ const icon = (name: string, color = '#ffffff') => {
   return images.get(url);
 };
 
-export const preloadIcons = (names: string[]) => Promise.all([...names, 'sword', 'heart'].map((n) => loadImage(iconUrl(n))));
+export const preloadIcons = (names: string[]) => Promise.all([...names, 'sword', 'heart', 'crown'].map((n) => loadImage(iconUrl(n))));
 
 /** Cards are only a little round: the corner, as a share of the width. */
 export const CORNER = 0.045;
@@ -117,6 +117,9 @@ export function tokenInfo(ctx: Ctx, s: GameState, u: Unit): TokenInfo {
   };
 }
 
+/** Half the width of the rhombus marks on a board card, out of 512. */
+const BADGE = 70;
+
 /** The square face of a unit on the board: art, frame, a number-free life bar and status marks. */
 export function paintToken(canvas: HTMLCanvasElement, card: CardDef, info: TokenInfo) {
   const S = canvas.width;
@@ -167,27 +170,22 @@ export function paintToken(canvas: HTMLCanvasElement, card: CardDef, info: Token
   const share = Math.max(0, Math.min(1, info.life / Math.max(1, info.maxLife)));
   if (share > 0) bar(width * share, info.owner === 0 ? '#5b93ff' : '#ff6079');
 
-  if (info.king) {
+  // a king wears its crown in the top left corner; statuses stack down the top right
+  const mark = (cx: number, cy: number, color: string, name: string) => {
     g.fillStyle = '#0c0912';
-    rhombusPath(g, S / 2, 40 * u, 27 * u, 27 * u);
+    rhombusPath(g, cx, cy, BADGE * u, BADGE * u);
     g.fill();
-    g.fillStyle = TEAM[info.owner];
-    rhombusPath(g, S / 2, 40 * u, 20 * u, 20 * u);
+    g.fillStyle = color;
+    rhombusPath(g, cx, cy, (BADGE - 7) * u, (BADGE - 7) * u);
     g.fill();
-  }
-
-  info.statuses.slice(0, 4).forEach((s, i) => {
-    const cx = S - 66 * u;
-    const cy = 68 * u + i * 90 * u;
-    g.fillStyle = '#0c0912';
-    rhombusPath(g, cx, cy, 48 * u, 48 * u);
-    g.fill();
-    g.fillStyle = s.color;
-    rhombusPath(g, cx, cy, 43 * u, 43 * u);
-    g.fill();
-    const img = icon(s.icon);
-    if (img) g.drawImage(img, cx - 25 * u, cy - 25 * u, 50 * u, 50 * u);
-  });
+    const img = icon(name);
+    if (img) g.drawImage(img, cx - 36 * u, cy - 36 * u, 72 * u, 72 * u);
+  };
+  const edge = (BADGE + 6) * u;
+  if (info.king) mark(edge, edge, TEAM[info.owner], 'crown');
+  const statuses = info.statuses.slice(0, 4);
+  const step = statuses.length > 3 ? 96 : 118; // four close up to stay clear of the life bar
+  statuses.forEach((s, i) => mark(S - edge, edge + i * step * u, s.color, s.icon));
 }
 
 /** The thin black edge every card has. */

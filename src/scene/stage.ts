@@ -60,6 +60,12 @@ type Pose = { p: THREE.Vector3; q: THREE.Quaternion; s: number };
 /** Where whatever drifts over the board is centred. */
 const AIR = new THREE.Vector3(0, 0.1, 0);
 
+/** White or near-black, whichever reads on a plate of this colour. */
+const inkOn = (hex: string) => {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  return r * 299 + g * 587 + b * 114 > 140000 ? '#14101c' : '#fff';
+};
+
 export class Stage {
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
@@ -802,7 +808,10 @@ export class Stage {
     el.textContent = text;
     el.style.left = `${x}px`;
     el.style.top = `${y}px`;
-    if (color) el.style.setProperty('--c', color);
+    if (color) {
+      el.style.setProperty('--c', color);
+      el.style.setProperty('--on', inkOn(color));
+    }
     el.addEventListener('animationend', () => el.remove());
     this.popups.appendChild(el);
   }
@@ -1024,11 +1033,14 @@ export class Stage {
   private strikeEffect(token: Token, e: Extract<GameEvent, { type: 'hit' }>) {
     const name = e.status ? this.statusEffect(e.status) : this.slot(e.kind === 'counter' ? 'counter' : 'attack');
     void this.fx.play(name, this.over(token), { size: 1.5 });
-    if (e.status || !e.amount) return;
-    // a status that changes what a blow does shows itself as the blow lands
+    if (!e.status && e.amount) this.guards(token, this.over(token), 1.2);
+  }
+
+  /** A status that changes what a blow does shows itself as the blow lands. */
+  private guards(token: Token, at: THREE.Vector3, size: number) {
     for (const def of this.ctx.rules.statuses)
       if ((def.bonusDamageTaken || def.damageTakenMultiplier !== 1) && token.info.statuses.some((s) => s.icon === def.icon))
-        void this.fx.play(this.statusEffect(def.id), this.over(token), { size: 1.2 });
+        void this.fx.play(this.statusEffect(def.id), at, { size });
   }
 
   private async ability(e: Extract<GameEvent, { type: 'ability' }>) {
@@ -1224,6 +1236,7 @@ export class Stage {
         this.popup(there.p, e.amount ? `-${e.amount}` : '0', crit ? 'damage big crit' : 'damage big');
         const spark = there.p.clone().lerp(impact, 0.45).lerp(this.rig.camera.position, 0.12);
         void this.fx.play(this.slot(e.kind === 'counter' ? 'counter' : 'attack'), spark, { size: 1.5 * home.s });
+        if (e.amount) this.guards(target, spark, 1.2 * home.s);
         if (crit) this.critical(there.p, spark, home.s);
         const away = there.p.clone().lerp(home.p, crit ? -0.24 : -0.1);
         await this.tweens.wait(crit ? 0.24 : 0.06); // hit stop
