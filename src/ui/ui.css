@@ -191,7 +191,7 @@ svg { width: 1.1em; height: 1.1em; flex: none; }
 
 /* ───────── battle HUD */
 .battle { position: fixed; inset: 0; pointer-events: none; }
-.battle button, .battle .preview, .result { pointer-events: auto; }
+.battle button, .battle .preview { pointer-events: auto; }
 .zoom-buttons { position: absolute; right: max(6px, env(safe-area-inset-right)); top: 44%; display: flex; flex-direction: column; gap: 8px; }
 /* the two bars frame the board: the rival above, you below */
 .topbar, .dock { pointer-events: auto; }
@@ -361,8 +361,6 @@ svg { width: 1.1em; height: 1.1em; flex: none; }
 .forecast td b { font-weight: 400; }
 .forecast td b.down { color: #ffd874; }
 .forecast p { grid-column: 1 / -1; padding: 5px 8px; font-size: 0.66rem; text-align: center; color: var(--mute); }
-.forecast .orders { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1.4fr; gap: 6px; padding: 2px 10px 10px; }
-.forecast .orders .btn { min-height: 40px; }
 
 /* the card you are looking at, in brief */
 .unit-window {
@@ -411,13 +409,18 @@ svg { width: 1.1em; height: 1.1em; flex: none; }
 .banner.ability span { font-size: clamp(0.95rem, 2.6vw, 1.35rem); padding: 0.4em 2.4em; background: var(--bar); clip-path: polygon(18px 0, 100% 0, calc(100% - 18px) 100%, 0 100%); }
 @keyframes banner { 0% { opacity: 0; translate: -70px 0; } 18% { opacity: 1; translate: 0 0; } 78% { opacity: 1; translate: 0 0; } 100% { opacity: 0; translate: 50px 0; visibility: hidden; } }
 
-.result { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; background: var(--bar); animation: fade 0.9s var(--ease); z-index: 10; }
-.result h1 { font-size: clamp(3rem, 11vw, 7rem); letter-spacing: 0.16em; text-transform: uppercase; animation: rise 1s var(--ease); }
-.result.side-0 h1 { text-shadow: 0 0 46px rgba(47, 107, 255, 0.9); }
-.result.side-1 h1 { text-shadow: 0 0 46px rgba(208, 68, 92, 0.9); }
-.result p { margin: 8px 0 28px; opacity: 0.75; }
-.result p:has(+ .change) { margin-bottom: 6px; }
-.result .row { justify-content: center; }
+/* the board stays in plain sight: the verdict sits above it and the orders below, with nothing dimmed */
+.result { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 12px; text-align: center; pointer-events: none; padding: calc(var(--top-h) + 3vh) 12px max(20px, env(safe-area-inset-bottom)); animation: fade 0.9s var(--ease); z-index: 10; }
+.result header, .result footer { display: flex; flex-direction: column; align-items: center; gap: 10px; max-width: 100%; }
+.result footer > * { pointer-events: auto; }
+.result h1 { font-size: clamp(3rem, 10vw, 6.4rem); line-height: 1.05; letter-spacing: 0.16em; text-indent: 0.16em; text-transform: uppercase; color: var(--white); animation: rise 1s var(--ease); }
+.result.side-0 h1 { text-shadow: 0 2px 0 var(--ink), 0 0 26px rgba(14, 10, 24, 0.75), 0 0 52px rgba(47, 107, 255, 0.95); }
+.result.side-1 h1 { text-shadow: 0 2px 0 var(--ink), 0 0 26px rgba(14, 10, 24, 0.75), 0 0 52px rgba(208, 68, 92, 0.95); }
+.result header p, .result .note { padding: 6px 20px; background: var(--panel); font-size: 0.9rem; clip-path: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%); }
+.result footer { animation: rise 0.8s var(--ease) 0.15s backwards; }
+.result .tally { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 22px; background: var(--panel); border-radius: 8px; }
+.result .tally p { margin: 0; }
+.result .row { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
 @keyframes rise { from { opacity: 0; translate: 0 34px; } }
 
 .popups { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 5; }
@@ -582,8 +585,7 @@ ul { list-style: none; }
 .rank { display: flex; align-items: center; justify-content: center; gap: 9px; font-family: var(--title); font-size: 0.95rem; }
 .rank i { width: 13px; height: 13px; flex: none; rotate: 45deg; background: var(--c); }
 .rank small { font-family: 'Lexend', sans-serif; font-size: 0.7rem; opacity: 0.65; }
-.result .rank { margin-bottom: 14px; }
-.result .fine { margin: -6px 0 16px; color: inherit; }
+.result .fine { color: inherit; opacity: 0.75; }
 .king-bar h3.versus { display: flex; align-items: baseline; gap: 5px; white-space: nowrap; }
 .king-bar h3.versus span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .king-bar h3 small { flex: none; font-family: 'Lexend', sans-serif; font-size: 0.66rem; opacity: 0.6; }
@@ -947,7 +949,7 @@ ul { list-style: none; }
 .track li span svg { width: 18px; height: 18px; color: #f1c04a; }
 .track li .tick { position: absolute; top: 4px; right: 4px; width: 14px; height: 14px; color: #f1c04a; }
 .season .fine { max-width: 420px; font-size: 0.76rem; opacity: 0.7; text-wrap: balance; }
-.result .gain { display: flex; justify-content: center; align-items: center; gap: 14px; margin-bottom: 10px; font-size: 0.95rem; }
+.result .gain { display: flex; justify-content: center; align-items: center; gap: 14px; font-size: 0.95rem; }
 .result .gain b { display: flex; align-items: center; gap: 4px; font-weight: 400; color: #b8860b; }
 .result .gain svg { width: 18px; height: 18px; }
 .result .gain em { font-style: normal; color: var(--blue); }
@@ -1184,3 +1186,8 @@ ul { list-style: none; }
   .fx-picker h3 { font-size: 0.85rem; max-width: 40vw; }
   .fx-picker ul { grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); }
 }
+
+/* once it is decided, the hand and the turn's buttons make way for the result's */
+.battle.ended .dock .hand, .battle.ended .dock .commands, .battle.ended .dock .bank, .battle.ended .status, .battle.ended .zoom-buttons, .battle.ended .unit-window { visibility: hidden; }
+/* on a narrow screen the log lies under the top bar, where the verdict goes */
+@media (max-width: 899px) { .battle.ended .history { visibility: hidden; } }

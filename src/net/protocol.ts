@@ -13,7 +13,7 @@ import type { PlayerCard, Profile, Relation, Social } from './social';
 /** Online matches are always played with the published cards, never with Workshop edits. */
 export const ONLINE_CTX: Ctx = { lib: DEFAULT_LIBRARY, rules: DEFAULT_RULES };
 
-const PROTOCOL = 6; // raise when the messages below change shape
+const PROTOCOL = 7; // raise when the messages below change shape
 
 /** Changes whenever a card, a rule or a message does, so two different builds never play each other. */
 export const CARDS_VERSION = (() => {
@@ -100,6 +100,7 @@ export type ClientMessage =
   | { t: 'wear'; title: string } // empty for none
   | { t: 'action'; match: string; n: number; action: Action }
   | { t: 'resign'; match: string }
+  | { t: 'rematch'; match: string; deck: Deck; version: string } // the same two again, from the result screen
   | { t: 'chat'; match: string; text: string }
   | { t: 'config'; config: GameConfig } // the admin only
   | { t: 'list' }
@@ -128,6 +129,7 @@ export type ServerMessage =
   | { t: 'resync'; match: string; actions: Action[] }
   | { t: 'over'; match: string; winner: Side; reason: OverReason; mmr: [number, number]; gain?: Gain } // gain: yours, if you played
   | { t: 'chat'; match: string; line: ChatLine }
+  | { t: 'rematch'; match: string; state: 'offered' | 'gone' } // your rival wants another, or has left
   | { t: 'matches'; list: LiveMatch[] }
   | ({ t: 'social' } & Social)
   | { t: 'found'; q: string; list: (PlayerCard & { relation: Relation })[] }

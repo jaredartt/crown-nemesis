@@ -111,6 +111,7 @@ node scripts/compose-renders.mjs
 - Sky photographs and lighting: [Poly Haven](https://polyhaven.com), CC0 (Kloofendal 48d, Belfast Sunset, Qwantani Night, Kloppenheim 06)
 - Menu music: [Medieval: The Old Tower Inn](https://opengameart.org/content/medieval-the-old-tower-inn) by RandomMind, CC0
 - Battle music: [Heartfelt Battle](https://opengameart.org/content/heartfelt-battle-loopable-fantasy-stringspianohorn) by request, CC0
+- Victory and defeat music: [Medieval: Victory Theme](https://opengameart.org/content/medieval-victory-theme) and [Medieval: Defeat Theme](https://opengameart.org/content/medieval-defeat-theme) by RandomMind, CC0
 - Sound effects: [50 RPG sound effects](https://opengameart.org/content/50-rpg-sound-effects) and [Interface Sounds](https://opengameart.org/content/interface-sounds) by Kenney, CC0
 - Battle effects: the CC0 sample effects from the [Effekseer](https://effekseer.github.io/en/contribute.html) project, by the Effekseer team, tktk, MAGICALxSPIRAL, AndrewFM, NextSoft, Pierre, Suzuki and HATO, most of them via [effekseer-sample-effects](https://github.com/mrxz/effekseer-sample-effects) (`public/effects/`, listed in `src/data/effects.ts`)
 - Effect player: [EffekseerForWebGL](https://github.com/effekseer/EffekseerForWebGL), MIT (`public/effekseer/LICENSE.txt`)

@@ -51,6 +51,9 @@ export interface StageEvents {
   hold: (tile: Tile | null) => boolean; // a finger resting; true if there was something to show
   release: () => void;
   cancel: () => void;
+  grab: (tile: Tile | null) => number | null; // the card here that may be picked up and dragged
+  lift: (uid: number) => void;
+  drop: (tile: Tile | null) => void;
   banner: (banner: Banner) => void;
   duel: (sides: [DuelSide, DuelSide] | null) => void;
 }
@@ -99,6 +102,8 @@ export class Stage {
   private down: { x: number; y: number } | null = null;
   private fingers = new Map<number, { x: number; y: number }>(); // pointers resting on the board
   private dragging = false; // moving the view, so lifting is not a tap
+  private grabbed: number | null = null; // the card under a press that may be dragged
+  private carrying = false;
   private pinched = false; // two fingers took part in this gesture
   private holdTimer: ReturnType<typeof setTimeout> | undefined;
   private holding = false;
@@ -110,7 +115,7 @@ export class Stage {
   private height = 5;
   ctx!: Ctx;
   duels = true;
-  on: StageEvents = { hover: () => {}, click: () => {}, hold: () => false, release: () => {}, cancel: () => {}, banner: () => {}, duel: () => {} };
+  on: StageEvents = { hover: () => {}, click: () => {}, hold: () => false, release: () => {}, cancel: () => {}, grab: () => null, lift: () => {}, drop: () => {}, banner: () => {}, duel: () => {} };
   turnText: [string, string] = ['Your turn', "Rival's turn"]; // what the banner says for each side
   backs: (string | undefined)[] = []; // the card back of each side
 
@@ -135,6 +140,7 @@ export class Stage {
     );
     this.dim.position.z = -4.6;
     this.dim.renderOrder = 10;
+    this.dim.layers.set(FRONT_LAYER);
     // the corner marks sit over the card they are round
     this.cursor.renderOrder = 9;
     this.cursor.material.depthTest = false;
@@ -152,6 +158,7 @@ export class Stage {
     el.addEventListener('pointercancel', (e) => {
       this.fingers.delete(e.pointerId);
       this.endHold();
+      this.letGo();
       this.down = null;
       this.dragging = false;
       if (!this.fingers.size) this.pinched = false;
@@ -326,11 +333,16 @@ export class Stage {
       token.face.position.y = on ? 0.07 : 0.02;
     }
     this.draw();
-    // fire and crystals bloom more after dark, and not at all through the dimming of a close-up
+    // fire and crystals bloom more after dark
     const bloom = this.map === 'white' ? 0.95 + this.sky.night * 0.55 : 0.6 + this.sky.night * 0.55;
-    if (this.fancy) this.glow.render(this.renderer, this.scene, this.rig.camera, bloom * (this.dim.visible ? 1 - this.dim.material.opacity : 1));
+    if (this.fancy) this.glow.render(this.renderer, this.scene, this.rig.camera, bloom);
     this.ambientFx();
-    this.fx.draw(dt, this.rig.camera);
+    this.fx.tick(dt, this.rig.camera);
+    this.fx.paint(true);
+    // cards in a fight or in flight go over the whole picture, and what happens to them over those
+    this.drawFront();
+    this.renderer.clearDepth();
+    this.fx.paint(false);
     if (this.rig.cutting) this.dissolve();
   };
 
@@ -349,26 +361,32 @@ export class Stage {
     this.rig.setTour(on);
   }
 
-  /** The picture: the world, its surroundings softened, then whatever must stay sharp on top. */
+  /** The world, its surroundings softened. */
   private draw() {
     const { renderer, scene } = this;
     const camera = this.rig.camera;
-    if (!this.fancy) return renderer.render(scene, camera);
     camera.layers.disable(FRONT_LAYER);
     renderer.render(scene, camera);
     // a close-up battle has the screen to itself, so the blur eases away with the dimming
-    this.focus.render(renderer, camera, this.dim.visible ? 1 - this.dim.material.opacity / 0.66 : this.rig.touring ? 0.6 : 1, this.rig.closeness);
+    if (this.fancy) this.focus.render(renderer, camera, this.dim.visible ? 1 - this.dim.material.opacity / 0.66 : this.rig.touring ? 0.6 : 1, this.rig.closeness);
+    camera.layers.enable(FRONT_LAYER);
+  }
+
+  /** Whatever must stay sharp and on top: the dimming of a close-up, its two cards, cards in flight. */
+  private drawFront() {
+    const { renderer, scene } = this;
+    const camera = this.rig.camera;
     const mask = camera.layers.mask;
     const { autoClear } = renderer;
     camera.layers.set(FRONT_LAYER);
     renderer.autoClear = false;
     renderer.shadowMap.autoUpdate = false;
     renderer.setRenderTarget(null);
+    renderer.clearDepth();
     renderer.render(scene, camera);
     renderer.shadowMap.autoUpdate = true;
     renderer.autoClear = autoClear;
     camera.layers.mask = mask;
-    camera.layers.enable(FRONT_LAYER);
   }
 
   private tall = () => this.container.clientWidth / this.container.clientHeight < PORTRAIT;
@@ -433,12 +451,55 @@ export class Stage {
     this.rig.zoomBy(factor, ((clientX - box.left) / box.width) * 2 - 1, -((clientY - box.top) / box.height) * 2 + 1);
   }
 
+  /** Carry a card under the pointer, just off the ground. */
+  private hoist(uid: number, e: { clientX: number; clientY: number }) {
+    const token = this.tokens.get(uid);
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    const ndc = new THREE.Vector2(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(ndc, this.rig.camera);
+    const point = ray.ray.intersectPlane(new THREE.Plane(new V(0, 1, 0), -0.08), new V());
+    if (!token || !point) return;
+    token.group.position.set(point.x, REST_Y + 0.3, point.z);
+    token.group.scale.setScalar(1.1);
+    token.setOrder(8);
+  }
+
+  /** A carried card that was never set down goes home. */
+  private letGo() {
+    if (!this.carrying) return;
+    this.carrying = false;
+    this.grabbed = null;
+    this.on.drop(null);
+  }
+
+  /** Set a carried card down on a tile. */
+  async settle(uid: number, to: Tile) {
+    const token = this.tokens.get(uid);
+    if (!token) return;
+    const from = token.group.position.clone();
+    const end = this.restPosition(to.x, to.y);
+    const size = token.group.scale.x;
+    const moved = token.x !== to.x || token.y !== to.y;
+    token.x = to.x;
+    token.y = to.y;
+    await this.tweens.run(0.18, (k) => {
+      token.group.position.lerpVectors(from, end, k);
+      token.group.scale.setScalar(size + (1 - size) * k);
+    });
+    token.setOrder(0);
+    if (!moved) return;
+    sfx('step');
+    void this.fx.play(this.slot('move'), token.group.position.clone().setY(0.08), { size: 0.9, duration: 0.4 });
+  }
+
   private pointerDown = (e: PointerEvent) => {
     this.fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     this.renderer.domElement.setPointerCapture(e.pointerId);
     if (this.fingers.size > 1) {
       // a second finger: this is a pinch, not a tap or a hold
       this.endHold();
+      this.letGo();
       this.down = null;
       this.pinched = true;
       return;
@@ -448,6 +509,7 @@ export class Stage {
     this.dragging = false;
     this.pinched = false;
     this.endHold();
+    this.grabbed = e.button === 0 && this.rig.mode === 'battle' ? this.on.grab(this.tileFromEvent(e)) : null;
     if (!this.finger) return;
     const at = { clientX: e.clientX, clientY: e.clientY };
     this.holdTimer = setTimeout(() => (this.holding = this.on.hold(this.tileFromEvent(at))), 320);
@@ -476,12 +538,22 @@ export class Stage {
       const after = Math.hypot(now.x - other.x, now.y - other.y);
       if (before > 8) this.zoom(after / before, (now.x + other.x) / 2, (now.y + other.y) / 2);
       this.rig.panBy((now.x - last.x) / 2, (now.y - last.y) / 2);
-    } else if (this.down && !this.holding) {
-      if (!this.dragging && Math.hypot(now.x - this.down.x, now.y - this.down.y) >= 12) {
+    } else if (this.down) {
+      const gone = Math.hypot(now.x - this.down.x, now.y - this.down.y);
+      // a card being read can still be picked up, by pulling a good way
+      if (this.holding && this.grabbed !== null && gone >= 24) this.endHold();
+      if (!this.holding && !this.dragging && gone >= (this.finger ? 12 : 8)) {
         this.dragging = true;
         clearTimeout(this.holdTimer);
+        if (this.grabbed !== null) {
+          this.carrying = true;
+          this.on.lift(this.grabbed);
+        }
       }
-      if (this.dragging && this.rig.mode === 'battle') this.rig.panBy(now.x - last.x, now.y - last.y);
+      if (this.dragging && this.carrying) {
+        this.hoist(this.grabbed!, e);
+        this.on.hover(this.tileFromEvent(e));
+      } else if (this.dragging && !this.holding && this.rig.mode === 'battle') this.rig.panBy(now.x - last.x, now.y - last.y);
     }
     this.fingers.set(e.pointerId, now);
   };
@@ -495,6 +567,11 @@ export class Stage {
     if (this.dragging) {
       this.dragging = false;
       this.down = null;
+      if (this.carrying) {
+        this.carrying = false;
+        this.grabbed = null;
+        this.on.drop(this.tileFromEvent(e));
+      }
       return;
     }
     // lifting after reading a card is not a tap on the board
@@ -1177,6 +1254,8 @@ export class Stage {
     ]);
     a.setOrder(22);
     d.setOrder(21);
+    a.lift(true);
+    d.lift(true);
     hud();
     await Promise.all([this.showDim(), this.fly(a.group, poses.get(a.uid)!, 0.45, 0.3, easeOutSoft), this.fly(d.group, poses.get(d.uid)!, 0.45, 0.3, easeOutSoft)]);
     await this.tweens.wait(0.18);
@@ -1248,7 +1327,10 @@ export class Stage {
       ...back.map((t) => this.fly(t.group, { p: this.restPosition(t.x, t.y), q: new THREE.Quaternion().setFromEuler(new THREE.Euler(TILT, 0, 0)), s: 1 }, 0.4, 0.2, easeOutSoft)),
       this.tweens.run(0.3, (k) => (this.dim.material.opacity = 0.66 * (1 - k))),
     ]);
-    back.forEach((t) => t.setOrder(0));
+    back.forEach((t) => {
+      t.setOrder(0);
+      t.lift(false);
+    });
     this.hideDim();
     this.rig.frozen = false;
     return i;

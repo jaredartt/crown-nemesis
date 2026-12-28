@@ -65,6 +65,7 @@ export const speedOf = (info: FxInfo) => (info.loop ? 1.3 : Math.min(2.2, Math.m
 interface Live {
   age: number;
   loop: boolean;
+  ambient?: boolean; // part of the scenery, so things in front of it hide it
 }
 
 interface Sustained {
@@ -118,15 +119,13 @@ export class Effects {
     await Promise.all(values.map((v) => resolveFx(v)).map((f) => f && this.fetch(f.info)));
   }
 
-  /** Call right after the scene is rendered, so effects sit among the 3D things. */
-  draw(dt: number, camera: THREE.PerspectiveCamera) {
+  /** Move everything on by one frame; `paint` then draws it. */
+  tick(dt: number, camera: THREE.PerspectiveCamera) {
     const context = this.context;
     if (!context || !this.live.size) return;
     context.update(dt * 60);
     context.setProjectionMatrix(camera.projectionMatrix.elements as unknown as Float32Array);
     context.setCameraMatrix(camera.matrixWorldInverse.elements as unknown as Float32Array);
-    context.draw();
-    this.renderer.state.reset();
     for (const [handle, life] of this.live) {
       life.age += dt;
       // one that never ends by itself is told to, then cut off
@@ -137,6 +136,19 @@ export class Effects {
       }
     }
     for (const held of this.held.values()) held.age += dt;
+  }
+
+  /**
+   * Draw either what belongs to the scenery or what belongs to the play. The first goes down while the
+   * world's depth is still there; the second goes over everything, so no card or ground cuts it in half.
+   */
+  paint(ambient: boolean) {
+    const context = this.context;
+    if (!context || !this.live.size) return;
+    context.beginDraw();
+    for (const [handle, life] of this.live) if (!!life.ambient === ambient) context.drawHandle(handle);
+    context.endDraw();
+    this.renderer.state.reset();
   }
 
   private spawn(info: FxInfo, at: THREE.Vector3, size: number, tint?: [number, number, number]) {
@@ -172,7 +184,7 @@ export class Effects {
     const handle = this.spawn(info, at, size, tint);
     if (!handle) return;
     // one that lasts for ever is not cut off by age
-    this.live.set(handle, { age: info.loop ? -Infinity : 0, loop: false });
+    this.live.set(handle, { age: info.loop ? -Infinity : 0, loop: false, ambient: true });
     this.held.set(spot, { value, handle, age: 0 });
   }
 

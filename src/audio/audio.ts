@@ -14,12 +14,15 @@ const LEVEL: Record<Sfx, number> = {
   magic: 0.55, heal: 0.55, status: 0.5, coins: 0.6, death: 0.9, turn: 0.45, tick: 0.6, win: 0.8, lose: 0.6,
 };
 
-type Track = 'menu' | 'battle';
+type Track = 'menu' | 'battle' | 'victory' | 'defeat';
+const TRACKS: Track[] = ['menu', 'battle', 'victory', 'defeat'];
 const MUSIC_LEVEL = 0.55; // music sits under the effects even with both sliders full
 
 let ac: AudioContext | null = null;
 let effects: GainNode;
-const music = {} as Record<Track, { gain: GainNode; source: AudioBufferSourceNode | null; wanted: boolean }>;
+/** Each playing track has a volume of its own, so one can fade out under the next, even under itself. */
+const music = {} as Record<Track, { source: AudioBufferSourceNode | null; gain: GainNode | null; wanted: boolean; level: number }>;
+let ending: 'victory' | 'defeat' | null = null;
 const buffers = new Map<string, Promise<AudioBuffer | null>>();
 
 function buffer(path: string) {
@@ -70,31 +73,50 @@ function play(track: Track) {
     source.buffer = b;
     source.loop = true;
     [source.loopStart, source.loopEnd] = loopPoints(b);
-    source.connect(slot.gain);
+    const gain = ac.createGain();
+    gain.gain.value = 0;
+    gain.gain.setTargetAtTime(slot.level, ac.currentTime, ease(track));
+    source.connect(gain).connect(ac.destination);
     source.start(0, source.loopStart);
     slot.source = source;
+    slot.gain = gain;
   });
+}
+
+/** How gently a track comes and goes, in seconds. */
+const ease = (track: Track) => (track === 'victory' || track === 'defeat' ? 0.9 : 0.35);
+
+/** The king has fallen, or a new board is up: change the music to suit. */
+export function setEnding(next: typeof ending) {
+  if (next === ending) return;
+  ending = next;
+  mix();
 }
 
 /** Bring volumes and the current track in line with the screen and the sliders. */
 function mix() {
   if (!ac) return;
   const { screen, volumes } = useApp.getState();
-  const current: Track = screen === 'battle' ? 'battle' : 'menu';
+  const current: Track = screen === 'battle' ? (ending ?? 'battle') : 'menu';
   const curve = (v: number) => v * v; // ears hear loudness roughly this way
   effects.gain.value = curve(volumes.sfx);
-  for (const track of ['menu', 'battle'] as Track[]) {
+  // the two endings are fetched as a match begins, so there is no wait when the king falls
+  if (screen === 'battle') for (const name of ['victory', 'defeat']) void buffer(`audio/${name}.mp3`);
+  for (const track of TRACKS) {
     const slot = music[track];
     const wanted = track === current && screen !== 'loading';
-    const level = wanted ? curve(track === 'menu' ? volumes.menu : volumes.battle) * MUSIC_LEVEL : 0;
-    slot.gain.gain.setTargetAtTime(level, ac.currentTime, 0.35);
+    slot.level = wanted ? curve(track === 'menu' ? volumes.menu : volumes.battle) * MUSIC_LEVEL : 0;
+    // an ending takes its time coming in, and the battle its time going out
+    const slow = !!ending && screen === 'battle' ? 0.9 : ease(track);
+    slot.gain?.gain.setTargetAtTime(slot.level, ac.currentTime, slow);
     if (wanted) {
       slot.wanted = true;
       if (!slot.source) play(track);
     } else if (slot.wanted) {
       slot.wanted = false;
-      slot.source?.stop(ac.currentTime + 1.6); // once it has faded
+      slot.source?.stop(ac.currentTime + slow * 4.5); // once it has faded
       slot.source = null;
+      slot.gain = null;
     }
   }
 }
@@ -105,12 +127,7 @@ export function initAudio() {
       ac = new AudioContext();
       effects = ac.createGain();
       effects.connect(ac.destination);
-      for (const track of ['menu', 'battle'] as Track[]) {
-        const gain = ac.createGain();
-        gain.gain.value = 0;
-        gain.connect(ac.destination);
-        music[track] = { gain, source: null, wanted: false };
-      }
+      for (const track of TRACKS) music[track] = { source: null, gain: null, wanted: false, level: 0 };
       for (const name of Object.keys(LEVEL)) void buffer(`audio/sfx/${name}.mp3`);
     }
     if (ac.state === 'running') mix();
@@ -137,7 +154,7 @@ export function initAudio() {
       cnAudio: () => ({
         state: ac?.state ?? 'not started',
         loaded: buffers.size,
-        music: ac ? Object.fromEntries(Object.entries(music).map(([k, m]) => [k, { playing: !!m.source, level: +m.gain.gain.value.toFixed(3) }])) : null,
+        music: ac ? Object.fromEntries(Object.entries(music).map(([k, m]) => [k, { playing: !!m.source, level: +(m.gain?.gain.value ?? 0).toFixed(3) }])) : null,
       }),
     });
 }

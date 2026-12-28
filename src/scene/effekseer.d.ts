@@ -184,6 +184,11 @@ declare namespace effekseer {
          */
         draw(): void;
 
+        /** Draw chosen effects only, between these two. */
+        beginDraw(): void;
+        drawHandle(handle: EffekseerHandle): void;
+        endDraw(): void;
+
         /**
          * Set camera projection from matrix.
          * @param matrixArray An array that is requred 16 elements

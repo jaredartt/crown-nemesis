@@ -193,6 +193,21 @@ async function main() {
   const loose = [await p[0].next('over'), await p[1].next('over')];
   check(loose[0].mmr.join() === casual[0].mmr.join() && loose[1].gain, 'an informal match moves no MMR and still pays');
 
+  // the same two again: asked by one, agreed by the other, and nothing at stake
+  const again2 = (i: number, match: string) => p[i].send({ t: 'rematch', match, deck: randomDeck(ONLINE_CTX), version: CARDS_VERSION });
+  again2(0, casual[0].match);
+  check((await p[1].next('rematch')).state === 'offered', 'the rival hears that a rematch is wanted');
+  again2(1, casual[0].match);
+  const second = [await p[0].next('start'), await p[1].next('start')];
+  check(second[0].casual && second[0].match === second[1].match && second[0].match !== casual[0].match, 'both agreeing starts a rematch that moves no MMR');
+  p[0].send({ t: 'resign', match: second[0].match });
+  await p[0].next('over');
+  await p[1].next('over');
+  p[0].send({ t: 'leave' });
+  check((await p[1].next('rematch')).state === 'gone', 'walking away from the result says so');
+  again2(1, second[0].match);
+  check((await p[1].next('rematch')).state === 'gone', 'and no rematch can be had with who left');
+
   await social(p, a.body.token!);
 
   [...p, watcher, stranger].forEach((c) => c.ws.close());

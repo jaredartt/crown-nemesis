@@ -3,7 +3,7 @@ import { create } from 'zustand';
 import type { Gain } from '../net/season';
 import { LESSONS, TUTORIAL_CTX, tutorialStart } from './tutorial';
 import { LIFE_PER_TILE, tilesOf } from '../engine/obstacles';
-import { sfx } from '../audio/audio';
+import { setEnding, sfx } from '../audio/audio';
 import { chooseActions, randomDeck } from '../engine/ai';
 import { apply, newGame } from '../engine/game';
 import { botName } from '../net/mmr';
@@ -13,7 +13,7 @@ import {
   abilityOptions, attackTargets, canAct, cardOf, dist, distTo, hasKeyword, itemTargets, maxLife, obstacleAt, obstacleById, obstacleTargets, protectTargets, reachable, stat, statusesOf, summonTiles, threatTiles, unitAt, unitById,
 } from '../engine/query';
 import type { Action, Ctx, GameEvent, GameState, Side, Unit } from '../engine/types';
-import { hasSession, listenToMatches, send, unchallenge } from '../net/client';
+import { askRematch, hasSession, listenToMatches, send, unchallenge } from '../net/client';
 import { online as serverUp } from '../net/config';
 import { ONLINE_CTX, type ChatLine, type MatchSetup, type OverReason, type ServerMessage } from '../net/protocol';
 import { onBoard } from '../net/settings';
@@ -91,6 +91,7 @@ export interface OnlineMatch {
   friendly?: boolean; // a challenge between friends
   casual?: boolean; // informal: MMR stays put
   ended: { reason: OverReason; delta: number; gain?: Gain } | null;
+  rematch?: 'asked' | 'offered' | 'gone'; // where a rematch stands, after the match
 }
 
 /** A recorded match being watched. `at` counts the actions already played. */
@@ -166,6 +167,10 @@ let session = 0;
 let bannerKey = 0;
 let entryId = 0;
 
+useBattle.subscribe(({ shown, replay, online }) => {
+  setEnding(!replay && shown?.phase === 'over' ? (shown.winner === 0 || online?.side === null ? 'victory' : 'defeat') : null);
+});
+
 export function attachStage(s: Stage) {
   stage = s;
   if (import.meta.env.DEV) Object.assign(window, { cnStage: s });
@@ -176,12 +181,18 @@ export function attachStage(s: Stage) {
     hold: holdTile,
     release: releaseHold,
     cancel,
+    grab: grabbable,
+    lift: liftUnit,
+    drop: (tile) => void dropUnit(tile),
     banner: (b) => set({ banner: { ...b, key: ++bannerKey } }),
     duel: (duel) => set({ duel }),
   };
 }
 
-export function startBattle() {
+/** Who you played last against the computer, for a rematch. */
+let lastRival: { deck: ReturnType<typeof randomDeck>; name: string; avatar: string } | null = null;
+
+export function startBattle(again?: typeof lastRival) {
   if (!stage) return;
   const app = useApp.getState();
   const ctx = currentCtx();
@@ -189,8 +200,8 @@ export function startBattle() {
   if (deckProblem(ctx, deck)) return app.go('decks');
   unchallenge(); // a friend can't pull you out of a match you have started
   session++;
-  let rival = randomDeck(ctx);
-  for (let i = 0; i < 8 && rival.kingId === deck.kingId; i++) rival = randomDeck(ctx);
+  let rival = again?.deck ?? randomDeck(ctx);
+  for (let i = 0; i < 8 && !again && rival.kingId === deck.kingId; i++) rival = randomDeck(ctx);
   const seed = (Math.random() * 2 ** 31) | 0;
   const state = newGame(ctx, [deck, rival], seed).state;
   canon = null;
@@ -204,7 +215,8 @@ export function startBattle() {
   stage.sync(state);
   // the computer plays under a name and a picture of its own, like anyone else
   const faces = Object.keys(ctx.lib);
-  const bot = { name: botName(Math.random()), avatar: faces[Math.floor(Math.random() * faces.length)] };
+  const bot = again ? { name: again.name, avatar: again.avatar } : { name: botName(Math.random()), avatar: faces[Math.floor(Math.random() * faces.length)] };
+  lastRival = { deck: rival, ...bot };
   set({ ...initial(), ctx, state, shown: state, rival: bot, busy: true });
   startClock();
   stage.setMode('battle');
@@ -322,6 +334,17 @@ export function leaveBattle() {
 /** Watching: you may look at anything but touch nothing. */
 const watching = () => get().online?.side === null;
 
+/** Another match against the same rival. Online, a person has to want it too. */
+export function rematch() {
+  const { online } = get();
+  if (!online) return startBattle(lastRival);
+  const app = useApp.getState();
+  const deck = app.decks.find((d) => d.id === app.activeDeck) ?? app.decks[0];
+  if (deckProblem(currentCtx(), deck)) return app.go('decks');
+  set({ online: { ...online, rematch: 'asked' } });
+  askRematch(online.match, deck);
+}
+
 const myTurn = () => {
   const { state, busy } = get();
   return !!state && !busy && !watching() && state.phase === 'play' && state.active === 0;
@@ -430,7 +453,7 @@ export function say(text: string) {
   if (online && text.trim()) send({ t: 'chat', match: online.match, text });
 }
 
-function fromServer(msg: Extract<ServerMessage, { t: 'start' | 'watching' | 'action' | 'resync' | 'over' | 'chat' }>) {
+function fromServer(msg: Extract<ServerMessage, { t: 'start' | 'watching' | 'action' | 'resync' | 'over' | 'chat' | 'rematch' }>) {
   const { online } = get();
   if (msg.t === 'start' || msg.t === 'watching') {
     const side = msg.t === 'start' ? msg.side : null;
@@ -443,6 +466,7 @@ function fromServer(msg: Extract<ServerMessage, { t: 'start' | 'watching' | 'act
   }
   if (!online || msg.match !== online.match) return;
   if (msg.t === 'chat') return set({ chat: [...get().chat, viewed(msg.line)].slice(-60) }); // never waits for animations
+  if (msg.t === 'rematch') return set({ online: { ...online, rematch: msg.state } });
   const mine = session;
   if (msg.t === 'resync')
     return void inLane(async () => {
@@ -461,7 +485,6 @@ function fromServer(msg: Extract<ServerMessage, { t: 'start' | 'watching' | 'act
         await stage!.play(step.events, step.state);
         if (mine !== session) return;
         set({ shown: step.state, history: addEntries(get().history, describeAction(get().ctx, before, action, step.events), () => ++entryId) });
-        if (step.events.some((e) => e.type === 'win') && !watching()) sfx(step.state.winner === 0 ? 'win' : 'lose');
       }
       set({ busy: false });
       refresh();
@@ -474,7 +497,6 @@ function fromServer(msg: Extract<ServerMessage, { t: 'start' | 'watching' | 'act
     stopClock();
     const winner: Side = flipped() ? (msg.winner === 0 ? 1 : 0) : msg.winner;
     const mmr: [number, number] = flipped() ? [msg.mmr[1], msg.mmr[0]] : msg.mmr;
-    if (now.state.phase !== 'over' && !watching()) sfx(winner === 0 ? 'win' : 'lose');
     const state: GameState = { ...now.state, phase: 'over', winner };
     set({
       state,
@@ -662,7 +684,6 @@ async function perform(actions: Action[], gap = 0) {
     await stage!.play(step.events, step.state);
     if (mine !== session) return;
     set({ shown: step.state, history: addEntries(get().history, describeAction(ctx, state, action, step.events), () => ++entryId) });
-    if (step.events.some((e) => e.type === 'win')) sfx(step.state.winner === 0 ? 'win' : 'lose');
   }
   set({ busy: false });
   refresh();
@@ -1002,6 +1023,48 @@ async function clickTile(tile: Tile | null) {
   set({ pinned: u ? { cardId: u.cardId, uid: u.uid } : null, tracked: u?.uid ?? null });
   if (u && mine && u.owner === 0 && canAct(ctx, u)) selectUnit(u);
   else refresh();
+}
+
+// ───────────────────────── dragging a card across the board
+
+/** The card of yours standing on this tile, as you see it, if it still has an order to take. */
+function grabbable(tile: Tile | null): number | null {
+  const { state, ctx, selection: sel, busy, coach } = get();
+  if (!tile || !state || busy || state.phase !== 'play' || state.active !== 0 || watching() || (coach && sel?.kind === 'hand')) return null;
+  // a chosen card may be standing where it is about to go
+  if (sel?.kind === 'unit' && same(sel.to, tile)) return sel.uid;
+  const u = unitAt(state, tile.x, tile.y);
+  if (!u || u.owner !== 0 || !canAct(ctx, u) || (sel?.kind === 'unit' && sel.uid === u.uid)) return null;
+  return u.uid;
+}
+
+function liftUnit(uid: number) {
+  const { state, selection: sel } = get();
+  const u = unitById(state!, uid);
+  if (!u) return;
+  const to = sel?.kind === 'unit' && sel.uid === uid ? sel.to : tileOf(u);
+  if (!(sel?.kind === 'unit' && sel.uid === uid)) release();
+  set({ selection: { kind: 'unit', uid, mode: 'move', to, target: null, tile: null }, forecast: null, pinned: null, tracked: null, looked: null, hoverCard: null, held: null });
+  sfx('select');
+  refresh();
+}
+
+/** Let go: onto a tile it can reach it stays, onto an enemy it goes in to strike, anywhere else it goes back. */
+async function dropUnit(tile: Tile | null) {
+  const { state, ctx, selection: sel } = get();
+  if (!state || sel?.kind !== 'unit') return;
+  const real = unitById(state, sel.uid);
+  if (!real) return;
+  const mine = session;
+  const other = tile ? unitAt(state, tile.x, tile.y) : undefined;
+  const lands = !!tile && (!other || other.uid === sel.uid) && !obstacleAt(state, tile.x, tile.y) && (same(tile, real) || (!real.moved && reachable(ctx, state, real).has(`${tile.x},${tile.y}`)));
+  set({ busy: true, hover: null });
+  stage!.setPath(null);
+  await stage!.settle(sel.uid, lands ? tile! : sel.to);
+  if (mine !== session) return;
+  set({ busy: false, selection: { ...sel, mode: lands ? 'menu' : 'move', to: lands ? tile! : sel.to } });
+  if (!lands && tile && targetAt(state, tile.x, tile.y) !== null) return void clickTile(tile);
+  refresh();
 }
 
 const canPlaceKing = (state: GameState, tile: Tile) => state.active === 0 && tile.y === get().ctx.rules.height - 1;

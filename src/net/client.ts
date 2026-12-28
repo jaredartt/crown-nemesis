@@ -31,7 +31,7 @@ const NOBODY = { social: null, found: null, profile: null, viewing: '' };
 export const useNet = create<NetState>(() => ({ connected: false, me: null, searching: false, since: 0, matches: [], notice: '', returned: null, market: [], said: '', ...NOBODY }));
 const set = useNet.setState;
 
-type MatchMessage = Extract<ServerMessage, { t: 'start' | 'watching' | 'action' | 'resync' | 'over' | 'chat' }>;
+type MatchMessage = Extract<ServerMessage, { t: 'start' | 'watching' | 'action' | 'resync' | 'over' | 'chat' | 'rematch' }>;
 let onMatch: (m: MatchMessage) => void = () => {};
 export const listenToMatches = (f: typeof onMatch) => {
   onMatch = f;
@@ -191,6 +191,7 @@ const sent = (deck: Deck): Deck => ({ kingId: deck.kingId, cards: deck.cards, ba
 
 export const challenge = (name: string, deck: Deck) => send({ t: 'challenge', name, deck: sent(deck), version: CARDS_VERSION });
 export const acceptChallenge = (name: string, deck: Deck) => send({ t: 'accept', name, deck: sent(deck), version: CARDS_VERSION });
+export const askRematch = (match: string, deck: Deck) => send({ t: 'rematch', match, deck: sent(deck), version: CARDS_VERSION });
 
 /** Stop waiting on a friend: you have gone to do something else. */
 export function unchallenge() {

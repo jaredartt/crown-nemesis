@@ -104,6 +104,15 @@ interface Seat {
   listing?: boolean;
   market?: boolean; // looking at what is for sale
   challenge?: { to: string; deck: Deck; at: number }; // a friend you are waiting on
+  last?: Last; // the match just finished, while you are still looking at its result
+}
+
+interface Last {
+  match: string;
+  rival: string; // account key, empty for the computer
+  friendly: boolean;
+  bot?: { name: string; deck: Deck; skill: Skill };
+  again?: Deck; // set once you ask for a rematch
 }
 
 interface Match {
@@ -442,6 +451,7 @@ export class Hub extends DurableObject<Env> {
       return this.publish();
     }
     if (msg.t === 'leave') {
+      this.turnDown(seat);
       if (seat.side === undefined) this.sit(ws, { name: seat.name, challenge: seat.challenge });
       return this.publish();
     }
@@ -489,6 +499,7 @@ export class Hub extends DurableObject<Env> {
     if (msg.t === 'accept') return this.accept(ws, seat.name, String(msg.name).toLowerCase(), msg.deck, String(msg.version));
     if (msg.t === 'decline') return this.decline(seat.name, String(msg.name).toLowerCase());
     if (msg.t === 'chat') return this.say(seat, String(msg.match), String(msg.text));
+    if (msg.t === 'rematch') return this.rematch(ws, seat, String(msg.match), msg.deck, String(msg.version));
 
     if (msg.t === 'action' || msg.t === 'resign') {
       const match = this.match(String(msg.match));
@@ -510,6 +521,7 @@ export class Hub extends DurableObject<Env> {
   private async gone(ws: WebSocket) {
     const seat = this.seat(ws);
     this.sit(ws, {});
+    this.turnDown(seat);
     if (seat.name) {
       if (seat.challenge) this.showSocial(seat.challenge.to);
       this.tellFriends(seat.name);
@@ -757,11 +769,69 @@ export class Hub extends DurableObject<Env> {
     for (const ws of this.sockets((s) => s.match === m.id)) {
       const seat = this.seat(ws);
       this.send(ws, { t: 'over', match: m.id, winner, reason, mmr, gain: seat.side === undefined ? undefined : gains[seat.side] });
-      this.sit(ws, { name: seat.name, room: seat.room, was: seat.side });
+      const last: Last | undefined = seat.side === undefined ? undefined : {
+        match: m.id,
+        rival: m.players[1 - seat.side],
+        friendly: !!m.friendly,
+        bot: m.bot ? { name: m.setup.names[m.bot.side], deck: m.setup.decks[m.bot.side], skill: m.bot.skill } : undefined,
+      };
+      this.sit(ws, { name: seat.name, room: seat.room, was: seat.side, last });
       if (seat.name) this.welcome(ws, this.profile(seat.name));
     }
     this.publish();
     for (const key of m.players) if (key) this.tellFriends(key);
+  }
+
+  /**
+   * The same two again. It never moves MMR, so that two players cannot pass wins back and forth; a
+   * challenge between friends stays one.
+   */
+  private async rematch(ws: WebSocket, seat: Seat, id: string, deck: Deck, version: string) {
+    const me = seat.name!;
+    const { last } = seat;
+    const gone = () => this.send(ws, { t: 'rematch', match: id, state: 'gone' });
+    if (!last || last.match !== id) return gone();
+    if (version !== CARDS_VERSION) return this.send(ws, { t: 'error', code: 'version', message: 'The game and its server are on different versions. Reload, or try again soon.' });
+    if (!validDeck(ONLINE_CTX, deck)) return this.send(ws, { t: 'error', code: 'deck', message: 'This deck cannot be played online.' });
+    if (this.matches().some((m) => m.players.includes(me))) return gone();
+    const mine = this.ownDeck(me, deck);
+
+    if (last.bot) {
+      const p = this.profile(me)!;
+      return this.start([ws], [me, ''], {
+        decks: [mine, last.bot.deck],
+        names: [p.name, last.bot.name],
+        mmr: [p.mmr, mmrOf(last.bot.skill.mu)],
+        avatars: [p.avatar ?? '', ''],
+        titles: [p.title ?? '', ''],
+        bot: 1,
+        casual: true,
+      }, { side: 1, skill: last.bot.skill, at: 0 });
+    }
+
+    const theirs = this.sockets((s) => s.name === last.rival && s.last?.match === id);
+    if (!theirs.length) return gone();
+    const ready = theirs.find((other) => this.seat(other).last!.again);
+    if (!ready) {
+      this.sit(ws, { ...seat, last: { ...last, again: mine } });
+      for (const other of theirs) this.send(other, { t: 'rematch', match: id, state: 'offered' });
+      return;
+    }
+    const [a, b] = [last.rival, me].map((k) => this.profile(k)!);
+    await this.start([ready, ws], [last.rival, me], {
+      decks: [this.seat(ready).last!.again!, mine],
+      names: [a.name, b.name],
+      mmr: [a.mmr, b.mmr],
+      avatars: [a.avatar ?? '', b.avatar ?? ''],
+      titles: [a.title ?? '', b.title ?? ''],
+      casual: last.friendly ? undefined : true,
+    }, undefined, last.friendly);
+  }
+
+  /** Walking away from a result tells whoever might be waiting for another round. */
+  private turnDown({ last }: Seat) {
+    if (!last || last.bot) return;
+    for (const other of this.sockets((s) => s.name === last.rival && s.last?.match === last.match)) this.send(other, { t: 'rematch', match: last.match, state: 'gone' });
   }
 
   // ── recordings

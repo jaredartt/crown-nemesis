@@ -12,7 +12,7 @@
 import * as THREE from 'three';
 import { TILE } from './meshes';
 
-/** Things on this layer are drawn after the blur, sharp wherever they are: cards on their way. */
+/** Things on this layer are drawn last, sharp and over everything: cards on their way or in a fight. */
 export const FRONT_LAYER = 2;
 
 const TAPS = 56;
@@ -31,9 +31,9 @@ float softness(vec2 uv) {
   float away = 1.0; // open sky
   if (ray.y < -0.02) {
     vec2 at = uEye.xz + ray.xz * ((0.05 - uEye.y) / ray.y);
-    away = smoothstep(0.0, 3.4, length(max(abs(at) - uBoard, 0.0)));
+    away = smoothstep(1.3, 5.2, length(max(abs(at) - uBoard, 0.0)));
   }
-  float rim = smoothstep(0.34, 0.68, length(uv - 0.5)) * uLens;
+  float rim = smoothstep(0.42, 0.74, length(uv - 0.5)) * uLens;
   return max(away, rim);
 }`;
 

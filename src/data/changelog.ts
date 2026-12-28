@@ -10,6 +10,17 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.24',
+    date: '2026-12-28',
+    notes: [
+      'Drag your cards across the board to move them, or onto an enemy to line up an attack.',
+      'Attack and Confirm now sit right beside your card.',
+      'Lights and the edge of the board no longer show over cards in a fight, and animations are no longer cut in half.',
+      'The soft blur starts farther from the board.',
+      'Winning or losing keeps the board in view, with its own music, a Rematch button and Add friend.',
+    ],
+  },
+  {
     version: '0.23',
     date: '2026-12-28',
     notes: [

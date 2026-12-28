@@ -1,7 +1,7 @@
 /** The 2D heads-up display over the 3D battlefield. */
 import {
   IconArrowBackUp, IconCards, IconCheck, IconCrownFilled, IconEye, IconFlag, IconHourglass, IconRefresh, IconSettings, IconShield, IconSparkles, IconSwords, IconX, IconZoomIn, IconZoomOut,
-  IconCrown, IconArrowRight,
+  IconCrown, IconArrowRight, IconUserPlus,
 } from '@tabler/icons-react';
 import { LESSONS } from '../store/tutorial';
 import { Title } from './Title';
@@ -10,12 +10,12 @@ import { describeAbility } from '../engine/describe';
 import { cardOf, maxLife, stat, statusesOf, unitById } from '../engine/query';
 import type { Side } from '../engine/types';
 import type { Stage } from '../scene/stage';
-import { useNet } from '../net/client';
+import { send, useNet } from '../net/client';
 import { useApp } from '../store/app';
 import { useIntro } from '../store/intro';
 import {
   cancel, canSwap, chooseMenu, clearPinned, clickHand, confirm, endDrag, endTurn, holdCard, hoverHand, leaveBattle, menuOptions, moveDrag, openCard, pressSwap, nextLesson,
-  refresh, releaseHold, startBattle, startDrag, TURN_WARNING, useBattle,
+  refresh, releaseHold, rematch, startDrag, TURN_WARNING, useBattle,
 } from '../store/battle';
 import { Avatar } from './Avatar';
 import { Art, CardFace } from './CardFace';
@@ -189,7 +189,7 @@ export function Battle({ stage }: { stage: Stage }) {
     <>
     <Versus />
     <div
-      className={`battle ${presenting ? 'presenting' : ''} ${watching ? 'spectating' : ''} ${lesson?.button && !busy ? `teach-${lesson.button}` : ''}`}
+      className={`battle ${over && !replay ? 'ended' : ''} ${presenting ? 'presenting' : ''} ${watching ? 'spectating' : ''} ${lesson?.button && !busy ? `teach-${lesson.button}` : ''}`}
       style={{ ['--hand-w' as string]: `${cardW}px`, ['--top-h' as string]: `${bars[0]}px`, ['--dock-h' as string]: `${bars[1]}px` }}
       onContextMenu={(e) => e.preventDefault()}
     >
@@ -239,7 +239,7 @@ export function Battle({ stage }: { stage: Stage }) {
         </div>
       )}
 
-      {!duel && <ActionMenu stage={stage} />}
+      {!duel && !over && <ActionMenu stage={stage} />}
       {!duel && <ForecastPanel />}
       <UnitWindow />
       {duel && <DuelHud />}
@@ -387,20 +387,23 @@ function LeaveButton() {
 
 const ENDINGS = { resign: 'resigned', left: 'left the match', timeout: 'ran out of time' };
 
+/** The end of a match, laid over the board as the last blow left it. */
 function Result() {
   const { shown, online, coach } = useBattle();
   if (coach)
     return (
       <div className="result side-0">
-        <div>
+        <header>
           <h1>Victory</h1>
           <p>You're ready.</p>
+        </header>
+        <footer>
           <div className="row">
             <button className="btn primary" onClick={leaveBattle}>
               Play
             </button>
           </div>
-        </div>
+        </footer>
       </div>
     );
   const winner = shown!.winner!;
@@ -412,36 +415,85 @@ function Result() {
   let line = won ? 'The enemy king has fallen.' : 'Your king has fallen.';
   if (watching) line = reason === 'king' ? `${loser}'s king has fallen.` : `${loser} ${ENDINGS[reason]}.`;
   else if (reason !== 'king') line = won ? `${loser} ${ENDINGS[reason]}.` : reason === 'resign' ? 'You resigned.' : reason === 'left' ? 'You were away too long.' : 'You ran out of time.';
+  const ranked = !!online?.ended && !watching && !online.casual && !online.friendly;
+  const unranked = !!online && !watching && (online.casual || online.friendly);
+  const gain = online?.ended?.gain;
+  const answer = online?.rematch;
+  const rival = online?.names[1] ?? '';
+
   return (
     <div className={`result side-${winner}`}>
-      <div>
+      <header>
         <h1>{title}</h1>
         <p>{line}</p>
-        {online?.ended && !watching && !online.casual && !online.friendly && <Change mmr={online.mmr[0]} delta={online.ended.delta} bot={online.bot} />}
-        {!watching && (online?.casual || online?.friendly) && <p className="fine">{online.casual ? 'Informal' : 'Friendly'} match: your MMR stays as it is.</p>}
-        {online?.ended?.gain && (
-          <p className="gain">
-            +{online.ended.gain.xp} XP
-            {online.ended.gain.crowns > 0 && (
-              <b>
-                <IconCrown /> +{online.ended.gain.crowns}
-              </b>
+      </header>
+      <footer>
+        {(ranked || unranked || gain) && (
+          <div className="tally">
+            {ranked && <Change mmr={online!.mmr[0]} delta={online!.ended!.delta} bot={online!.bot} />}
+            {unranked && <p className="fine">{online!.casual ? 'Informal' : 'Friendly'} match: your MMR stays as it is.</p>}
+            {gain && (
+              <p className="gain">
+                +{gain.xp} XP
+                {gain.crowns > 0 && (
+                  <b>
+                    <IconCrown /> +{gain.crowns}
+                  </b>
+                )}
+                {gain.levelUp && <em>Level {gain.level}!</em>}
+              </p>
             )}
-            {online.ended.gain.levelUp && <em>Level {online.ended.gain.level}!</em>}
-          </p>
+          </div>
         )}
+        {(answer === 'offered' || answer === 'gone') && <p className="note">{answer === 'offered' ? `${rival} wants a rematch.` : `${rival} has left.`}</p>}
         <div className="row">
-          <button className="btn primary" onClick={online ? leaveBattle : startBattle}>
-            {!online ? 'Play again' : watching ? 'More matches' : 'Play again'}
-          </button>
-          {!online && (
-            <button className="btn" onClick={leaveBattle}>
-              Menu
+          {watching ? (
+            <button className="btn primary" onClick={leaveBattle}>
+              More matches
             </button>
+          ) : (
+            <>
+              <button className="btn primary" disabled={answer === 'asked' || answer === 'gone'} onClick={rematch}>
+                <IconRefresh /> {answer === 'asked' ? 'Waiting…' : 'Rematch'}
+              </button>
+              {online && !online.bot && <AddFriend name={rival} />}
+              <button
+                className="btn"
+                onClick={() => {
+                  leaveBattle();
+                  useApp.getState().go('menu');
+                }}
+              >
+                Menu
+              </button>
+            </>
           )}
         </div>
-      </div>
+      </footer>
     </div>
+  );
+}
+
+/** Ask the person you just played to be a friend, or say yes if they already asked. */
+function AddFriend({ name }: { name: string }) {
+  const social = useNet((s) => s.social);
+  const [asked, setAsked] = useState(false);
+  useEffect(() => send({ t: 'social' }), []);
+  const key = name.toLowerCase();
+  const among = (list: { name: string }[]) => list.some((p) => p.name.toLowerCase() === key);
+  if (!social || among(social.friends) || social.blocked.some((b) => b.toLowerCase() === key)) return null;
+  const sent = asked || among(social.outgoing);
+  return (
+    <button
+      className="btn"
+      disabled={sent}
+      onClick={() => {
+        setAsked(true);
+        send({ t: 'friend', name });
+      }}
+    >
+      {sent ? <IconCheck /> : <IconUserPlus />} {sent ? 'Request sent' : among(social.incoming) ? 'Accept friend' : 'Add friend'}
+    </button>
   );
 }
 
@@ -490,38 +542,37 @@ function aims(sel: { mode: string }) {
   return sel.mode === 'attack' || sel.mode === 'protect' || (sel.mode === 'ability' && !!menuOptions()?.ability?.needsPick);
 }
 
+/** A target or a tile has been chosen and waits for your word. */
+const picked = (sel: { target: number | null; tile: unknown }) => sel.target !== null || !!sel.tile;
+
 /** While choosing a target: what the ability does, and the way back, under the board. */
 function Aiming() {
-  const { selection: sel, busy, ctx, forecast } = useBattle();
+  const { selection: sel, busy, ctx } = useBattle();
   if (sel?.kind !== 'unit' || sel.mode === 'move' || busy || !aims(sel)) return null;
-  if (forecast && sel.mode === 'attack' && sel.target !== null) return null;
+  if (sel.mode === 'attack' && sel.target !== null) return null;
   const options = menuOptions();
   if (!options) return null;
   return (
     <div className="aim">
       {sel.mode === 'ability' && <p>{rich(ctx, describeAbility(ctx, cardOf(ctx, options.unit)))}</p>}
-      <div>
-        <button className="btn small ghost" onClick={cancel}>
-          <IconX /> Back
-        </button>
-        {sel.mode === 'ability' && (
-          <button className="btn small primary" disabled={sel.target === null && !sel.tile} onClick={confirm}>
-            <IconCheck /> Confirm
+      {/* once something is picked, the orders sit beside the card */}
+      {!picked(sel) && (
+        <div>
+          <button className="btn small ghost" onClick={cancel}>
+            <IconX /> Back
           </button>
-        )}
-      </div>
+        </div>
+      )}
     </div>
   );
 }
 
 /** The orders for the unit that just moved, listed right beside it. */
 function ActionMenu({ stage }: { stage: Stage }) {
-  const { selection, busy, ctx, forecast } = useBattle();
+  const { selection, busy, ctx } = useBattle();
   const ref = useRef<HTMLDivElement>(null);
-  // once a target is chosen the forecast takes over, with its own Attack and Back
-  const forecasting = !!forecast && selection?.kind === 'unit' && selection.mode === 'attack' && selection.target !== null;
   // while a target is being chosen the menu gets out of the way, so it never covers one (see Aiming)
-  const sel = selection?.kind === 'unit' && selection.mode !== 'move' && !busy && !forecasting && !aims(selection) ? selection : null;
+  const sel = selection?.kind === 'unit' && selection.mode !== 'move' && !busy && (!aims(selection) || picked(selection)) ? selection : null;
 
   // follow the card as the camera drifts
   useEffect(() => {
@@ -533,9 +584,22 @@ function ActionMenu({ stage }: { stage: Stage }) {
       if (!el) return;
       const tile = stage.tileRect(sel.to.x, sel.to.y);
       const { offsetWidth: w, offsetHeight: h } = el;
-      const right = tile.right + 6 + w <= window.innerWidth - 6;
-      const x = right ? tile.right + 6 : Math.max(6, tile.left - 6 - w);
-      const y = Math.max(58, Math.min(tile.top + tile.height / 2 - h / 2, window.innerHeight - h - 8));
+      // beside the card, on the side away from what it is aiming at
+      const { shown } = useBattle.getState();
+      const prey = sel.target !== null && shown ? (unitById(shown, sel.target) ?? shown.obstacles.find((o) => o.uid === sel.target)) : sel.tile;
+      const leftwards = !!prey && stage.tileRect(prey.x, prey.y).left > tile.left + tile.width / 2;
+      const fitsRight = tile.right + 6 + w <= window.innerWidth - 6;
+      const fitsLeft = tile.left - 6 - w >= 6;
+      const right = leftwards ? !fitsLeft && fitsRight : fitsRight;
+      // a narrow screen with the target on the only side that has room: go under the card instead
+      const under = leftwards && !fitsLeft;
+      const x = under ? Math.max(6, Math.min(tile.left + tile.width / 2 - w / 2, window.innerWidth - w - 6)) : right ? tile.right + 6 : Math.max(6, tile.left - 6 - w);
+      // on a phone the forecast lies along the bottom; stay above it
+      const panel = document.querySelector('.forecast')?.getBoundingClientRect();
+      const floor = panel && panel.top > window.innerHeight / 2 ? panel.top : window.innerHeight;
+      const beside = tile.top + tile.height / 2 - h / 2;
+      const below = tile.bottom + 6 + h <= floor - 8 ? tile.bottom + 6 : tile.top - 6 - h;
+      const y = Math.max(58, Math.min(under ? below : beside, floor - h - 8));
       el.dataset.side = right ? 'right' : 'left';
       el.style.transform = `translate(${x}px, ${y}px)`;
     };
@@ -574,8 +638,12 @@ function ActionMenu({ stage }: { stage: Stage }) {
             </button>
           </>
         )}
-        {sel.mode === 'ability' && ab && <p>{rich(ctx, describeAbility(ctx, cardOf(ctx, options.unit)))}</p>}
-        {/* only an ability with nothing to pick is left here to confirm */}
+        {sel.mode === 'ability' && ab && !picked(sel) && <p>{rich(ctx, describeAbility(ctx, cardOf(ctx, options.unit)))}</p>}
+        {sel.mode === 'attack' && (
+          <button className="go" onClick={confirm}>
+            <IconSwords /> Attack
+          </button>
+        )}
         {sel.mode === 'ability' && (
           <button className="go" onClick={confirm}>
             <IconCheck /> Confirm
@@ -594,7 +662,6 @@ function ForecastPanel() {
   const { forecast, busy, selection, shown, ctx } = useBattle();
   if (!forecast || busy || selection?.kind !== 'unit' || !shown) return null;
   const { attacker, defender } = forecast;
-  const chosen = selection.mode === 'attack' && selection.target !== null;
   const head = (f: typeof attacker, team: 'ally' | 'foe') => (
     <div className={`fore-who ${team}`}>
       {f.cardId ? <Avatar card={ctx.lib[f.cardId]} /> : <span className="rock" aria-hidden />}
@@ -636,16 +703,6 @@ function ForecastPanel() {
         {forecast.strikesFirst ? 'The target strikes first. ' : ''}
         {forecast.spread > 0 ? `Damage can vary by ${forecast.spread}.` : ''}
       </p>
-      {chosen && (
-        <div className="orders">
-          <button className="btn small ghost" onClick={cancel}>
-            <IconX /> Back
-          </button>
-          <button className="btn small primary" onClick={confirm}>
-            <IconSwords /> Attack
-          </button>
-        </div>
-      )}
     </div>
   );
 }

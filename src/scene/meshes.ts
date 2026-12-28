@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import type { CardDef } from '../engine/types';
 import { FRONT_LAYER } from './focus';
+import { GLOW_LAYER } from './glow';
 import type { Dice } from './random';
 import { canvasTexture, CORNER, paintBack, paintCard, paintToken, type TokenInfo } from './textures';
 
@@ -142,6 +143,10 @@ export class Token {
     // a flat card with a soft shadow round its edges; the picture itself is never lit or shaded
     this.face = new THREE.Mesh(faceGeo, new THREE.MeshBasicMaterial({ map: this.texture, transparent: true, alphaTest: 0.5, toneMapped: false }));
     this.face.position.y = 0.02;
+    // in the glow pass the card is a black cut-out, so no light behind it shines through
+    const cutout = new THREE.Mesh(faceGeo, new THREE.MeshBasicMaterial({ map: this.texture, color: '#000000', alphaTest: 0.5 }));
+    cutout.layers.set(GLOW_LAYER);
+    this.face.add(cutout);
     shadowTex ??= canvasTexture(128, 128, paintShadow);
     this.shadow = new THREE.Mesh(shadowGeo, new THREE.MeshBasicMaterial({ map: shadowTex, color: '#000000', transparent: true, opacity: 0.55, depthWrite: false, toneMapped: false }));
     // level with the ground though the card leans, and drawn a touch towards the player
@@ -157,6 +162,12 @@ export class Token {
     this.texture.needsUpdate = true;
   }
 
+  /** Draw the card over the whole picture, or put it back among the scenery. */
+  lift(on: boolean) {
+    this.face.layers.set(on ? FRONT_LAYER : 0);
+    this.shadow.layers.set(on ? FRONT_LAYER : 0);
+  }
+
   setOrder(order: number) {
     this.face.renderOrder = order;
     this.shadow.renderOrder = order - 0.1;
@@ -166,6 +177,7 @@ export class Token {
     this.group.removeFromParent();
     this.texture.dispose();
     this.face.material.dispose();
+    (this.face.children[0] as THREE.Mesh<THREE.PlaneGeometry, THREE.Material>).material.dispose();
     this.shadow.material.dispose();
   }
 }
