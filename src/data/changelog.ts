@@ -10,6 +10,11 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.26',
+    date: '2026-12-28',
+    notes: ['In the tutorial, the square you are asked to use shows in gold again, apart from the others.'],
+  },
+  {
     version: '0.25',
     date: '2026-12-28',
     notes: [

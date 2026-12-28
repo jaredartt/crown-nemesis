@@ -1368,7 +1368,8 @@ export function refresh() {
   }
   const { coach } = get();
   const point = coach && !busy ? LESSONS[coach.step].tile : undefined;
-  if (point) marks.set(`${point[0]},${point[1]}`, 'summon');
+  // in gold, so that "here" stands apart from the other squares that are lit
+  if (point) marks.set(`${point[0]},${point[1]}`, 'selected');
   stage.setMarks(marks);
   stage.setPath(path);
   // the cursor rests on the chosen target, or else on the card you are commanding, until you point somewhere else
