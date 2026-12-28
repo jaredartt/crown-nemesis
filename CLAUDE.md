@@ -27,7 +27,7 @@ A change the owner asks for is meant to end up live. If this session works on a 
 - Minimalist, professional, competitive look. Smooth ease-out motion. 2D cards standing in a 3D world.
 - White and one dark blue (#1a1730, "Crown Nemesis black"; never a pure black) with a blue accent, rhomboid shapes. Titles in Cinzel 500, text in Lexend 400, Tabler icons. No underlined text.
 - A button darkens under the pointer, whatever its colour; it never turns blue.
-- The main menu's long buttons are white with a drawing clipped in (full strength on phones); the small ones and Quit game are dark. Quit game is half as wide and as tall as the rest. On a computer the logo and buttons keep together half way up.
+- The main menu's long buttons are white with a drawing clipped in (full strength on phones); the small ones and Quit game are dark. On a computer Quit game is half as wide and as tall as the rest. On a phone it, the small buttons and your banner are smaller still, and the logo stands on the left, in line with the buttons. On a computer the logo and buttons keep together half way up.
 - The logo is one piece (`.lockup` in `index.html`), identical on the loading screen and the menu, the version on the same line as "Nemesis".
 - Low-poly scenery, not smoothed high-poly.
 - The camera never moves with the mouse.
@@ -36,6 +36,7 @@ A change the owner asks for is meant to end up live. If this session works on a 
 - A card face: cost on a rhombus top left, life on a swallow-tailed ribbon under it, then name, power and attack/move/reach along the foot. A white edge, and the words in white on the dark blue; coloured keywords keep their colour.
 - The tutorial is told by Wuzu in natural, warm American English that cheers the player on. Its bubble stands beside the board (above it on an upright phone), never between board and hand. It starts with only the rival's king in play.
 - The sun crosses the sky (sunrise, day, sunset, night) and shadows move with it. Sunrise and sunset light is orange; night is dark, lit only by the floating rhombuses, with no halos round them. Shadows stay crisp, with contact shade where things meet the ground (`scene/contact.ts`). Depth of field only far off, and light.
+- On the big card a coloured word is tapped to have it explained, in a pop-up above its sentence; no explanations take up the card, and no underlines. Its picture is tall, so no character is cut off.
 - With a finger, press and hold opens a card in the middle of the screen, where it stays until it is tapped or tapped away from; a tap just selects a card.
 - Clicking a card on the board keeps its move and reach marked; pointing at another shows that card's tiles the same way, as whole squares. No diamonds on tiles, and the tile colours never animate: they appear and vanish at once.
 - A match is paid for in fragments (a rhombus icon); crowns are only the shop's currency. The rival's fragments are never shown. The top bar counts each side's cards still alive, on the outer side of its picture.

@@ -10,6 +10,15 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.42',
+    date: '2026-12-28',
+    notes: [
+      'Tap a coloured word on a card to see what it means. The boxes of explanations are gone.',
+      'The picture on the big card is taller, so characters are no longer cut off.',
+      'On phones the logo stands on the left, and your banner, the small buttons and Quit game are smaller.',
+    ],
+  },
+  {
     version: '0.41',
     date: '2026-12-28',
     notes: ['The rocks and grass round the board are white again. Only the rocks in your way are dark.'],

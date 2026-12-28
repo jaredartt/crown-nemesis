@@ -234,7 +234,7 @@ svg { width: 1.1em; height: 1.1em; flex: none; }
 .card .stats b.up { color: #8fb0ff; }
 .card .stats b.down { color: #ff8095; }
 .card.detail { aspect-ratio: auto; border-radius: 10px; }
-.card.detail .showcase { position: relative; aspect-ratio: 5 / 4; }
+.card.detail .showcase { position: relative; aspect-ratio: 5 / 6; }
 .card.detail .showcase .art { position: absolute; inset: 0; }
 .card.detail .info { padding: 4.5cqw 5cqw 5.5cqw; display: flex; flex-direction: column; gap: 3cqw; }
 .card.detail h4 { margin-bottom: -2cqw; }
@@ -246,16 +246,23 @@ svg { width: 1.1em; height: 1.1em; flex: none; }
 .statline dd svg { color: #8fb0ff; font-size: 5.4cqw; }
 .statline dd.up { color: #8fb0ff; }
 .statline dd.down { color: #ff8095; }
-.power { background: var(--raised); padding: 3cqw 3.5cqw 3.4cqw; }
+.power { position: relative; background: var(--raised); padding: 3cqw 3.5cqw 3.4cqw; }
 .power small { display: inline-block; margin-right: 1.8cqw; font-size: 3cqw; line-height: 1.4; vertical-align: 0.14em; text-transform: uppercase; letter-spacing: 0.1em; color: #8fb0ff; }
 .power p { font-size: 4.8cqw; line-height: 1.55; text-wrap: balance; }
 .chip { width: 7.4cqw; height: 7.4cqw; font-size: 4cqw; flex: none; }
 .key { font-weight: 500; white-space: nowrap; }
 .key svg { width: 0.95em; height: 0.95em; vertical-align: -0.1em; margin-right: 0.15em; }
-.glossary { list-style: none; display: flex; flex-direction: column; gap: 1.6cqw; text-align: left; }
-.glossary li { display: flex; align-items: center; gap: 2.4cqw; font-size: 4cqw; line-height: 1.4; padding: 1.6cqw 2.4cqw; background: color-mix(in srgb, var(--c) 18%, var(--raised)); }
-.glossary li.now { background: color-mix(in srgb, var(--c) 34%, var(--raised)); }
-.glossary b { display: block; font-weight: 500; color: color-mix(in srgb, var(--c) 58%, var(--white)); font-size: 4.4cqw; }
+/* a word that can be asked about wears a slanted tint of its own colour */
+button.key { font-weight: 500; padding: 0 0.3em; background: color-mix(in srgb, currentColor 18%, transparent); clip-path: polygon(0.25em 0, 100% 0, calc(100% - 0.25em) 100%, 0 100%); transition: filter 0.2s; }
+.card button.key:hover { filter: brightness(1.15); }
+.power p > button.key + button.key { margin-left: 0.4em; }
+/* its explanation, opened above the sentence, clear of the picture */
+.explain {
+  position: absolute; z-index: 2; left: 0; right: 0; bottom: calc(100% + 1.4cqw); display: flex; align-items: center; gap: 3cqw; padding: 2.6cqw 3cqw;
+  text-align: left; font-size: 4.2cqw; line-height: 1.4; color: var(--white); background: color-mix(in srgb, var(--c) 24%, var(--raised));
+  box-shadow: 0 1.6cqw 6cqw rgba(8, 5, 16, 0.6); animation: fade 0.2s var(--ease);
+}
+.explain b { display: block; font-weight: 500; color: color-mix(in srgb, var(--c) 58%, var(--white)); font-size: 4.6cqw; }
 .card.detail .badges { --b: 18cqw; }
 
 /* ───────── battle HUD */
@@ -304,7 +311,7 @@ svg { width: 1.1em; height: 1.1em; flex: none; }
 @keyframes blink { 50% { opacity: 0.3; } }
 
 .preview .card { box-shadow: 0 18px 40px rgba(8, 5, 16, 0.5); }
-.zoom { --zoom-w: min(clamp(240px, 20vw, 310px), 43vh); position: fixed; z-index: 8; width: var(--zoom-w); pointer-events: none; }
+.zoom { --zoom-w: min(clamp(240px, 20vw, 310px), 40vh); position: fixed; z-index: 8; width: var(--zoom-w); pointer-events: none; }
 .zoom.float { left: 0; top: 0; }
 .zoom.resting { top: 50%; transform: translateY(-54%); }
 .held-veil { position: fixed; inset: 0; z-index: 12; display: grid; place-items: center; background: rgba(8, 5, 16, 0.55); pointer-events: auto; touch-action: none; animation: fade 0.18s var(--ease); }
@@ -649,7 +656,7 @@ ul { list-style: none; }
 
 .floating { position: fixed; z-index: 14; width: clamp(230px, 20vw, 290px); pointer-events: none; animation: sheet-in 0.25s var(--ease); }
 .floating .card, .inspect .card { box-shadow: 0 22px 50px rgba(6, 3, 12, 0.65); }
-.inspect > div { display: flex; flex-direction: column; align-items: center; gap: 10px; width: min(300px, 80vw, 46vh); animation: sheet-in 0.35s var(--ease); }
+.inspect > div { display: flex; flex-direction: column; align-items: center; gap: 10px; width: min(300px, 80vw, 39vh); animation: sheet-in 0.35s var(--ease); }
 .inspect .btn { width: 100%; justify-content: center; }
 .inspect .btn.small { width: auto; }
 
@@ -860,7 +867,7 @@ ul { list-style: none; }
   .zoom { --zoom-w: min(58vw, 230px, 29vh); pointer-events: auto; }
   .zoom.on-board { --zoom-w: min(50vw, 200px, 26vh); }
   /* opened by holding a finger on a card, so it can be large */
-  .zoom.held { --zoom-w: min(80vw, 320px, 46vh); }
+  .zoom.held { --zoom-w: min(80vw, 320px, 40dvh); }
   /* a row under the top bar, newest first, clear of the board */
   .history { --entry: 34px; flex-direction: row; left: 50%; translate: -50% 0; top: calc(var(--top-h) + 6px); gap: 10px; padding: 5px 8px; }
   .battle .history button:hover, .battle .history button.on { transform: translateY(3px); }
@@ -931,7 +938,7 @@ ul { list-style: none; }
   .workshop-body > .editor, .workshop-body > .workshop-preview { overflow: visible; }
   .workshop-preview > .card, .workshop-preview > .row:has(.token-preview) { display: none; }
   .peek { display: grid; place-items: center; position: fixed; inset: 0; z-index: 12; padding: 24px; background: rgba(10, 7, 18, 0.84); animation: fade 0.25s var(--ease); }
-  .peek .card { width: min(340px, 86vw, 58vh); }
+  .peek .card { width: min(340px, 86vw, 46vh); }
 }
 
 /* ───────── fingers: nothing smaller than a thumb, and 16px fields so iPhone never zooms in */
@@ -1245,25 +1252,26 @@ ul { list-style: none; }
 @media (max-width: 620px) {
   .menu { display: flex; flex-direction: column; align-items: flex-start; gap: 16px; overflow-y: auto; pointer-events: auto; padding: max(var(--pad), env(safe-area-inset-top)) var(--side) max(var(--pad), env(safe-area-inset-bottom)); }
   .menu > * { position: static; flex: none; }
-  /* the logo stands in the middle */
-  .menu .title { margin-top: auto; align-self: center; }
+  .menu .title { margin-top: auto; }
   .menu .corner { margin-bottom: auto; }
-  /* there can be five (Discord and the Workshop): they narrow to fit the screen */
-  .menu .corner .btn { width: min(76px, 17.6vw); }
 }
-/* on a phone your banner is just your picture and your name, in the top right corner */
+/* on a phone your banner is just your picture and your name, in the top right corner, and the lesser buttons are smaller */
 @media (max-width: 620px), (max-height: 560px) {
-  .menu .me-card { position: absolute; bottom: auto; top: max(var(--pad), env(safe-area-inset-top)); right: max(var(--side), env(safe-area-inset-right)); width: auto; max-width: calc(100vw - 2 * var(--side)); gap: 10px; padding: 8px 24px 10px 20px; }
+  .menu .me-card { position: absolute; bottom: auto; top: max(var(--pad), env(safe-area-inset-top)); right: max(var(--side), env(safe-area-inset-right)); width: auto; max-width: calc(100vw - 2 * var(--side)); gap: 8px; padding: 5px 18px 7px 14px; clip-path: polygon(13px 0, 100% 0, calc(100% - 13px) 100%, 0 100%); }
   .menu .me-card :is(.deck, .xp, .lv) { display: none; }
-  .menu .me-card .avatar { width: 42px; height: 42px; }
-  .menu .me-card b { font-size: 0.95rem; }
+  .menu .me-card .avatar { width: 32px; height: 32px; }
+  .menu .me-card b { font-size: 0.8rem; }
+  .menu .corner .btn, .menu nav .btn.quit { height: calc(var(--row) * 0.8); --rhomb-x: 12px; }
+  /* there can be five small ones (Discord and the Workshop): they narrow to fit the screen */
+  .menu .corner .btn { width: min(56px, 15vw); }
+  .menu .corner svg { width: 20px; height: 20px; }
+  .menu nav .btn.quit { width: max-content; padding-inline: 1.3em; font-size: 0.82rem; }
 }
 /* a phone on its side: the buttons sit two abreast */
 @media (max-height: 460px) and (min-width: 621px) {
   .menu .tip { display: none; }
   .menu .front { width: 396px; }
   .menu nav { display: grid; grid-template-columns: 1fr 1fr; }
-  .menu .corner .btn { width: 62px; }
 }
 
 /* ───────── ranked: your badge, your deck, one button */

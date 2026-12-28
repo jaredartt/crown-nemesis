@@ -1,13 +1,13 @@
 /** A card: poker-shaped art, cost and life hanging in the corner, then its name, power and numbers. */
 import { IconHeartFilled, IconShoe, IconSword, IconTarget } from '@tabler/icons-react';
-import type { CSSProperties } from 'react';
-import { describeOne, describeStatus, KEYWORDS } from '../engine/describe';
+import { useState, type CSSProperties } from 'react';
+import { describeOne, KEYWORDS } from '../engine/describe';
 import { abilitiesOf } from '../engine/query';
 import type { CardDef, Crop, Ctx, StatusDef } from '../engine/types';
 import { ART_RATIO, cropRect, frameRect } from '../scene/textures';
-import { rich, statusesIn, statusMark } from './marks';
+import { rich, statusMark, Word, type Mark } from './marks';
 
-const DETAIL_RATIO = 1 / 0.8;
+const DETAIL_RATIO = 5 / 6; // tall, so the character is not cut off
 
 export function Art({ card, crop, ratio = 5 / 7, className = '' }: { card: CardDef; crop?: Crop; ratio?: number; className?: string }) {
   const cw = ratio * 100;
@@ -119,7 +119,7 @@ const STATS = [
   ['reach', 'Reach', IconTarget],
 ] as const;
 
-/** Picture above, then name, numbers in four equal boxes, and each power in its own block. */
+/** Picture above, then name, numbers in equal boxes, and each power in its own block. */
 function CardDetail({ card, ctx, live, statuses = [], className = '' }: Props) {
   // what is unusual about its numbers, said out loud
   const usual = { crit: Math.round(ctx.rules.critChance * 100), parry: Math.round(ctx.rules.parryChance * 100) };
@@ -134,9 +134,36 @@ function CardDetail({ card, ctx, live, statuses = [], className = '' }: Props) {
     ...(card.walkable ? [card.oneUse ? 'Cards can end a move on it, which uses it up.' : 'Cards can end a move on it.'] : []),
   ];
   const tags = card.tags.filter((t) => t.toLowerCase() !== card.type);
-  const listed = [...statusesIn(ctx, card), ...statuses].filter((d, i, all) => all.findIndex((x) => x.id === d.id) === i);
+  // the word being explained, and which block it was tapped in: the explanation opens just above that one
+  const [told, setTold] = useState<{ mark: Mark; at: string } | null>(null);
+  const tell = (at: string) => (mark: Mark) => setTold((was) => (was?.at === at && was.mark.key === mark.key ? null : { mark, at }));
+  const explain = (at: string) =>
+    told?.at === at && (
+      <button
+        type="button"
+        className="explain"
+        style={{ ['--c' as string]: told.mark.color }}
+        onClick={(e) => {
+          e.stopPropagation();
+          setTold(null);
+        }}
+      >
+        <i className="chip" style={{ background: told.mark.color }}>
+          {told.mark.icon}
+        </i>
+        <span>
+          <b>{told.mark.label}</b>
+          {told.mark.about}
+        </span>
+      </button>
+    );
+  // with an explanation open, a tap elsewhere on the card closes that and nothing more
+  const shut = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    setTold(null);
+  };
   return (
-    <div className={`card detail type-${card.type} ${className}`}>
+    <div className={`card detail type-${card.type} ${className}`} onClick={told ? shut : undefined}>
       <div className="showcase">
         <Art card={card} ratio={DETAIL_RATIO} />
         <Badges card={card} life={live?.life} />
@@ -162,37 +189,32 @@ function CardDetail({ card, ctx, live, statuses = [], className = '' }: Props) {
         )}
         {abilitiesOf(card).map((ab, i) => (
           <section className="power" key={i}>
+            {explain(`ability-${i}`)}
             <p>
               {card.type !== 'item' && <small>{ab.kind}</small>}
-              {rich(ctx, describeOne(ctx, card.type, ab))}
+              {rich(ctx, describeOne(ctx, card.type, ab), tell(`ability-${i}`))}
             </p>
           </section>
         ))}
         {extras.map((text) => (
           <section className="power" key={text}>
+            {explain(text)}
             <p>
               <small>passive</small>
-              {rich(ctx, text)}
+              {rich(ctx, text, tell(text))}
             </p>
           </section>
         ))}
-        {listed.length > 0 && (
-          <ul className="glossary">
-            {listed.map((d) => {
-              const mark = statusMark(d);
-              return (
-                <li key={d.id} className={statuses.some((s) => s.id === d.id) ? 'now' : ''} style={{ ['--c' as string]: d.color }}>
-                  <i className="chip" style={{ background: d.color }}>
-                    {mark.icon}
-                  </i>
-                  <span>
-                    <b>{d.name}</b>
-                    {describeStatus(d)}
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
+        {statuses.length > 0 && (
+          <section className="power">
+            {explain('now')}
+            <p>
+              <small>now</small>
+              {statuses.map((d) => (
+                <Word key={d.id} mark={statusMark(d)} text={d.name} tell={tell('now')} />
+              ))}
+            </p>
+          </section>
         )}
       </div>
     </div>
