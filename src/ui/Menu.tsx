@@ -104,7 +104,7 @@ export function Menu() {
           <>
             {front('play', <IconPlayerPlayFilled />, 'Play', () => open('play'), 'Face another player or a bot.')}
             {front('decks', <IconCards />, 'Decks', () => go('decks'), 'Choose your king and the cards you bring.')}
-            {front('shop', <IconBuildingStore />, 'Shop', () => go('shop'), 'New looks for your cards and board.')}
+            {front('shop', <IconBuildingStore />, 'Shop', () => go('shop'), 'Card backs, and what other players are selling.')}
             {front('social', <IconUsers />, <>Social {waiting > 0 && <i className="count">{waiting}</i>}</>, () => go('social'), 'Friends, challenges and past matches.')}
             {front('watch', <IconEye />, 'Watch', () => go('watch'), 'Follow matches being played right now.')}
           </>

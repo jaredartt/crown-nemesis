@@ -1,4 +1,4 @@
-"""Models every item and structure and renders its card art (inked outlines, soft flat colour)."""
+"""Models the powder keg and the underworld wall and renders their card art (inked outlines, soft flat colour)."""
 import math
 import os
 import random

@@ -334,7 +334,7 @@ function backlash(r: Run, u: Unit) {
  * `block` says whether the parry is rolled for, certain, or impossible.
  */
 function strike(r: Run, a: Unit, d: Unit, base: number, kind: 'attack' | 'counter', block: 'roll' | 'sure' | 'never') {
-  const parried = block === 'sure' || (block === 'roll' && lucky(r.s, parryChance(r.ctx, r.s, d)));
+  const parried = block === 'sure' || (block === 'roll' && lucky(r.s, parryChance(r.ctx, d)));
   const crit = !parried && base > 0 && lucky(r.s, critChance(r.ctx, r.s, a));
   const power = crit ? Math.ceil(base * (1 + r.ctx.rules.critBonus)) : base;
   hurt(r, d, parried ? 0 : rolled(r, damageAmount(r.ctx, r.s, a, d, power), d.uid), a.uid, kind, undefined, parried ? 'parry' : crit ? 'crit' : undefined);

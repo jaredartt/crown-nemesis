@@ -10,6 +10,11 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.36',
+    date: '2026-12-28',
+    notes: ['A tidy-up: leftovers nothing used are gone, and the Shop button now says what the Shop really sells.'],
+  },
+  {
     version: '0.35',
     date: '2026-12-28',
     notes: ['On the main menu your profile and the small buttons have swapped places.'],

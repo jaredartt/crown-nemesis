@@ -13,7 +13,6 @@
     "@fontsource/cinzel": "^5.3.1",
     "@fontsource/lexend": "^5.3.1",
     "@tabler/icons-react": "^3.62.0",
-    "camera-controls": "^2.10.1",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "three": "^0.171.0",

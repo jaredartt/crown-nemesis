@@ -3,16 +3,14 @@ import sharp from 'sharp';
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 
 const BACKDROPS = {
-  item: ['#f2e3d5', '#b98f95'],
   structure: ['#d9e2d2', '#8e8aa6'],
   dark: ['#8a6f8f', '#3b2d42'],
 };
-const STRUCTURES = ['stone-wall', 'healing-spring', 'war-banner', 'gold-mine', 'watchtower', 'powder-keg'];
 const sizes = JSON.parse(readFileSync('src/data/artSizes.json', 'utf8'));
 
 for (const file of readdirSync('blender/renders').filter((f) => f.endsWith('.png'))) {
   const id = file.replace('.png', '');
-  const [top, bottom] = BACKDROPS[id === 'underworld-wall' ? 'dark' : STRUCTURES.includes(id) ? 'structure' : 'item'];
+  const [top, bottom] = BACKDROPS[id === 'underworld-wall' ? 'dark' : 'structure'];
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="1120">
     <defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${top}"/><stop offset="1" stop-color="${bottom}"/></linearGradient>
     <radialGradient id="r"><stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient></defs>

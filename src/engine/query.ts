@@ -167,7 +167,7 @@ export function critChance(ctx: Ctx, s: GameState, u: Unit): number {
 }
 
 /** The chance, 0 to 1, that this card blocks an attack. */
-export function parryChance(ctx: Ctx, s: GameState, u: Unit): number {
+export function parryChance(ctx: Ctx, u: Unit): number {
   if (ctx.calm || statusesOf(ctx, u).some((d) => d.blocksAction)) return 0;
   return (cardOf(ctx, u).parry ?? ctx.rules.parryChance * 100) / 100;
 }

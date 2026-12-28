@@ -213,8 +213,8 @@ describe('powers', () => {
     const s = arena();
     const lium = put(s, 'lium', 0, 1, 2);
     const eva = put(s, 'eva', 0, 1, 3);
-    expect([critChance(DEFAULT_CRIT, s, lium), parryChance(DEFAULT_CRIT, s, lium)]).toEqual([0.1, 0.1]);
-    expect([critChance(DEFAULT_CRIT, s, eva), parryChance(DEFAULT_CRIT, s, eva)]).toEqual([0.05, 0.05]);
+    expect([critChance(DEFAULT_CRIT, s, lium), parryChance(DEFAULT_CRIT, lium)]).toEqual([0.1, 0.1]);
+    expect([critChance(DEFAULT_CRIT, s, eva), parryChance(DEFAULT_CRIT, eva)]).toEqual([0.05, 0.05]);
     expect(abilityOptions(ctx, s, eva)).toBeNull(); // nobody is hurt
   });
 

@@ -15,7 +15,6 @@ import { CameraRig, PORTRAIT, type Insets } from './camera';
 import { buildIsland, gridLines, type Island } from './island';
 import { Stone } from './stones';
 import { makeDecal, makeFlyingCard, MARKS, TILE, TILT, REST_Y, Token, TOKEN, type MarkKind } from './meshes';
-import { dice } from './random';
 import { Sky } from './sky';
 import { loadImage, tokenInfo } from './textures';
 import { easeBack, easeIn, easeInOut, easeOut, easeOutSoft, linear, Tweens } from './tween';

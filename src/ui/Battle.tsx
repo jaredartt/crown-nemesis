@@ -18,7 +18,7 @@ import {
   refresh, releaseHold, rematch, startDrag, TURN_WARNING, useBattle,
 } from '../store/battle';
 import { Avatar } from './Avatar';
-import { Art, CardFace } from './CardFace';
+import { CardFace } from './CardFace';
 import { Chat, useUnread } from './Chat';
 import { PauseMenu } from './Pause';
 import { rich } from './marks';

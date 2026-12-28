@@ -886,7 +886,7 @@ function forecastFor(sel: Extract<Selection, { kind: 'unit' }>, targetUid: numbe
   };
   const answer = blow(target.uid, 'counter');
   const covered = hasKeyword(ctx, s, target, 'shelter') && s.obstacles.some((o) => distTo(target, o) === 1);
-  const parry = covered ? 0 : parryChance(real, s, target);
+  const parry = covered ? 0 : parryChance(real, target);
   const side = (u: Unit) => {
     const lives = runs.map((r) => unitById(r.state, u.uid)?.life ?? 0);
     return { uid: u.uid, cardId: u.cardId, name: cardOf(ctx, u).name, before: u.life, after: lives[0], low: Math.min(...lives), high: Math.max(...lives), max: maxLife(ctx, u) };

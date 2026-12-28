@@ -3,33 +3,12 @@ import * as THREE from 'three';
 import type { CardDef } from '../engine/types';
 import { FRONT_LAYER } from './focus';
 import { GLOW_LAYER } from './glow';
-import type { Dice } from './random';
 import { canvasTexture, CORNER, paintBack, paintCard, paintToken, type TokenInfo } from './textures';
 
 export const TILE = 1.08;
 export const TOKEN = 0.9; // a little smaller than its square, so the board shows between cards
 export const REST_Y = 0.045;
 export const TILT = 0.11;
-
-/** A slab of rock the size of a tile: corners knocked off and nicks along the sides, no two alike. */
-function stoneSlab(rand: Dice) {
-  const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, y]) => new THREE.Vector2(x, y).multiplyScalar(0.485 - rand.range(0, 0.02)));
-  const cuts = corners.map(() => rand.range(0.05, 0.15));
-  const points: THREE.Vector2[] = [];
-  corners.forEach((a, i) => {
-    const b = corners[(i + 1) % 4];
-    const along = b.clone().sub(a).normalize();
-    const inward = new THREE.Vector2(-along.y, along.x);
-    const at = (k: number, depth: number) => a.clone().lerp(b, k).addScaledVector(inward, depth);
-    points.push(a.clone().addScaledVector(along, cuts[i]));
-    points.push(at(rand.range(0.28, 0.42), rand.range(-0.008, 0.04)));
-    points.push(at(rand.range(0.58, 0.74), rand.range(-0.008, 0.04)));
-    points.push(b.clone().addScaledVector(along, -cuts[(i + 1) % 4]));
-  });
-  const geo = new THREE.ExtrudeGeometry(new THREE.Shape(points), { depth: 0.05, bevelThickness: 0.015, bevelSize: 0.018, bevelSegments: 1 });
-  geo.rotateX(-Math.PI / 2); // extrude upwards
-  return geo;
-}
 
 const faceGeo = new THREE.PlaneGeometry(TOKEN, TOKEN).rotateX(-Math.PI / 2);
 const SPILL = 0.085; // how far a card's shadow reaches past its edges

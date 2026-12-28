@@ -588,7 +588,6 @@ ul { list-style: none; }
 .inspect > div { display: flex; flex-direction: column; align-items: center; gap: 10px; width: min(300px, 80vw, 46vh); animation: sheet-in 0.35s var(--ease); }
 .inspect .btn { width: 100%; justify-content: center; }
 .inspect .btn.small { width: auto; }
-.rhomb { width: 24px; height: 24px; display: grid; place-items: center; flex: none; background: var(--white); color: var(--ink); clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); font-size: 0.72rem; font-style: normal; }
 
 .workshop-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 230px minmax(0, 1fr) clamp(220px, 22vw, 300px); gap: 14px; padding: 0 16px 14px; }
 .shared { font-size: 0.8rem; opacity: 0.65; margin-bottom: 8px; }
@@ -638,13 +637,6 @@ ul { list-style: none; }
 
 .empty { flex: 1; overflow: auto; display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 26px; padding: 0 18px 40px; text-align: center; }
 .empty > p { opacity: 0.8; text-wrap: balance; }
-.shelves { display: grid; grid-template-columns: repeat(3, minmax(0, 210px)); gap: 14px; width: min(660px, 100%); justify-content: center; }
-.shelves section { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 30px 16px 22px; background: var(--panel); }
-.shelves svg { width: 34px; height: 34px; color: var(--blue); }
-.shelves h3 { font-family: var(--title); font-weight: 500; }
-.shelves p { font-size: 0.78rem; opacity: 0.7; text-wrap: balance; }
-.shelves em { font-style: normal; font-size: 0.66rem; letter-spacing: 0.12em; text-transform: uppercase; padding: 4px 14px; background: rgba(255, 255, 255, 0.14); transform: skewX(-20deg); }
-@media (max-width: 640px) { .shelves { grid-template-columns: minmax(0, 260px); } .shelves section { padding-block: 18px 16px; } }
 
 /* ───────── online: ranked lobby, live matches */
 .rank { display: flex; align-items: center; justify-content: center; gap: 9px; font-family: var(--title); font-size: 0.95rem; }
@@ -711,9 +703,6 @@ ul { list-style: none; }
 .lesson { display: flex; flex-direction: column; gap: 11px; min-height: 228px; animation: lesson-in 0.35s var(--ease); }
 @keyframes lesson-in { from { opacity: 0; transform: translateX(16px); } }
 .lesson p { font-size: 0.86rem; line-height: 1.55; }
-.dots { display: flex; justify-content: center; gap: 6px; }
-.dots i { width: 18px; height: 5px; background: rgba(23, 19, 31, 0.14); transform: skewX(-30deg); transition: background 0.3s, width 0.3s var(--ease); }
-.dots i.on { width: 30px; background: var(--blue); }
 .settings .links { justify-content: space-between; }
 
 /* ───────── social */

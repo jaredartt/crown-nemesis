@@ -1,14 +1,11 @@
 /**
- * Coloured icons for what a card does: poison, fire, healing and so on. All of it is read from the
- * card's data, so a card edited in the Workshop wears the right icons by itself.
+ * The coloured words and icons in rules text: statuses, damage, healing and fragments. All of it is read
+ * from the data, so a card edited in the Workshop reads right by itself.
  */
-import {
-  IconArrowBackUpDouble, IconArrowBigDownLines, IconArrowBigRightLines, IconArrowsExchange, IconShield, IconShieldCheck, IconArrowBigUpLines, IconBolt, IconCards,
-  IconFeather, IconHeartPlus, IconRefresh, IconRun, IconSparkles, IconSword, IconSwords, IconUserPlus, IconVolumeOff,
-} from '@tabler/icons-react';
+import { IconHeartPlus, IconSword } from '@tabler/icons-react';
 import type { ReactNode } from 'react';
 import { abilitiesOf } from '../engine/query';
-import type { CardDef, Ctx, Keyword, StatusDef } from '../engine/types';
+import type { CardDef, Ctx, StatusDef } from '../engine/types';
 import { STATUS_ICONS } from './icons';
 import { Fragment } from './Mark';
 
@@ -18,18 +15,6 @@ export interface Mark {
   color: string;
   icon: ReactNode;
 }
-
-const KEYWORD_ICONS: Record<Keyword, ReactNode> = {
-  strikeFirst: <IconBolt />,
-  doubleStrike: <IconSwords />,
-  rush: <IconRun />,
-  flying: <IconFeather />,
-  noCounter: <IconArrowBackUpDouble />,
-  parryAll: <IconShieldCheck />,
-  shelter: <IconShield />,
-};
-
-export const keywordMark = (k: Keyword, label: string): Mark => ({ key: k, label, color: '#2f6bff', icon: KEYWORD_ICONS[k] });
 
 export const statusMark = (d: StatusDef): Mark => ({
   key: d.id,
@@ -52,34 +37,6 @@ export function statusesIn(ctx: Ctx, card: CardDef): StatusDef[] {
   ]);
   const text = all.map((ab) => ab.text ?? '').join(' ').toLowerCase();
   return ctx.rules.statuses.filter((d) => ids.includes(d.id) || text.includes(d.name.toLowerCase()));
-}
-
-export function cardMarks(ctx: Ctx, card: CardDef): Mark[] {
-  const marks: Mark[] = [];
-  for (const e of abilitiesOf(card).flatMap((ab) => ab.effects)) {
-    if (e.type === 'damage' || e.type === 'strike') marks.push(DAMAGE);
-    else if (e.type === 'swap') marks.push({ key: 'swap', label: 'Swap places', color: '#6b6478', icon: <IconArrowsExchange /> });
-    else if (e.type === 'throw') marks.push({ key: 'push', label: 'Throw', color: '#6b6478', icon: <IconArrowBigRightLines /> });
-    else if (e.type === 'heal') marks.push(HEAL);
-    else if (e.type === 'coins') marks.push(COINS);
-    else if (e.type === 'cleanse') marks.push({ key: 'cleanse', label: 'Cure', color: '#1795b8', icon: <IconSparkles /> });
-    else if (e.type === 'push') marks.push({ key: 'push', label: 'Push', color: '#6b6478', icon: <IconArrowBigRightLines /> });
-    else if (e.type === 'summon') marks.push({ key: 'summon', label: 'Summon', color: '#9a6b47', icon: <IconUserPlus /> });
-    else if (e.type === 'refresh') marks.push({ key: 'refresh', label: 'Act again', color: '#2f6bff', icon: <IconRefresh /> });
-    else if (e.type === 'draw') marks.push({ key: 'draw', label: 'Draw', color: '#2f6bff', icon: <IconCards /> });
-    else if (e.type === 'silence') marks.push({ key: 'silence', label: 'Silence', color: '#6b6478', icon: <IconVolumeOff /> });
-    else if (e.type === 'stat' || e.type === 'modifier') {
-      // taking less damage is a good thing, so its sign reads the other way round
-      const good = e.stat === 'damageTaken' || e.stat === 'damageTakenPct' ? e.amount < 0 : e.amount > 0;
-      marks.push(good
-        ? { key: 'boost', label: 'Boost', color: '#2f6bff', icon: <IconArrowBigUpLines /> }
-        : { key: 'weaken', label: 'Weaken', color: '#8a4fd0', icon: <IconArrowBigDownLines /> });
-    } else if (e.type === 'status') {
-      const d = ctx.rules.statuses.find((x) => x.id === e.status);
-      if (d) marks.push(statusMark(d));
-    }
-  }
-  return marks.filter((m, i) => marks.findIndex((x) => x.key === m.key) === i);
 }
 
 /** Rules text with status names, damage, healing and fragments in colour, each behind its icon. */
