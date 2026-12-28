@@ -603,8 +603,13 @@ ul { list-style: none; }
 .roster h3::after { content: ''; flex: 1; height: 1px; background: currentColor; opacity: 0.18; }
 .roster h3 small { font-family: 'Lexend', sans-serif; font-size: 0.72rem; opacity: 0.55; }
 .roster h3:first-child { margin-top: 0; }
-.roster .faces button.no-room { filter: grayscale(0.45) brightness(0.72); }
-.roster .faces b { position: absolute; bottom: 5%; left: 50%; translate: -50% 0; display: grid; place-items: center; width: 30px; height: 30px; font-weight: 400; font-size: 0.82rem; background: var(--blue); clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
+/* no borders here: a chosen card glows purple from below, and once the deck is complete the others fade.
+   Saturation is left alone, for cards still to be bought */
+.roster .faces button, .roster .faces button.on { background: none; }
+.roster .faces .avatar, .roster .faces button.on .avatar { width: 100%; }
+.roster .faces button.on::after { content: ''; position: absolute; inset: 0; background: linear-gradient(to top, rgba(122, 56, 214, 0.8), rgba(122, 56, 214, 0) 58%); pointer-events: none; }
+.roster .faces button.rest { opacity: 0.5; }
+.roster .faces b { z-index: 1; position: absolute; bottom: 5%; left: 50%; translate: -50% 0; display: grid; place-items: center; width: 30px; height: 30px; font-weight: 400; font-size: 0.82rem; background: var(--blue); clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
 .roster .none { text-align: center; opacity: 0.6; padding: 40px 0; }
 
 .deck-panel { display: flex; flex-direction: column; gap: 10px; min-height: 0; padding: 12px 14px max(14px, env(safe-area-inset-bottom)); background: var(--panel); border-left: 1px solid rgba(255, 255, 255, 0.08); }

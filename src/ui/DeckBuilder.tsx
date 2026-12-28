@@ -33,12 +33,12 @@ export function DeckBuilder() {
   const [inspect, setInspect] = useState<string | null>(null);
   const [sure, setSure] = useState(false);
   const me = useNet((s) => s.me);
-  // as many rhombi to a row as fit at a good size, and never fewer than three
+  // as many rhombi to a row as fit at a good size, and never fewer than two
   const grid = useRef<HTMLElement>(null);
-  const [per, setPer] = useState(3);
+  const [per, setPer] = useState(2);
   useLayoutEffect(() => {
     const el = grid.current!;
-    const fit = new ResizeObserver(() => el.clientWidth && setPer(Math.min(7, Math.max(3, Math.floor(el.clientWidth / 170)))));
+    const fit = new ResizeObserver(() => el.clientWidth && setPer(Math.min(7, Math.max(2, Math.floor(el.clientWidth / 255)))));
     fit.observe(el);
     return () => fit.disconnect();
   }, []);
@@ -161,7 +161,7 @@ export function DeckBuilder() {
                       <button
                         key={c.id}
                         style={seat(i, per)}
-                        className={`${has(c) ? 'on' : ''} ${!has(c) && full && c.type !== 'king' ? 'no-room' : ''}`}
+                        className={has(c) ? 'on' : full && king ? 'rest' : ''}
                         onClick={() => setInspect(c.id)}
                         onContextMenu={quick(c)}
                         aria-pressed={has(c)}
