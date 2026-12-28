@@ -128,16 +128,16 @@ svg { width: 1.1em; height: 1.1em; flex: none; }
 .menu .btn .face-in img { transition: transform 0.6s var(--ease); }
 .menu .btn.toned:hover .face-in img, .menu .btn.toned:focus-visible .face-in img { transform: scale(1.08); }
 .menu nav .btn.level.primary .pips i.on { background: var(--blue); }
-/* the small ones share the buttons' height, and their bottom line */
-.menu .corner { right: var(--side); bottom: var(--pad); display: flex; }
+/* the small ones share the buttons' height; on a wide screen they stand top right, level with the top of
+   the capitals in the logo's name */
+.menu .corner { right: var(--side); top: calc(var(--pad) + var(--logo) * 1.075); display: flex; }
 .menu .corner .btn { width: 76px; height: var(--row); min-width: 0; padding: 0; justify-content: center; animation: slide-in 0.6s var(--ease) 0.2s backwards; }
 /* their slanted sides stand as far apart as the long buttons do: the lean is taken back out */
 .menu .corner .btn + .btn { margin-left: calc(9.5px - var(--rhomb-x)); }
 .menu .corner svg { width: 24px; height: 24px; }
-/* you, top right: its top edge level with the top of the capitals in the logo's name (0.98em of margin
-   above the name, and the letters start a little below their line) */
+/* you, bottom right, on the same bottom line as the menu's buttons */
 .me-card {
-  right: var(--side); top: calc(var(--pad) + var(--logo) * 1.075); display: flex; align-items: center; gap: 14px; width: min(340px, calc(100vw - 40px)); padding: 12px 28px 12px 22px;
+  right: var(--side); bottom: var(--pad); display: flex; align-items: center; gap: 14px; width: min(340px, calc(100vw - 40px)); padding: 12px 28px 12px 22px;
   text-align: left; color: var(--white); background: var(--bar);
   clip-path: polygon(18px 0, 100% 0, calc(100% - 18px) 100%, 0 100%); transition: transform 0.35s var(--ease), filter 0.25s;
 }
@@ -1152,10 +1152,12 @@ ul { list-style: none; }
   .menu > * { position: static; flex: none; }
   .menu .title { margin-top: auto; }
   .menu .corner { margin-bottom: auto; }
+  /* there can be five (Discord and the Workshop): they narrow to fit the screen */
+  .menu .corner .btn { width: min(76px, 17.6vw); }
 }
 /* on a phone your profile is just your picture, in the top right corner */
 @media (max-width: 620px), (max-height: 560px) {
-  .menu .me-card { position: absolute; top: max(var(--pad), env(safe-area-inset-top)); right: max(var(--side), env(safe-area-inset-right)); width: auto; padding: 8px; background: var(--bar); clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
+  .menu .me-card { position: absolute; bottom: auto; top: max(var(--pad), env(safe-area-inset-top)); right: max(var(--side), env(safe-area-inset-right)); width: auto; padding: 8px; background: var(--bar); clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
   .menu .me-card::before, .me-card > span { display: none; }
   .menu .me-card .avatar { width: 54px; height: 54px; }
 }
@@ -1279,10 +1281,11 @@ ul { list-style: none; }
 /* comes from beyond the right edge, fading up; leaves the same way */
 .now-playing.toast { position: fixed; z-index: 30; right: max(12px, env(safe-area-inset-right)); bottom: max(14px, env(safe-area-inset-bottom)); translate: calc(100% + 28px) 0; opacity: 0; visibility: hidden; transition: translate 0.55s cubic-bezier(0.22, 0.8, 0.25, 1), opacity 0.55s cubic-bezier(0.22, 0.8, 0.25, 1), visibility 0s 0.55s; }
 .now-playing.toast.in { translate: 0 0; opacity: 1; visibility: visible; pointer-events: auto; transition-delay: 0s; }
-/* on the menu the small buttons have the corner, so the song stands above them */
-body:has(.menu) .now-playing.toast { right: clamp(20px, 5.5vw, 96px); bottom: calc(clamp(18px, 5vmin, 56px) + 58px); }
-@media (max-width: 620px) {
-  body:has(.menu) .now-playing.toast { right: max(12px, env(safe-area-inset-right)); bottom: max(14px, env(safe-area-inset-bottom)); }
+/* on the menu the song comes out under the small buttons, where the music button is */
+body:has(.menu) .now-playing.toast { right: clamp(20px, 5.5vw, 96px); bottom: auto; top: calc(clamp(18px, 5vmin, 56px) + clamp(2.3rem, min(7vw, 9vh), 5rem) * 1.075 + 58px); }
+/* stacked layouts have nothing bottom right, and your picture top right */
+@media (max-width: 720px), (max-height: 560px) {
+  body:has(.menu) .now-playing.toast { top: auto; right: max(12px, env(safe-area-inset-right)); bottom: max(14px, env(safe-area-inset-bottom)); }
 }
 .settings .now-playing { justify-content: space-between; background: var(--raised); box-shadow: none; }
 .settings .now-playing .song { flex: 1; min-width: 0; }
