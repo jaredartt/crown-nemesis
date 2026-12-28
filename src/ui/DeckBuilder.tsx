@@ -11,7 +11,7 @@ import { connect, hasSession, useNet } from '../net/client';
 import { online } from '../net/config';
 import type { CardDef, CardType, Ctx } from '../engine/types';
 import { deckProblem, libraryWith, newDeck, useApp, type SavedDeck } from '../store/app';
-import { Avatar, seat } from './Avatar';
+import { Avatar } from './Avatar';
 import { Back } from './Back';
 import { Art, CardFace } from './CardFace';
 
@@ -21,6 +21,11 @@ const COSTS = [1, 2, 3, 4, 5, 6]; // the last one means "and up"
 const costBand = (c: CardDef) => Math.min(6, Math.max(1, c.cost));
 const byCost = (a: CardDef, b: CardDef) => a.cost - b.cost || a.name.localeCompare(b.name);
 const thumb = (c: CardDef) => ({ ...c.art.token, zoom: 1 });
+/**
+ * Where the roster's i-th portrait sits: a snake that goes down and up again as it goes right, `run` to a
+ * line. Each spans two half-width columns and two half-height rows, so neighbours share their slopes.
+ */
+const snake = (i: number, run: number) => ({ gridColumn: `${(i % run) + 1} / span 2`, gridRow: `${Math.floor(i / run) * 2 + ((i % run) % 2) + 1} / span 2` });
 
 export function DeckBuilder() {
   const { decks, activeDeck, edits, rules, go, saveDeck, deleteDeck, selectDeck } = useApp();
@@ -33,12 +38,12 @@ export function DeckBuilder() {
   const [inspect, setInspect] = useState<string | null>(null);
   const [sure, setSure] = useState(false);
   const me = useNet((s) => s.me);
-  // as many rhombi to a row as fit at a good size, and never fewer than two
+  // as long a snake as fits at a good size, and never under four, so the kings always make their zigzag
   const grid = useRef<HTMLElement>(null);
-  const [per, setPer] = useState(2);
+  const [run, setRun] = useState(4);
   useLayoutEffect(() => {
     const el = grid.current!;
-    const fit = new ResizeObserver(() => el.clientWidth && setPer(Math.min(7, Math.max(2, Math.floor(el.clientWidth / 255)))));
+    const fit = new ResizeObserver(() => el.clientWidth && setRun(Math.max(4, Math.floor(el.clientWidth / 255) * 2 - 1)));
     fit.observe(el);
     return () => fit.disconnect();
   }, []);
@@ -155,12 +160,12 @@ export function DeckBuilder() {
                 <h3>
                   {label} <small>{group.length}</small>
                 </h3>
-                <div className="faces" style={{ '--cols': per * 2 } as CSSProperties}>
+                <div className="faces" style={{ '--cols': run + 1 } as CSSProperties}>
                   <div>
                     {group.map((c, i) => (
                       <button
                         key={c.id}
-                        style={seat(i, per)}
+                        style={snake(i, run)}
                         className={has(c) ? 'on' : full && king ? 'rest' : ''}
                         onClick={() => setInspect(c.id)}
                         onContextMenu={quick(c)}

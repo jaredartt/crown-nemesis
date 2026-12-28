@@ -10,6 +10,14 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.48',
+    date: '2026-12-28',
+    notes: [
+      'The portraits in the deck builder now snake down and up across the screen.',
+      'The blue glow on your cards is stronger and reaches higher, and the other cards fade further back once your deck is complete.',
+    ],
+  },
+  {
     version: '0.47',
     date: '2026-12-28',
     notes: [

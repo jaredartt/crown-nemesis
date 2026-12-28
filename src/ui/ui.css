@@ -607,8 +607,8 @@ ul { list-style: none; }
    Saturation is left alone, for cards still to be bought */
 .roster .faces button, .roster .faces button.on { background: none; }
 .roster .faces .avatar, .roster .faces button.on .avatar { width: 100%; }
-.roster .faces button.on::after { content: ''; position: absolute; inset: 0; background: linear-gradient(to top, rgba(47, 107, 255, 0.8), rgba(47, 107, 255, 0) 58%); pointer-events: none; }
-.roster .faces button.rest { opacity: 0.5; }
+.roster .faces button.on::after { content: ''; position: absolute; inset: 0; background: linear-gradient(to top, rgba(47, 107, 255, 0.92), rgba(47, 107, 255, 0) 68%); pointer-events: none; }
+.roster .faces button.rest { opacity: 0.33; }
 .roster .faces b { z-index: 1; position: absolute; bottom: 0; left: 50%; translate: -50% 0; display: grid; place-items: center; width: 27%; aspect-ratio: 1; font-weight: 500; font-size: 1.35rem; line-height: 1; color: var(--blue); background: var(--white); clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); transition: background 0.2s, color 0.2s; }
 .roster .faces button.on b { color: var(--white); background: var(--blue); }
 .roster .none { text-align: center; opacity: 0.6; padding: 40px 0; }
