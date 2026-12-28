@@ -32,6 +32,8 @@ A change the owner asks for is meant to end up live. If this session works on a 
 - Health bars on the board show no numbers.
 - With a finger, press and hold opens a card in the middle of the screen, where it stays until it is tapped or tapped away from; a tap just selects a card.
 - Clicking a card on the board keeps its move and reach marked; pointing at another shows that card's tiles the same way, as whole squares. No diamonds on tiles, and the tile colours never animate: they appear and vanish at once.
+- A match is paid for in fragments (a rhombus icon); crowns are only the shop's currency. The rival's fragments and card count are never shown.
+- The result screen is centred over a dark wash (deep red for defeat, deep blue for victory), no shadow on the word.
 - Announcements go in the middle of the screen. The rival sits along the top, the player along the bottom.
 - The battle log never lists card swaps.
 - No ability is hard-coded: everything about a card is data that the Workshop can edit.

@@ -67,7 +67,7 @@ interface Props {
 
 const Cost = ({ card }: { card: CardDef }) =>
   card.type !== 'king' && !card.token ? (
-    <span className="cost" title="Coins">
+    <span className="cost" title="Fragments">
       <i>{card.cost}</i>
     </span>
   ) : null;

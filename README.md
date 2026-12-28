@@ -21,7 +21,7 @@ npm run build    # static site in dist/
 - Who goes first is random. Drag cards from your hand onto the board, or click a card and then a tile. On a phone, press and hold a card to read it; tap anywhere to put it away.
 - **Play → Vs bots** has Easy, Normal and Hard. **Play → Ranked**, **Play → Informal** (matchmaking that leaves MMR alone), **Social** and **Watch** need the server below.
 - A deck is 1 king or queen plus 15 other cards, with no repeats. You hold 4 cards.
-- Each turn you gain 2 coins (unspent coins carry over) and your hand refills.
+- Each turn you gain 2 fragments (unspent ones carry over) and your hand refills.
 - Summon next to one of your own cards. A summoned card usually waits a turn.
 - Every card can move, then attack, use its ability or protect an ally next to it, once per turn.
 - You have one minute per turn, and may swap one card from your hand each turn (drag it onto Swap). A turn with nothing left to do ends by itself.

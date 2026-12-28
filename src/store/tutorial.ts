@@ -23,7 +23,7 @@ export function tutorialStart(): GameState {
     phase: 'placeKing',
     winner: null,
     players: [
-      // one coin short of Mako until the turn begins
+      // one fragment short of Mako until the turn begins
       { coins: 1, hand: ['mako', 'eva', 'shu', 'keidos'], deck: deck(['solenne', 'wuzu', 'fey', 'lium', 'dorme']), cycles: 0, kingId: 'dereo' },
       { coins: 5, hand: ['staccata'], deck: [], cycles: 0, kingId: 'aurelle' },
     ],
@@ -55,7 +55,7 @@ const attack = (who: string, at: string | number) => (a: Action, s: GameState) =
 
 export const LESSONS: Lesson[] = [
   { text: 'Drag your king here. Lose your king, lose the game.', wants: (a) => a.type === 'placeKing' && a.x === 1, tile: [1, 4] },
-  { text: 'Cards cost coins. Drag Mako next to your king.', wants: (a) => a.type === 'summon' && a.cardId === 'mako' && a.x === 1 && a.y === 3, card: 'mako', tile: [1, 3] },
+  { text: 'Cards cost fragments. Drag Mako next to your king.', wants: (a) => a.type === 'summon' && a.cardId === 'mako' && a.x === 1 && a.y === 3, card: 'mako', tile: [1, 3] },
   { text: 'Mako can act at once (most cards wait a turn). Tap Mako, the enemy, then Attack.', wants: attack('mako', 'himanta'), tile: [1, 1] },
   { text: 'Enemies strike back. That hit poisoned you: it hurts every turn.' },
   { text: 'End your turn.', wants: (a) => a.type === 'endTurn', button: 'end', rival: [{ type: 'summon', cardId: 'staccata', x: 2, y: 0 }, { type: 'endTurn' }] },

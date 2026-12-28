@@ -323,7 +323,7 @@ function CardEditor({ card, ctx, onChange }: { card: CardDef; ctx: Ctx; onChange
 
       <Block title="Stats">
         <div className="steppers">
-          <Stepper label="Coins" value={card.cost} min={0} max={10} onChange={(cost) => set({ cost })} />
+          <Stepper label="Fragments" value={card.cost} min={0} max={10} onChange={(cost) => set({ cost })} />
           {card.type !== 'item' && (
             <>
               <Stepper label="Life" value={card.life} min={STEP} max={995} step={STEP} onChange={(life) => set({ life })} />
@@ -436,7 +436,7 @@ function CropControls({ title, crop, onChange }: { title: string; crop: Crop; on
 
 const EFFECT_NAMES: Record<Effect['type'], string> = {
   damage: 'Deal damage', heal: 'Heal', status: 'Give status', cleanse: 'Cure', stat: 'Change a stat', modifier: 'Aura bonus',
-  silence: 'Silence', coins: 'Gain coins', summon: 'Summon', push: 'Push away', refresh: 'Act again', draw: 'Draw cards',
+  silence: 'Silence', coins: 'Gain fragments', summon: 'Summon', push: 'Push away', refresh: 'Act again', draw: 'Draw cards',
 };
 
 function blankEffect(ctx: Ctx, type: Effect['type']): Effect {
@@ -747,7 +747,7 @@ function RulesEditor({ rules, onChange }: { rules: Rules; onChange: (r: Rules) =
     <div className="editor rules">
       <Block title="Match">
         <div className="steppers">
-          <Stepper label="Coins per turn" value={rules.coinsPerTurn} min={0} max={10} onChange={(coinsPerTurn) => set({ coinsPerTurn })} />
+          <Stepper label="Fragments per turn" value={rules.coinsPerTurn} min={0} max={10} onChange={(coinsPerTurn) => set({ coinsPerTurn })} />
           <Stepper label="Hand size" value={rules.handSize} min={1} max={6} onChange={(handSize) => set({ handSize })} />
           <Stepper label="Deck size (+ king)" value={rules.deckSize} min={4} max={25} onChange={(deckSize) => set({ deckSize })} />
           <Stepper label="Counter strength" value={rules.counterRatio} min={0} max={1} step={0.25} onChange={(counterRatio) => set({ counterRatio })} />

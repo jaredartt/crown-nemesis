@@ -1,6 +1,6 @@
 /** The 2D heads-up display over the 3D battlefield. */
 import {
-  IconArrowBackUp, IconCards, IconCheck, IconCrownFilled, IconEye, IconFlag, IconHourglass, IconMusic, IconRefresh, IconSettings, IconShield, IconSparkles, IconSwords, IconX, IconZoomIn, IconZoomOut,
+  IconArrowBackUp, IconCheck, IconSquareRotatedFilled, IconEye, IconFlag, IconHourglass, IconMusic, IconRefresh, IconSettings, IconShield, IconSparkles, IconSwords, IconX, IconZoomIn, IconZoomOut,
   IconCrown, IconArrowRight, IconUserPlus,
 } from '@tabler/icons-react';
 import { LESSONS } from '../store/tutorial';
@@ -161,7 +161,6 @@ export function Battle({ stage }: { stage: Stage }) {
 
   if (!state || !shown) return null;
   const me = state.players[0];
-  const foe = state.players[1];
   const watching = online?.side === null;
   const myTurn = !watching && state.phase === 'play' && state.active === 0 && !busy;
   const over = shown.phase === 'over';
@@ -175,7 +174,7 @@ export function Battle({ stage }: { stage: Stage }) {
   else if (ending) hint = 'Nothing left to do. Ending your turn';
   else if (drag?.swap) hint = 'Let go to swap';
   else if (swapping) hint = 'Pick a card to swap';
-  else if (selectedCard && selectedCard.cost > me.coins) hint = `${selectedCard.name} needs ${selectedCard.cost} coins`;
+  else if (selectedCard && selectedCard.cost > me.coins) hint = `${selectedCard.name} needs ${selectedCard.cost} fragments`;
   else if (selectedCard) hint = selectedCard.type === 'item' ? 'Choose a target' : 'Choose a tile next to an ally';
   else if (selection?.kind === 'unit' && selection.mode === 'move') hint = 'Choose where to move';
   else if (selection?.kind === 'unit' && selection.mode === 'attack' && selection.target === null) hint = 'Choose an enemy';
@@ -195,16 +194,6 @@ export function Battle({ stage }: { stage: Stage }) {
         <LeaveButton />
         <div className="rival">
           <KingBar side={1} />
-          {!watching && (
-            <div className="foe-info" title="Rival's coins and cards">
-              <span>
-                <IconCrownFilled /> {foe.coins}
-              </span>
-              <span>
-                <IconCards /> {foe.hand.length}
-              </span>
-            </div>
-          )}
         </div>
         <div className="corner">
           {online && !replay && <ChatButton />}
@@ -347,8 +336,8 @@ export function Battle({ stage }: { stage: Stage }) {
           </button>
         </div>
         <div className="bank" hidden={watching}>
-          <div className="coins" title="Your coins">
-            <IconCrownFilled />
+          <div className="coins" title="Your fragments">
+            <IconSquareRotatedFilled />
             <b key={me.coins}>{me.coins}</b>
           </div>
         </div>
@@ -393,7 +382,7 @@ function Result() {
   const { shown, online, coach } = useBattle();
   if (coach)
     return (
-      <div className="result side-0">
+      <div className="result won">
         <header>
           <h1>Victory</h1>
           <p>You're ready.</p>
@@ -423,7 +412,7 @@ function Result() {
   const rival = online?.names[1] ?? '';
 
   return (
-    <div className={`result side-${winner}`}>
+    <div className={`result ${watching ? 'watched' : won ? 'won' : 'lost'}`}>
       <header>
         <h1>{title}</h1>
         <p>{line}</p>

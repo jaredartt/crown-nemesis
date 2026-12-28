@@ -297,9 +297,6 @@ svg { width: 1.1em; height: 1.1em; flex: none; }
 .commands { grid-area: commands; justify-self: center; display: flex; align-items: center; }
 .commands .btn + .btn { margin-left: calc(var(--between) - var(--lean-x)); }
 .commands .btn.primary { min-width: 190px; justify-content: center; padding: 0.8em 2.2em; }
-.foe-info { display: flex; gap: 14px; font-size: 0.95rem; }
-.foe-info span { display: flex; align-items: center; gap: 5px; }
-.foe-info svg { color: #ff8ba0; }
 
 .status { position: absolute; left: 0; right: 0; bottom: calc(var(--dock-h) + 10px); display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; }
 .aim { display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: auto; }
@@ -411,13 +408,13 @@ svg { width: 1.1em; height: 1.1em; flex: none; }
 .banner.ability span { font-size: clamp(0.95rem, 2.6vw, 1.35rem); padding: 0.4em 2.4em; background: var(--bar); clip-path: polygon(18px 0, 100% 0, calc(100% - 18px) 100%, 0 100%); }
 @keyframes banner { 0% { opacity: 0; translate: -70px 0; } 18% { opacity: 1; translate: 0 0; } 78% { opacity: 1; translate: 0 0; } 100% { opacity: 0; translate: 50px 0; visibility: hidden; } }
 
-/* the board stays in plain sight: the verdict sits above it and the orders below, with nothing dimmed */
-.result { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 12px; text-align: center; pointer-events: none; padding: calc(var(--top-h) + 3vh) 12px max(20px, env(safe-area-inset-bottom)); animation: fade 0.9s var(--ease); z-index: 10; }
+/* the board stays in sight under a dark wash, with the verdict and what comes next in the middle */
+.result { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; text-align: center; pointer-events: none; padding: max(16px, env(safe-area-inset-top)) 12px max(16px, env(safe-area-inset-bottom)); background: rgba(12, 9, 22, 0.76); -webkit-backdrop-filter: saturate(0.45); backdrop-filter: saturate(0.45); animation: fade 0.9s var(--ease); z-index: 10; }
+.result.lost { background: rgba(44, 13, 19, 0.84); }
+.result.won { background: rgba(13, 20, 46, 0.8); }
 .result header, .result footer { display: flex; flex-direction: column; align-items: center; gap: 10px; max-width: 100%; }
 .result footer > * { pointer-events: auto; }
-.result h1 { font-size: clamp(3rem, 10vw, 6.4rem); line-height: 1.05; letter-spacing: 0.16em; text-indent: 0.16em; text-transform: uppercase; color: var(--white); animation: rise 1s var(--ease); }
-.result.side-0 h1 { text-shadow: 0 2px 0 var(--ink), 0 0 26px rgba(14, 10, 24, 0.75), 0 0 52px rgba(47, 107, 255, 0.95); }
-.result.side-1 h1 { text-shadow: 0 2px 0 var(--ink), 0 0 26px rgba(14, 10, 24, 0.75), 0 0 52px rgba(208, 68, 92, 0.95); }
+.result h1 { font-size: clamp(3rem, 10vw, 6.4rem); line-height: 1.05; letter-spacing: 0.16em; text-indent: 0.16em; text-transform: uppercase; color: var(--white); text-shadow: none; animation: rise 1s var(--ease); }
 .result header p, .result .note { padding: 6px 20px; background: var(--panel); font-size: 0.9rem; clip-path: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%); }
 .result footer { animation: rise 0.8s var(--ease) 0.15s backwards; }
 .result .tally { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 22px; background: var(--panel); border-radius: 8px; }
@@ -735,8 +732,6 @@ ul { list-style: none; }
   .topbar > .btn svg { width: 17px; height: 17px; }
   .rival { justify-self: center; gap: 10px; }
   .rival h3 { max-width: 34vw; overflow: hidden; text-overflow: ellipsis; }
-  .foe-info { gap: 9px; font-size: 0.82rem; }
-  .rival:has(.versus) .foe-info { flex-direction: column; gap: 1px; font-size: 0.72rem; }
   .king-bar h3.versus .of { display: none; }
   .king-bar .lifebar { width: 96px; }
   .king-bar { padding: 5px 16px 5px 8px; gap: 7px; }
@@ -1191,7 +1186,7 @@ ul { list-style: none; }
 
 /* once it is decided, the hand and the turn's buttons make way for the result's */
 .battle.ended .dock .hand, .battle.ended .dock .commands, .battle.ended .dock .bank, .battle.ended .status, .battle.ended .zoom-buttons, .battle.ended .unit-window { visibility: hidden; }
-/* on a narrow screen the log lies under the top bar, where the verdict goes */
+/* on a narrow screen the log lies under the top bar: put away with the rest */
 @media (max-width: 899px) { .battle.ended .history { visibility: hidden; } }
 
 /* ───────── now playing */

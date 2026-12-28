@@ -3,7 +3,7 @@
  * card's data, so a card edited in the Workshop wears the right icons by itself.
  */
 import {
-  IconArrowBackUpDouble, IconArrowBigDownLines, IconArrowBigRightLines, IconArrowBigUpLines, IconBolt, IconCards, IconCrownFilled,
+  IconArrowBackUpDouble, IconArrowBigDownLines, IconArrowBigRightLines, IconArrowBigUpLines, IconBolt, IconCards, IconSquareRotatedFilled,
   IconFeather, IconHeartPlus, IconRefresh, IconRun, IconSparkles, IconSword, IconSwords, IconUserPlus, IconVolumeOff,
 } from '@tabler/icons-react';
 import type { ReactNode } from 'react';
@@ -36,7 +36,8 @@ export const statusMark = (d: StatusDef): Mark => ({
 
 const DAMAGE: Mark = { key: 'damage', label: 'Damage', color: '#d93a55', icon: <IconSword /> };
 const HEAL: Mark = { key: 'heal', label: 'Heal', color: '#1f9d5c', icon: <IconHeartPlus /> };
-const COINS: Mark = { key: 'coins', label: 'Coins', color: '#c8900f', icon: <IconCrownFilled /> };
+// what a match is paid in; crowns are the shop's money, so these are fragments, a rhombus each
+const COINS: Mark = { key: 'coins', label: 'Fragments', color: '#2f6bff', icon: <IconSquareRotatedFilled /> };
 
 /** The statuses a card's ability hands out or asks about. */
 export function statusesIn(ctx: Ctx, card: CardDef): StatusDef[] {
@@ -75,7 +76,7 @@ export function cardMarks(ctx: Ctx, card: CardDef): Mark[] {
   return marks.filter((m, i) => marks.findIndex((x) => x.key === m.key) === i);
 }
 
-/** Rules text with status names, damage, healing and coins in colour, each behind its icon. */
+/** Rules text with status names, damage, healing and fragments in colour, each behind its icon. */
 export function rich(ctx: Ctx, text: string): ReactNode[] {
   const words: [string, Mark][] = [
     ...ctx.rules.statuses.map((d) => [d.name.toLowerCase(), statusMark(d)] as [string, Mark]),
@@ -83,6 +84,8 @@ export function rich(ctx: Ctx, text: string): ReactNode[] {
     ['damage', DAMAGE],
     ['heals', HEAL],
     ['heal', HEAL],
+    ['fragments', COINS],
+    ['fragment', COINS],
     ['coins', COINS],
     ['coin', COINS],
   ];

@@ -120,7 +120,7 @@ export function DeckBuilder() {
               </button>
             ))}
           </div>
-          <div className="costs" role="group" aria-label="Coin cost">
+          <div className="costs" role="group" aria-label="Fragment cost">
             <button className={cost ? '' : 'on'} onClick={() => setCost(0)}>
               Any
             </button>
@@ -226,7 +226,7 @@ export function DeckBuilder() {
           </div>
         </div>
 
-        <div className="curve" aria-label="Cards per coin cost">
+        <div className="curve" aria-label="Cards per fragment cost">
           {curve.map((n, i) => (
             <button key={i} onClick={() => { setCost(cost === i + 1 ? 0 : i + 1); setView('collection'); }}>
               <em>{n || ''}</em>

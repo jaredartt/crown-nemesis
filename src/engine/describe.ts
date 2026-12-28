@@ -103,7 +103,7 @@ function effectText(ctx: Ctx, e: Effect, to: string, one: boolean): string {
     case 'silence':
       return `${to} lose${s} abilities and passives`;
     case 'coins':
-      return `gain ${e.amount} coin${e.amount === 1 ? '' : 's'}`;
+      return `gain ${e.amount} fragment${e.amount === 1 ? '' : 's'}`;
     case 'summon':
       return `summon ${ctx.lib[e.cardId]?.name ?? e.cardId} on ${to}`;
     case 'push':

@@ -10,6 +10,15 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.28',
+    date: '2026-12-28',
+    notes: [
+      'What you spend in a match is now called fragments, shown as a rhombus. Crowns are only for the shop.',
+      'Your rival’s fragments and cards are no longer shown.',
+      'Victory and Defeat sit in the middle of the screen with their buttons, over a dark blue or dark red wash.',
+    ],
+  },
+  {
     version: '0.27',
     date: '2026-12-28',
     notes: [
