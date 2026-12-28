@@ -36,6 +36,10 @@ export function DeckBuilder() {
   const [query, setQuery] = useState('');
   const [view, setView] = useState<'collection' | 'deck'>('collection');
   const [inspect, setInspect] = useState<string | null>(null);
+  // the large card shown while the mouse points at a portrait, and the side of the screen it is on
+  const [peek, setPeek] = useState<{ id: string; side: 'left' | 'right' } | null>(null);
+  // a finger held still opens the card to be read; the lift that ends the hold is not a click
+  const press = useRef<{ x: number; y: number; held: boolean; timer?: number }>({ x: 0, y: 0, held: false });
   const [sure, setSure] = useState(false);
   const me = useNet((s) => s.me);
   // as long a snake as fits at a good size, and never under four, so the kings always make their zigzag
@@ -82,6 +86,39 @@ export function DeckBuilder() {
     e.preventDefault();
     toggle(c);
   };
+  const letGo = () => window.clearTimeout(press.current.timer);
+  const portrait = (c: CardDef) => ({
+    onPointerEnter: (e: React.PointerEvent) => {
+      if (e.pointerType !== 'mouse') return;
+      // over your deck when it is on screen, else on the far side from the pointer
+      const box = e.currentTarget.getBoundingClientRect();
+      setPeek({ id: c.id, side: window.innerWidth >= 900 || box.left + box.width / 2 < window.innerWidth / 2 ? 'right' : 'left' });
+    },
+    onPointerDown: (e: React.PointerEvent) => {
+      letGo();
+      press.current = { x: e.clientX, y: e.clientY, held: false };
+      if (e.pointerType === 'mouse') return;
+      press.current.timer = window.setTimeout(() => {
+        press.current.held = true;
+        setInspect(c.id);
+      }, 320);
+    },
+    onPointerMove: (e: React.PointerEvent) => {
+      if (Math.hypot(e.clientX - press.current.x, e.clientY - press.current.y) > 9) letGo(); // scrolling
+    },
+    onPointerUp: letGo,
+    onPointerCancel: letGo,
+    onPointerLeave: () => {
+      letGo();
+      setPeek(null);
+    },
+    onClick: () => {
+      if (!press.current.held) toggle(c);
+      press.current.held = false;
+    },
+    onContextMenu: (e: React.MouseEvent) => e.preventDefault(), // a held finger must not raise the phone's own menu
+  });
+  const peeked = peek && cards.find((c) => c.id === peek.id);
   const count = (t: CardType | 'all') => all.filter((c) => t === 'all' || c.type === t).length;
 
   return (
@@ -167,11 +204,9 @@ export function DeckBuilder() {
                         key={c.id}
                         style={snake(i, run)}
                         className={has(c) ? 'on' : full && king ? 'rest' : ''}
-                        onClick={() => setInspect(c.id)}
-                        onContextMenu={quick(c)}
                         aria-pressed={has(c)}
                         aria-label={c.name}
-                        title={c.name}
+                        {...portrait(c)}
                       >
                         <Avatar card={c} />
                         {c.type !== 'king' && <b>{c.cost}</b>}
@@ -301,6 +336,12 @@ export function DeckBuilder() {
         </div>
       </aside>
 
+      {peeked && !inspect && (
+        <div className={`roster-peek ${peek.side}`}>
+          <CardFace key={peeked.id} card={peeked} ctx={ctx} detail />
+        </div>
+      )}
+
       {inspect && ctx.lib[inspect] && (
         <Inspect
           card={ctx.lib[inspect]}
@@ -319,6 +360,8 @@ export function DeckBuilder() {
 }
 
 function Inspect({ card, ctx, has, full, close, act }: { card: CardDef; ctx: Ctx; has: boolean; full: boolean; close: () => void; act: () => void }) {
+  // a click counts only if it began here: the lift that ends a hold never does
+  const pressed = useRef(false);
   const king = card.type === 'king';
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -333,7 +376,12 @@ function Inspect({ card, ctx, has, full, close, act }: { card: CardDef; ctx: Ctx
   });
   const label = king ? (has ? 'Your king' : 'Choose as king') : has ? 'Remove from deck' : full ? 'Deck is full' : 'Add to deck';
   return (
-    <div className="modal inspect" onClick={close}>
+    <div
+      className="modal inspect"
+      onPointerDownCapture={() => (pressed.current = true)}
+      onClickCapture={(e) => !pressed.current && e.detail > 0 && e.stopPropagation()}
+      onClick={close}
+    >
       <div onClick={(e) => e.stopPropagation()}>
         <CardFace card={card} ctx={ctx} detail />
         <button className={`btn ${has && !king ? '' : 'primary'}`} disabled={king ? has : !has && full} onClick={act}>

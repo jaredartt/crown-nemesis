@@ -605,12 +605,16 @@ ul { list-style: none; }
 .roster h3:first-child { margin-top: 0; }
 /* no borders here: a chosen card glows blue from below, and once the deck is complete the others fade.
    Saturation is left alone, for cards still to be bought */
-.roster .faces button, .roster .faces button.on { background: none; }
+.roster .faces button, .roster .faces button.on { background: none; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
 .roster .faces .avatar, .roster .faces button.on .avatar { width: 100%; }
 .roster .faces button.on::after { content: ''; position: absolute; inset: 0; background: linear-gradient(to top, rgba(47, 107, 255, 0.92), rgba(47, 107, 255, 0) 68%); pointer-events: none; }
 .roster .faces button.rest { opacity: 0.33; }
-.roster .faces b { z-index: 1; position: absolute; bottom: 0; left: 50%; translate: -50% 0; display: grid; place-items: center; width: 27%; aspect-ratio: 1; font-weight: 500; font-size: 1.35rem; line-height: 1; color: var(--blue); background: var(--white); clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); transition: background 0.2s, color 0.2s; }
-.roster .faces button.on b { color: var(--white); background: var(--blue); }
+.roster .faces b { z-index: 1; position: absolute; bottom: 0; left: 50%; translate: -50% 0; display: grid; place-items: center; width: 27%; aspect-ratio: 1; font-weight: 500; font-size: 1.35rem; line-height: 1; color: var(--white); background: var(--blue); clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); transition: background 0.2s, color 0.2s; }
+.roster .faces button.on b { color: var(--blue); background: var(--white); }
+.roster-peek { position: fixed; z-index: 8; top: 50%; transform: translateY(-50%); width: min(clamp(240px, 22vw, 310px), 46vh); pointer-events: none; animation: fade 0.18s var(--ease); }
+.roster-peek.right { right: 16px; }
+.roster-peek.left { left: 16px; }
+.roster-peek .card { box-shadow: 0 22px 48px rgba(8, 5, 16, 0.6); }
 .roster .none { text-align: center; opacity: 0.6; padding: 40px 0; }
 
 .deck-panel { display: flex; flex-direction: column; gap: 10px; min-height: 0; padding: 12px 14px max(14px, env(safe-area-inset-bottom)); background: var(--panel); border-left: 1px solid rgba(255, 255, 255, 0.08); }

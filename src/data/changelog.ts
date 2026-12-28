@@ -10,6 +10,15 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.49',
+    date: '2026-12-28',
+    notes: [
+      'In the deck builder, click or tap a portrait to add it to your deck or take it out.',
+      'Point at a portrait with the mouse to see its card large; with a finger, press and hold.',
+      'Cards in your deck now have a white fragment rhombus, and the others a blue one.',
+    ],
+  },
+  {
     version: '0.48',
     date: '2026-12-28',
     notes: [
