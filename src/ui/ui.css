@@ -1253,6 +1253,8 @@ ul { list-style: none; }
   .menu { display: flex; flex-direction: column; align-items: flex-start; gap: 16px; overflow-y: auto; pointer-events: auto; padding: max(var(--pad), env(safe-area-inset-top)) var(--side) max(var(--pad), env(safe-area-inset-bottom)); }
   .menu > * { position: static; flex: none; }
   .menu .title { margin-top: auto; }
+  /* the words and buttons reach most of the way across, and so does the shade behind them */
+  .menu { background: linear-gradient(90deg, rgba(14, 10, 24, 0.88) 0%, rgba(14, 10, 24, 0.74) 52%, rgba(14, 10, 24, 0.42) 82%, rgba(14, 10, 24, 0.12) 100%); }
   .menu .corner { margin-bottom: auto; }
 }
 /* on a phone your banner is just your picture and your name, in the top right corner, and the lesser buttons are smaller */
