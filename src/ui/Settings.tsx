@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { sfx } from '../audio/audio';
 import { CHANGELOG, VERSION } from '../data/changelog';
 import { useApp, type Volumes } from '../store/app';
+import { NowPlaying } from './Music';
 
 const SLIDERS: [keyof Volumes, string][] = [
   ['menu', 'Menu music'],
@@ -66,6 +67,9 @@ export function Settings() {
               <b>{Math.round(volumes[key] * 100)}</b>
             </label>
           ))}
+          <div className="now-playing">
+            <NowPlaying list={screen === 'battle' ? 'battle' : 'menu'} />
+          </div>
           {(
             [
               ['danger', 'Show enemy reach', danger],

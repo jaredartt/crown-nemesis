@@ -11,7 +11,7 @@ export function ReplayBar() {
   // which stop we are at or past
   const here = stops.reduce((n, s, i) => (s <= replay.at ? i : n), 0);
   const done = replay.at >= replay.data.frames.length;
-  const label = done ? `${replay.data.names[replay.data.winner]} won` : state.turn < 1 ? 'Kings' : `Turn ${state.turn} / ${total}`;
+  const label = done ? (replay.data.winner === null ? 'Draw' : `${replay.data.names[replay.data.winner]} won`) : state.turn < 1 ? 'Kings' : `Turn ${state.turn} / ${total}`;
 
   return (
     <div className="replay-bar">

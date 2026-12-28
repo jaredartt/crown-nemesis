@@ -391,7 +391,7 @@ function Matches({ name }: { name: string }) {
         return (
           <li key={m.id}>
             <button onClick={() => void watch(m, side)} disabled={!!loading} aria-label={`Watch the match against ${m.names[1 - side]}`}>
-              <em className={won ? 'won' : 'lost'}>{won ? 'Won' : 'Lost'}</em>
+              <em className={m.winner === null ? 'drawn' : won ? 'won' : 'lost'}>{m.winner === null ? 'Draw' : won ? 'Won' : 'Lost'}</em>
               <Face p={{ avatar: m.avatars[1 - side], name: m.names[1 - side] }} />
               <span>
                 <b>vs {m.names[1 - side]}</b>

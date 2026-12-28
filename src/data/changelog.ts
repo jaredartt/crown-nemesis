@@ -10,6 +10,16 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.29',
+    date: '2026-12-28',
+    notes: [
+      'A new battle screen: both kings’ health along the top, and under your hand a bar with your fragments, End turn and Swap.',
+      'A pause button between the two kings holds Settings, Offer draw and Forfeit.',
+      'The music player moved into Settings.',
+      'The battle log stays faint until you point at it or click it.',
+    ],
+  },
+  {
     version: '0.28',
     date: '2026-12-28',
     notes: [

@@ -1,5 +1,5 @@
 /** The chat of an online match: the two players and whoever is watching. */
-import { IconEye, IconEyeOff, IconMessage, IconSend } from '@tabler/icons-react';
+import { IconEye, IconEyeOff, IconSend, IconX } from '@tabler/icons-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { create } from 'zustand';
 import { useNet } from '../net/client';
@@ -17,7 +17,7 @@ function useLines() {
 }
 
 /** The newest line someone else said that you have not looked at. */
-function useUnread() {
+export function useUnread() {
   const lines = useLines();
   const last = lines[lines.length - 1];
   const { open, seen } = useChat();
@@ -26,15 +26,7 @@ function useUnread() {
   return !open && !hidden && last && last !== seen && last.from !== me?.name ? last : null;
 }
 
-export function ChatButton() {
-  const unread = useUnread();
-  return (
-    <button className="icon-btn" title="Chat" onClick={() => useChat.setState((s) => ({ open: !s.open, seen: useBattle.getState().chat.at(-1) }))}>
-      <IconMessage />
-      {unread && <i className="unread" />}
-    </button>
-  );
-}
+export const openChat = () => useChat.setState({ open: true, seen: useBattle.getState().chat.at(-1) });
 
 const Line = ({ line }: { line: ChatLine }) => (
   <>
@@ -88,6 +80,9 @@ function Panel() {
         Chat
         <button onClick={() => toggle('chatOff')}>
           {off ? <IconEye /> : <IconEyeOff />} {off ? 'Show messages' : 'Hide messages'}
+        </button>
+        <button onClick={() => useChat.setState({ open: false })} aria-label="Close chat">
+          <IconX />
         </button>
       </header>
       <ul ref={list}>

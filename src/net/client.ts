@@ -31,7 +31,7 @@ const NOBODY = { social: null, found: null, profile: null, viewing: '' };
 export const useNet = create<NetState>(() => ({ connected: false, me: null, searching: false, since: 0, matches: [], notice: '', returned: null, market: [], said: '', ...NOBODY }));
 const set = useNet.setState;
 
-type MatchMessage = Extract<ServerMessage, { t: 'start' | 'watching' | 'action' | 'resync' | 'over' | 'chat' | 'rematch' }>;
+type MatchMessage = Extract<ServerMessage, { t: 'start' | 'watching' | 'action' | 'resync' | 'over' | 'chat' | 'rematch' | 'draw' }>;
 let onMatch: (m: MatchMessage) => void = () => {};
 export const listenToMatches = (f: typeof onMatch) => {
   onMatch = f;

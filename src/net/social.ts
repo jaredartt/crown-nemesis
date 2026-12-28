@@ -35,7 +35,7 @@ export interface ReplayMeta {
   names: [string, string];
   avatars: [string, string];
   mmr: [number, number]; // as the match began
-  winner: Side;
+  winner: Side | null; // null for a draw
   reason: OverReason;
   turns: number;
   bot?: Side;
@@ -94,7 +94,7 @@ export function flipReplay(r: Replay): Replay {
   return {
     ...r,
     names: pair(r.names), avatars: pair(r.avatars), titles: pair(r.titles), mmr: pair(r.mmr), backs: pair(r.backs),
-    winner: other(r.winner),
+    winner: r.winner === null ? null : other(r.winner),
     bot: r.bot === undefined ? undefined : other(r.bot),
     start: mirrorState(r.rules, r.start),
     frames: r.frames.map((f) => ({

@@ -13,7 +13,7 @@ import type { PlayerCard, Profile, Relation, Social } from './social';
 /** Online matches are always played with the published cards, never with Workshop edits. */
 export const ONLINE_CTX: Ctx = { lib: DEFAULT_LIBRARY, rules: DEFAULT_RULES };
 
-const PROTOCOL = 7; // raise when the messages below change shape
+const PROTOCOL = 8; // raise when the messages below change shape
 
 /** Changes whenever a card, a rule or a message does, so two different builds never play each other. */
 export const CARDS_VERSION = (() => {
@@ -78,7 +78,7 @@ export interface MatchSetup {
   actions: Action[]; // empty for a new match, the story so far when joining late
 }
 
-export type OverReason = 'king' | 'resign' | 'left' | 'timeout';
+export type OverReason = 'king' | 'resign' | 'left' | 'timeout' | 'draw';
 
 export const CHAT_MAX = 140; // characters in one message
 
@@ -100,6 +100,7 @@ export type ClientMessage =
   | { t: 'wear'; title: string } // empty for none
   | { t: 'action'; match: string; n: number; action: Action }
   | { t: 'resign'; match: string }
+  | { t: 'draw'; match: string; accept: boolean } // offer one, or answer theirs
   | { t: 'rematch'; match: string; deck: Deck; version: string } // the same two again, from the result screen
   | { t: 'chat'; match: string; text: string }
   | { t: 'config'; config: GameConfig } // the admin only
@@ -127,7 +128,8 @@ export type ServerMessage =
   | ({ t: 'watching' } & MatchSetup)
   | { t: 'action'; match: string; n: number; action: Action }
   | { t: 'resync'; match: string; actions: Action[] }
-  | { t: 'over'; match: string; winner: Side; reason: OverReason; mmr: [number, number]; gain?: Gain } // gain: yours, if you played
+  | { t: 'draw'; match: string; state: 'offered' | 'declined' }
+  | { t: 'over'; match: string; winner: Side | null; reason: OverReason; mmr: [number, number]; gain?: Gain } // gain: yours, if you played
   | { t: 'chat'; match: string; line: ChatLine }
   | { t: 'rematch'; match: string; state: 'offered' | 'gone' } // your rival wants another, or has left
   | { t: 'matches'; list: LiveMatch[] }

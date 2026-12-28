@@ -1,6 +1,6 @@
 /** The 2D heads-up display over the 3D battlefield. */
 import {
-  IconArrowBackUp, IconCheck, IconSquareRotatedFilled, IconEye, IconFlag, IconHourglass, IconMusic, IconRefresh, IconSettings, IconShield, IconSparkles, IconSwords, IconX, IconZoomIn, IconZoomOut,
+  IconCheck, IconSquareRotatedFilled, IconEye, IconHourglass, IconPlayerPauseFilled, IconRefresh, IconShield, IconSparkles, IconSwords, IconX, IconZoomIn, IconZoomOut,
   IconCrown, IconArrowRight, IconUserPlus,
 } from '@tabler/icons-react';
 import { LESSONS } from '../store/tutorial';
@@ -14,19 +14,19 @@ import { send, useNet } from '../net/client';
 import { useApp } from '../store/app';
 import { useIntro } from '../store/intro';
 import {
-  cancel, canSwap, chooseMenu, clearPinned, clickHand, confirm, endDrag, endTurn, holdCard, hoverHand, leaveBattle, menuOptions, moveDrag, openCard, pressSwap, nextLesson,
+  answerDraw, cancel, canSwap, chooseMenu, clearPinned, clickHand, confirm, endDrag, endTurn, holdCard, hoverHand, leaveBattle, menuOptions, moveDrag, openCard, pause, pressSwap, nextLesson,
   refresh, releaseHold, rematch, startDrag, TURN_WARNING, useBattle,
 } from '../store/battle';
 import { Avatar } from './Avatar';
 import { Art, CardFace } from './CardFace';
-import { Chat, ChatButton } from './Chat';
+import { Chat, useUnread } from './Chat';
+import { PauseMenu } from './Pause';
 import { rich } from './marks';
 import { History } from './History';
 import { RankLine } from './Rank';
 import { ReplayBar } from './ReplayBar';
 import { Versus } from './Versus';
 import { Zooms } from './Zoom';
-import { MusicWindow } from './Music';
 
 function useWindowSize() {
   const [size, setSize] = useState([window.innerWidth, window.innerHeight]);
@@ -103,9 +103,9 @@ function useCardDrag() {
 }
 
 export function Battle({ stage }: { stage: Stage }) {
-  const { state, shown, ctx, busy, selection, banner, duel, swapping, clock, drag, ending, online, coach, replay } = useBattle();
-  const { duels, danger, openSettings } = useApp();
-  const [musicOpen, setMusicOpen] = useState(false);
+  const { state, shown, ctx, busy, selection, banner, duel, swapping, clock, drag, ending, online, coach, replay, paused, offer } = useBattle();
+  const { duels, danger } = useApp();
+  const unread = useUnread();
   const lesson = coach ? LESSONS[coach.step] : null;
   const presenting = useIntro((s) => !!s.intro);
   const teaching = !!coach;
@@ -150,7 +150,7 @@ export function Battle({ stage }: { stage: Stage }) {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (useApp.getState().settingsOpen || useApp.getState().tutorialOpen) return;
+      if (useApp.getState().settingsOpen || useApp.getState().tutorialOpen || useBattle.getState().paused) return;
       if (e.target instanceof HTMLInputElement) return; // typing in the chat
       if (e.key === 'Escape') cancel();
       if (e.key.toLowerCase() === 'e') endTurn();
@@ -189,24 +189,28 @@ export function Battle({ stage }: { stage: Stage }) {
       style={{ ['--hand-w' as string]: `${cardW}px`, ['--top-h' as string]: `${bars[0]}px`, ['--dock-h' as string]: `${bars[1]}px` }}
       onContextMenu={(e) => e.preventDefault()}
     >
-      {/* the rival along the top */}
+      {/* both kings along the top, you on the left, and the way out between them */}
       <header className="topbar" ref={top}>
-        <LeaveButton />
-        <div className="rival">
-          <KingBar side={1} />
-        </div>
-        <div className="corner">
-          {online && !replay && <ChatButton />}
-          <button className="music-btn" onClick={() => setMusicOpen(true)}>
-            <IconMusic /> <span>Music</span>
-          </button>
-          <button className="icon-btn" onClick={() => openSettings(true)} title="Settings">
-            <IconSettings />
-          </button>
-        </div>
+        <KingBar side={0} />
+        <button className="pause" onClick={() => pause(true)} aria-label="Pause">
+          <IconPlayerPauseFilled />
+          {unread && <i className="unread" />}
+        </button>
+        <KingBar side={1} />
       </header>
       {online && !replay && <Chat />}
-      {musicOpen && <MusicWindow close={() => setMusicOpen(false)} />}
+      {paused && <PauseMenu />}
+      {offer === 'theirs' && !over && (
+        <div className="draw-offer" role="alertdialog" aria-label="Draw offer">
+          <p>{online?.names[1]} offers a draw</p>
+          <button className="btn small primary" onClick={() => answerDraw(true)}>
+            Accept
+          </button>
+          <button className="btn small ghost" onClick={() => answerDraw(false)}>
+            Decline
+          </button>
+        </div>
+      )}
 
       {/* the wheel and a pinch do the same; these are for finding it */}
       <div className="zoom-buttons">
@@ -269,17 +273,8 @@ export function Battle({ stage }: { stage: Stage }) {
         )}
       </div>
 
-      {/* you along the bottom */}
+      {/* your hand, and under it the bar: fragments, end turn, swap */}
       <footer className={`dock ${replay ? 'replaying' : ''}`} ref={dock} onPointerDown={(e) => e.target === e.currentTarget && clearPinned()}>
-        <div className="purse">
-          <KingBar side={0} />
-        </div>
-        {watching && !replay && (
-          <p className="watching">
-            <IconEye /> Watching
-          </p>
-        )}
-        {replay && <ReplayBar />}
         <div className="hand" hidden={watching}>
           {placing && (
             <button
@@ -314,32 +309,46 @@ export function Battle({ stage }: { stage: Stage }) {
             <div className="slot empty" key={`e${i}`} />
           ))}
         </div>
-        <div className="commands" hidden={watching}>
-          {ctx.rules.cyclesPerTurn > 0 && (
-            <button
-              className={`btn ghost small swap ${swapping || (selection?.kind === 'hand' && canSwap()) ? 'on' : ''} ${swappable ? 'target' : ''} ${drag?.swap ? 'drop' : ''}`}
-              disabled={!canSwap()}
-              onClick={pressSwap}
-              title="Trade a card in your hand for a new draw"
-            >
-              <IconRefresh /> <span>Swap</span>
-            </button>
+        <div className="tray">
+          {replay ? (
+            <ReplayBar />
+          ) : watching ? (
+            <p className="watching">
+              <IconEye /> Watching
+            </p>
+          ) : (
+            <>
+              <div>
+                <div className="coins" title="Your fragments">
+                  <IconSquareRotatedFilled />
+                  <b key={me.coins}>{me.coins}</b>
+                </div>
+              </div>
+              <div>
+                <button className="btn primary end" disabled={!myTurn} onClick={endTurn}>
+                  {state.active === 1 && state.phase === 'play' ? (
+                    <>
+                      <IconHourglass /> Enemy
+                    </>
+                  ) : (
+                    <>End turn</>
+                  )}
+                </button>
+              </div>
+              <div>
+                {ctx.rules.cyclesPerTurn > 0 && (
+                  <button
+                    className={`btn ghost swap ${swapping || (selection?.kind === 'hand' && canSwap()) ? 'on' : ''} ${swappable ? 'target' : ''} ${drag?.swap ? 'drop' : ''}`}
+                    disabled={!canSwap()}
+                    onClick={pressSwap}
+                    title="Trade a card in your hand for a new draw"
+                  >
+                    <IconRefresh /> Swap
+                  </button>
+                )}
+              </div>
+            </>
           )}
-          <button className="btn primary" disabled={!myTurn} onClick={endTurn}>
-            {state.active === 1 && state.phase === 'play' ? (
-              <>
-                <IconHourglass /> Enemy
-              </>
-            ) : (
-              <>End turn</>
-            )}
-          </button>
-        </div>
-        <div className="bank" hidden={watching}>
-          <div className="coins" title="Your fragments">
-            <IconSquareRotatedFilled />
-            <b key={me.coins}>{me.coins}</b>
-          </div>
         </div>
       </footer>
 
@@ -363,23 +372,11 @@ function Change({ mmr, delta, bot }: { mmr: number; delta: number; bot: boolean 
   );
 }
 
-/** Back to the menu. Against a person that gives the match up, so it takes a second press. */
-function LeaveButton() {
-  const { online, coach } = useBattle();
-  const [sure, setSure] = useState(false);
-  const resigns = !!online && online.side !== null && !online.ended;
-  return (
-    <button className={`btn ghost small leave ${sure ? 'sure' : ''}`} onClick={() => (resigns && !sure ? setSure(true) : leaveBattle())} onBlur={() => setSure(false)} title={resigns ? 'Resign' : 'Leave'}>
-      {resigns ? <IconFlag /> : <IconArrowBackUp />} {sure ? 'Resign?' : resigns ? 'Resign' : online ? 'Leave' : coach ? 'Skip' : 'Menu'}
-    </button>
-  );
-}
-
-const ENDINGS = { resign: 'resigned', left: 'left the match', timeout: 'ran out of time' };
+const ENDINGS = { resign: 'resigned', left: 'left the match', timeout: 'ran out of time', draw: 'agreed to a draw' };
 
 /** The end of a match, laid over the board as the last blow left it. */
 function Result() {
-  const { shown, online, coach } = useBattle();
+  const { shown, online, coach, gaveUp } = useBattle();
   if (coach)
     return (
       <div className="result won">
@@ -396,14 +393,16 @@ function Result() {
         </footer>
       </div>
     );
-  const winner = shown!.winner!;
+  const winner = shown!.winner;
   const watching = online?.side === null;
+  const drawn = winner === null;
   const won = winner === 0;
   const loser = online ? online.names[won ? 1 : 0] : '';
-  const reason = online?.ended?.reason ?? 'king';
-  const title = watching ? `${online!.names[winner]} wins` : won ? 'Victory' : 'Defeat';
+  const reason = online?.ended?.reason ?? (gaveUp ? 'resign' : 'king');
+  const title = drawn ? 'Draw' : watching ? `${online!.names[winner]} wins` : won ? 'Victory' : 'Defeat';
   let line = won ? 'The enemy king has fallen.' : 'Your king has fallen.';
-  if (watching) line = reason === 'king' ? `${loser}'s king has fallen.` : `${loser} ${ENDINGS[reason]}.`;
+  if (drawn) line = 'Both sides agreed to a draw.';
+  else if (watching) line = reason === 'king' ? `${loser}'s king has fallen.` : `${loser} ${ENDINGS[reason]}.`;
   else if (reason !== 'king') line = won ? `${loser} ${ENDINGS[reason]}.` : reason === 'resign' ? 'You resigned.' : reason === 'left' ? 'You were away too long.' : 'You ran out of time.';
   const ranked = !!online?.ended && !watching && !online.casual && !online.friendly;
   const unranked = !!online && !watching && (online.casual || online.friendly);
@@ -412,7 +411,7 @@ function Result() {
   const rival = online?.names[1] ?? '';
 
   return (
-    <div className={`result ${watching ? 'watched' : won ? 'won' : 'lost'}`}>
+    <div className={`result ${watching || drawn ? 'watched' : won ? 'won' : 'lost'}`}>
       <header>
         <h1>{title}</h1>
         <p>{line}</p>
@@ -490,6 +489,7 @@ function AddFriend({ name }: { name: string }) {
 function KingBar({ side }: { side: Side }) {
   const { shown, ctx, online, rival } = useBattle();
   const mine = useApp((s) => s.avatar);
+  const player = useApp((s) => s.player);
   const king = shown?.units.find((u) => u.owner === side && cardOf(ctx, u).type === 'king');
   const kingCard = shown ? ctx.lib[shown.players[side].kingId] : null;
   if (!shown || !kingCard) return null;
@@ -500,16 +500,11 @@ function KingBar({ side }: { side: Side }) {
       {/* the picture each one chose; their king until they have */}
       <Avatar card={ctx.lib[online ? online.avatars[side] : side === 0 ? mine : (rival?.avatar ?? '')] ?? kingCard} className="portrait" />
       <div>
-        {online ? (
-          <h3 className="versus">
-            <span>{online.names[side]}</span>
-            {side === 0 && <span className="of">· {kingCard.name}</span>}
-            <small>{online.mmr[side]}</small>
-            <Title id={online.titles[side]} />
-          </h3>
-        ) : (
-          <h3>{side === 0 ? `You · ${kingCard.name}` : (rival?.name ?? 'Rival')}</h3>
-        )}
+        <h3 className="versus">
+          <span>{online ? online.names[side] : side === 0 ? player || 'You' : (rival?.name ?? 'Rival')}</span>
+          {online && <small>{online.mmr[side]}</small>}
+          {online && <Title id={online.titles[side]} />}
+        </h3>
         <LifeBar life={life} max={max} side={side} />
       </div>
     </div>

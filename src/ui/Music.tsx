@@ -1,5 +1,5 @@
-/** What is playing, with arrows to choose: a card that visits the menu, and a window in a match. */
-import { IconChevronLeft, IconChevronRight, IconMusic, IconX } from '@tabler/icons-react';
+/** What is playing, with arrows to choose: a card that visits the menu, and a row in the settings. */
+import { IconChevronLeft, IconChevronRight, IconMusic } from '@tabler/icons-react';
 import { useEffect, useRef, useState } from 'react';
 import { SONGS, type Playlist } from '../data/music';
 import { useApp } from '../store/app';
@@ -8,7 +8,7 @@ import { stepSong, useMusic } from '../store/music';
 const STAY = 3000; // on screen for this long, then back where it came from
 const SLIDE = 550;
 
-function NowPlaying({ list }: { list: Playlist }) {
+export function NowPlaying({ list }: { list: Playlist }) {
   const index = useMusic((s) => s[list]);
   const song = SONGS[list][index];
   return (
@@ -66,31 +66,6 @@ export function MusicToast() {
       aria-hidden={!shown || away}
     >
       <NowPlaying list="menu" />
-    </div>
-  );
-}
-
-/** The same, asked for during a match: a window in the middle. */
-export function MusicWindow({ close }: { close: () => void }) {
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'ArrowLeft') stepSong('battle', -1);
-      if (e.key === 'ArrowRight') stepSong('battle', 1);
-      if (e.key !== 'Escape') return;
-      e.stopImmediatePropagation();
-      close();
-    };
-    window.addEventListener('keydown', onKey, true);
-    return () => window.removeEventListener('keydown', onKey, true);
-  }, [close]);
-  return (
-    <div className="music-window" onPointerDown={(e) => e.target === e.currentTarget && close()}>
-      <div className="now-playing" role="dialog" aria-label="Music">
-        <NowPlaying list="battle" />
-        <button className="shut" onClick={close} title="Close">
-          <IconX />
-        </button>
-      </div>
     </div>
   );
 }

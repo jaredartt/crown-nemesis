@@ -35,7 +35,8 @@ A change the owner asks for is meant to end up live. If this session works on a 
 - A match is paid for in fragments (a rhombus icon); crowns are only the shop's currency. The rival's fragments and card count are never shown.
 - The result screen is centred over a dark wash (deep red for defeat, deep blue for victory), no shadow on the word.
 - Announcements go in the middle of the screen. The rival sits along the top, the player along the bottom.
-- The battle log never lists card swaps.
+- The battle log never lists card swaps. It sits at half opacity until pointed at or clicked, and a click keeps it clear until a click elsewhere.
+- The battle's top bar holds only the two players (picture, name, king's health; you on the left) with the pause button between them. Pause has Settings (music included), Offer draw and Forfeit (chat too, online). Under the hand is a bar the colour of the top one, in three equal parts: fragments, End turn, Swap.
 - No ability is hard-coded: everything about a card is data that the Workshop can edit.
 - Music, sounds, skies and effects are downloaded open-source CC0 assets, credited in the README.
 - The songs are listed in `src/data/music.ts` (menu and battle, in arrow order), with the title and author the player sees. A new one needs a `gain` so it is as loud as the rest.

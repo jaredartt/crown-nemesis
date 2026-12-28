@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_LIBRARY } from '../src/data/cards';
-import { chooseActions, randomDeck } from '../src/engine/ai';
+import { botTakesDraw, chooseActions, randomDeck } from '../src/engine/ai';
 import { describeAbility } from '../src/engine/describe';
 import { drawOdds } from '../src/engine/draw';
 import { apply, newGame } from '../src/engine/game';
@@ -385,4 +385,15 @@ describe('opponent', () => {
     }
     expect(finished).toBeGreaterThanOrEqual(5);
   }, 60000);
+});
+describe('draws', () => {
+  it('are taken by the computer only when it is behind', () => {
+    const s = arena();
+    put(s, 'dereo', 0, 0, 4);
+    const king = put(s, 'aurelle', 1, 0, 0); // less health than the other king, but none of it lost
+    s.units = s.units.filter((u) => u.uid === king.uid || (u.owner === 0 && u.cardId === 'dereo' && u.y === 4));
+    expect(botTakesDraw(ctx, s, 1)).toBe(false);
+    king.life -= 10;
+    expect(botTakesDraw(ctx, s, 1)).toBe(true);
+  });
 });

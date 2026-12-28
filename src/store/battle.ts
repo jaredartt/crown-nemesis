@@ -4,7 +4,7 @@ import type { Gain } from '../net/season';
 import { LESSONS, TUTORIAL_CTX, tutorialStart } from './tutorial';
 import { LIFE_PER_TILE, tilesOf } from '../engine/obstacles';
 import { setEnding, sfx } from '../audio/audio';
-import { chooseActions, randomDeck } from '../engine/ai';
+import { botTakesDraw, chooseActions, randomDeck } from '../engine/ai';
 import { apply, newGame } from '../engine/game';
 import { botName } from '../net/mmr';
 import { mirrorAction, mirrorEvent, mirrorState } from '../engine/mirror';
@@ -128,6 +128,10 @@ interface BattleState {
   held: PreviewRef | null; // the card a finger is resting on
   coach: { step: number; miss: number } | null; // in the training battle: the lesson, and wrong tries at it
   rival: { name: string; avatar: string } | null; // who you face offline; online, the match says
+  paused: boolean; // the pause menu is up
+  offer: 'mine' | 'theirs' | null; // a draw waiting for an answer
+  offered: number; // the turn you last asked for one
+  gaveUp: boolean; // you forfeited a match against the computer
 }
 
 const initial = (): BattleState => ({
@@ -156,6 +160,10 @@ const initial = (): BattleState => ({
   held: null,
   coach: null,
   rival: null,
+  paused: false,
+  offer: null,
+  offered: -1,
+  gaveUp: false,
 });
 
 export const useBattle = create<BattleState>(initial);
@@ -168,7 +176,8 @@ let bannerKey = 0;
 let entryId = 0;
 
 useBattle.subscribe(({ shown, replay, online }) => {
-  setEnding(!replay && shown?.phase === 'over' ? (shown.winner === 0 || online?.side === null ? 'victory' : 'defeat') : null);
+  const decided = !replay && shown?.phase === 'over' && shown.winner !== null; // a draw has no jingle
+  setEnding(decided ? (shown.winner === 0 || online?.side === null ? 'victory' : 'defeat') : null);
 });
 
 export function attachStage(s: Stage) {
@@ -331,6 +340,56 @@ export function leaveBattle() {
   }
 }
 
+/** Open or shut the pause menu. Alone against the computer it stops the clock and the rival too. */
+export const pause = (paused: boolean) => set({ paused });
+
+const notice = (text: string) => set({ banner: { text, side: 1, kind: 'ability', key: ++bannerKey } });
+
+/** A draw can be asked for once a turn, in a match under way. */
+export function canDraw() {
+  const { state, online, coach, replay, offer, offered } = get();
+  return !!state && state.phase === 'play' && !coach && !replay && online?.side !== null && offer === null && offered !== state.turn;
+}
+
+export function offerDraw() {
+  if (!canDraw()) return;
+  const { online, state, ctx } = get();
+  set({ offered: state!.turn, paused: false });
+  if (online) {
+    set({ offer: 'mine' });
+    return send({ t: 'draw', match: online.match, accept: true });
+  }
+  if (botTakesDraw(ctx, state!, 1)) conclude(null);
+  else notice('Draw declined');
+}
+
+export function answerDraw(accept: boolean) {
+  const { online } = get();
+  if (!online) return;
+  set({ offer: null });
+  send({ t: 'draw', match: online.match, accept });
+}
+
+/** Give the match up and stay for the verdict. */
+export function forfeit() {
+  const { online, state } = get();
+  if (!state || state.phase === 'over') return;
+  set({ paused: false });
+  if (online) return send({ t: 'resign', match: online.match });
+  set({ gaveUp: true });
+  conclude(1);
+}
+
+/** End a match against the computer here and now: a draw, or your surrender. */
+function conclude(winner: Side | null) {
+  session++; // whatever the computer was in the middle of stops here
+  cancelIntro();
+  stopClock();
+  const state: GameState = { ...get().state!, phase: 'over', winner };
+  set({ state, shown: state, busy: false, selection: null, forecast: null, pinned: null, clock: null, ending: false, swapping: false, paused: false, drag: null, banner: null, duel: null });
+  refresh();
+}
+
 /** Watching: you may look at anything but touch nothing. */
 const watching = () => get().online?.side === null;
 
@@ -453,7 +512,7 @@ export function say(text: string) {
   if (online && text.trim()) send({ t: 'chat', match: online.match, text });
 }
 
-function fromServer(msg: Extract<ServerMessage, { t: 'start' | 'watching' | 'action' | 'resync' | 'over' | 'chat' | 'rematch' }>) {
+function fromServer(msg: Extract<ServerMessage, { t: 'start' | 'watching' | 'action' | 'resync' | 'over' | 'chat' | 'rematch' | 'draw' }>) {
   const { online } = get();
   if (msg.t === 'start' || msg.t === 'watching') {
     const side = msg.t === 'start' ? msg.side : null;
@@ -467,6 +526,11 @@ function fromServer(msg: Extract<ServerMessage, { t: 'start' | 'watching' | 'act
   if (!online || msg.match !== online.match) return;
   if (msg.t === 'chat') return set({ chat: [...get().chat, viewed(msg.line)].slice(-60) }); // never waits for animations
   if (msg.t === 'rematch') return set({ online: { ...online, rematch: msg.state } });
+  if (msg.t === 'draw') {
+    if (msg.state === 'offered') return set({ offer: 'theirs' });
+    set({ offer: null });
+    return notice('Draw declined');
+  }
   const mine = session;
   if (msg.t === 'resync')
     return void inLane(async () => {
@@ -495,7 +559,7 @@ function fromServer(msg: Extract<ServerMessage, { t: 'start' | 'watching' | 'act
     const now = get();
     if (mine !== session || !now.online || !now.state) return;
     stopClock();
-    const winner: Side = flipped() ? (msg.winner === 0 ? 1 : 0) : msg.winner;
+    const winner: Side | null = msg.winner !== null && flipped() ? (msg.winner === 0 ? 1 : 0) : msg.winner;
     const mmr: [number, number] = flipped() ? [msg.mmr[1], msg.mmr[0]] : msg.mmr;
     const state: GameState = { ...now.state, phase: 'over', winner };
     set({
@@ -505,6 +569,8 @@ function fromServer(msg: Extract<ServerMessage, { t: 'start' | 'watching' | 'act
       selection: null,
       clock: null,
       ending: false,
+      paused: false,
+      offer: null,
       online: { ...now.online, mmr, ended: { reason: msg.reason, delta: mmr[0] - now.online.mmr[0], gain: msg.gain } },
     });
     refresh();
@@ -646,7 +712,7 @@ function startClock() {
       if (clock !== null) set({ clock: null });
     }
     const app = useApp.getState();
-    if (busy || (!online && (document.hidden || app.settingsOpen || app.tutorialOpen))) return;
+    if (busy || (!online && (document.hidden || app.settingsOpen || app.tutorialOpen || get().paused))) return;
     const before = left;
     left -= passed;
     if (left <= 0) {
@@ -707,6 +773,7 @@ async function enemyTurn(pause = BEAT) {
     if (mine !== session || !state || state.phase === 'over' || state.active !== 1) return;
     set({ busy: true });
     await wait(guard ? BEAT : pause);
+    while (get().paused && mine === session) await wait(200);
     if (mine !== session) return;
     const actions = guard > 40 ? [{ type: 'endTurn' } as Action] : chooseActions(ctx, state, useApp.getState().difficulty);
     await perform(actions, BEAT / 2); // a step, a breath, then the blow
@@ -1099,7 +1166,7 @@ export function startDrag(cardId: string, king: boolean, x: number, y: number, t
 
 /** Is the pointer on the Swap button, or near enough to mean it? */
 function onSwap(x: number, y: number) {
-  const r = document.querySelector('.commands .swap')?.getBoundingClientRect();
+  const r = document.querySelector('.tray .swap')?.getBoundingClientRect();
   return !!r && x > r.left - 28 && x < r.right + 28 && y > r.top - 12 && y < r.bottom + 40;
 }
 

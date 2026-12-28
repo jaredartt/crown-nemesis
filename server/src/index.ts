@@ -4,7 +4,7 @@
  * server checks every move and decides who won.
  */
 import { DurableObject } from 'cloudflare:workers';
-import { chooseActions, randomDeck } from '../../src/engine/ai';
+import { botTakesDraw, chooseActions, randomDeck } from '../../src/engine/ai';
 import { apply, newGame } from '../../src/engine/game';
 import type { Action, GameEvent, GameState, Side } from '../../src/engine/types';
 import { BOT_SHARE, BOT_WAIT_MS, PLACEMENTS, START, botName, botStyle, mmrOf, rate, type Skill } from '../../src/net/mmr';
@@ -125,6 +125,7 @@ interface Match {
   casual?: boolean; // informal: it pays as usual but moves no MMR and counts towards no rank
   deadline: number;
   away: [number, number]; // when each player vanished, 0 while connected
+  offer?: { side: Side; turn: number; open: boolean }; // the last draw asked for
 }
 
 type PlayerRow = {
@@ -435,6 +436,7 @@ export class Hub extends DurableObject<Env> {
         this.save(match);
         this.sit(ws, { name: row!.key, match: match.id, room: match.id, side });
         this.send(ws, { t: 'start', side, ...match.setup, chat: match.chat });
+        if (match.offer?.open && match.offer.side !== side) this.send(ws, { t: 'draw', match: match.id, state: 'offered' });
       }
       return;
     }
@@ -500,6 +502,12 @@ export class Hub extends DurableObject<Env> {
     if (msg.t === 'decline') return this.decline(seat.name, String(msg.name).toLowerCase());
     if (msg.t === 'chat') return this.say(seat, String(msg.match), String(msg.text));
     if (msg.t === 'rematch') return this.rematch(ws, seat, String(msg.match), msg.deck, String(msg.version));
+
+    if (msg.t === 'draw') {
+      const match = this.match(String(msg.match));
+      if (!match || seat.match !== match.id || seat.side === undefined) return this.send(ws, { t: 'error', code: 'gone', message: 'That match has ended.' });
+      return this.draw(ws, match, seat.side, msg.accept === true);
+    }
 
     if (msg.t === 'action' || msg.t === 'resign') {
       const match = this.match(String(msg.match));
@@ -729,11 +737,48 @@ export class Hub extends DurableObject<Env> {
     return step.events;
   }
 
-  private finish(m: Match, winner: Side, reason: OverReason) {
+  /** A draw takes both: the first to ask makes an offer, and the other's yes ends the match. */
+  private draw(ws: WebSocket, m: Match, side: Side, yes: boolean) {
+    const game = this.game(m);
+    const seats = (s: Side) => this.sockets((x) => x.match === m.id && x.side === s);
+    const { offer } = m;
+    if (offer?.open && offer.side !== side) {
+      if (yes) return this.finish(m, null, 'draw');
+      offer.open = false;
+      this.save(m);
+      for (const other of seats(offer.side)) this.send(other, { t: 'draw', match: m.id, state: 'declined' });
+      return;
+    }
+    // one offer of your own a turn
+    if (!yes || game.phase !== 'play' || (offer?.side === side && offer.turn === game.turn)) return;
+    if (m.bot) {
+      if (botTakesDraw(rulesOf(m), game, m.bot.side)) return this.finish(m, null, 'draw');
+      m.offer = { side, turn: game.turn, open: false };
+      this.save(m);
+      return this.send(ws, { t: 'draw', match: m.id, state: 'declined' });
+    }
+    m.offer = { side, turn: game.turn, open: true };
+    this.save(m);
+    for (const other of seats(side === 0 ? 1 : 0)) this.send(other, { t: 'draw', match: m.id, state: 'offered' });
+  }
+
+  private finish(m: Match, winner: Side | null, reason: OverReason) {
     const sql = this.ctx.storage.sql;
     // both are rated on what each was before the match
     const rows = m.players.map((k) => this.player(k));
     if (m.friendly) return this.close(m, winner, reason, m.setup.mmr, []);
+    if (winner === null) {
+      // nobody's MMR or record moves, and both are paid as for a loss
+      const { rewards } = this.config();
+      const played = m.setup.actions.length >= PLAYED;
+      const gains = rows.map((r) => {
+        if (!r) return undefined;
+        const { purse, gain } = award(purseOf(r), rewards, false, played, Date.now());
+        sql.exec('UPDATE players SET season = ?, xp = ?, crowns = ?, day = ?, today = ? WHERE key = ?', purse.season, purse.xp, purse.crowns, purse.day, purse.today, r.key);
+        return gain;
+      });
+      return this.close(m, winner, reason, m.setup.mmr, gains);
+    }
     const skills = rows.map((r, i) => (i === m.bot?.side ? m.bot.skill : { mu: r.mu, sigma: r.sigma }));
     const rated = skills.map((s, i) => rate(s, skills[1 - i], i === winner, m.bot ? BOT_SHARE : 1));
     const { rewards } = this.config();
@@ -762,7 +807,7 @@ export class Hub extends DurableObject<Env> {
   }
 
   /** Put a finished match away: file its recording and tell everyone in it. */
-  private close(m: Match, winner: Side, reason: OverReason, mmr: [number, number], gains: (Gain | undefined)[]) {
+  private close(m: Match, winner: Side | null, reason: OverReason, mmr: [number, number], gains: (Gain | undefined)[]) {
     this.file(m, winner, reason);
     this.ctx.storage.sql.exec('DELETE FROM matches WHERE id = ?', m.id);
     this.games.delete(m.id);
@@ -846,7 +891,7 @@ export class Hub extends DurableObject<Env> {
   }
 
   /** Keep a finished match for both players' histories, and drop what is now too old for either. */
-  private file(m: Match, winner: Side, reason: OverReason) {
+  private file(m: Match, winner: Side | null, reason: OverReason) {
     const sql = this.ctx.storage.sql;
     const game = this.game(m);
     const opening = sql.exec<{ data: string }>('SELECT data FROM frames WHERE match = ? AND n = -1', m.id).toArray()[0];

@@ -237,3 +237,11 @@ export function randomDeck(ctx: Ctx, rand: () => number = Math.random): DeckList
   take(() => true, size);
   return { kingId: kings[Math.floor(rand() * kings.length)].id, cards: picked };
 }
+
+/** Whether the computer says yes to a draw: only when it is the one behind. */
+export function botTakesDraw(ctx: Ctx, s: GameState, side: Side): boolean {
+  // how much of its king is left, and what else it has standing: kings do not all start with the same health
+  const worth = (owner: Side) =>
+    s.units.filter((u) => u.owner === owner).reduce((sum, u) => sum + (cardOf(ctx, u).type === 'king' ? (100 * u.life) / cardOf(ctx, u).life : u.life / 4), 0);
+  return worth(side) < worth(side === 0 ? 1 : 0);
+}

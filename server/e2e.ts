@@ -177,6 +177,36 @@ async function main() {
   const gave = await p[1].next('over');
   check(gave.reason === 'resign' && gave.winner === 1, 'resigning ends the match');
 
+  // a draw: offered, turned down, offered by the other and taken
+  for (const c of p) c.inbox.length = 0;
+  p[0].send({ t: 'queue', deck: randomDeck(ONLINE_CTX), version: CARDS_VERSION });
+  await p[0].next('queued');
+  p[1].send({ t: 'queue', deck: randomDeck(ONLINE_CTX), version: CARDS_VERSION });
+  const even = [await p[0].next('start'), await p[1].next('start')];
+  for (const c of p) c.inbox.length = 0; // the match before may still have been signing off
+  const table = onBoard(ONLINE_CTX, even[0].board);
+  let at = newGame(table, even[0].decks, even[0].seed).state;
+  for (let n = 0; n < 2; n++) {
+    const who: Side = at.active;
+    const action = { type: 'placeKing' as const, x: 1 };
+    at = apply(table, at, action).state;
+    p[who].send({ t: 'action', match: even[0].match, n, action });
+    await p[who === 0 ? 1 : 0].next('action');
+  }
+  p[0].send({ t: 'draw', match: even[0].match, accept: true });
+  check((await p[1].next('draw')).state === 'offered', 'the rival hears a draw was offered');
+  p[1].send({ t: 'draw', match: even[0].match, accept: false });
+  check((await p[0].next('draw')).state === 'declined', 'and can turn it down');
+  p[0].send({ t: 'draw', match: even[0].match, accept: true });
+  await new Promise((ok) => setTimeout(ok, 300));
+  check(!p[1].inbox.some((m) => m.t === 'draw'), 'only one offer a turn');
+  p[1].send({ t: 'draw', match: even[0].match, accept: true });
+  await p[0].next('draw');
+  p[0].send({ t: 'draw', match: even[0].match, accept: true });
+  const tied = [await p[0].next('over'), await p[1].next('over')];
+  check(tied[0].winner === null && tied[0].reason === 'draw', 'a draw both want ends the match');
+  check(tied[0].mmr.join() === even[0].mmr.join() && tied[1].gain, 'a draw moves no MMR and pays both');
+
   // informal: found like a ranked match, pays as usual, and moves no MMR
   for (const c of p) c.inbox.length = 0;
   p[0].send({ t: 'queue', deck: randomDeck(ONLINE_CTX), version: CARDS_VERSION, casual: true });
