@@ -10,6 +10,11 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.34',
+    date: '2026-12-28',
+    notes: ['The white island is now the only map. The green one is gone, so there is less to download.', 'The Easy, Normal and Hard buttons show their names inside again.'],
+  },
+  {
     version: '0.33',
     date: '2026-12-28',
     notes: ['Your profile on the main menu lines up with the top of the game’s name.'],

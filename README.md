@@ -35,7 +35,7 @@ npm run build    # static site in dist/
 
 ## Editing cards
 
-**Workshop** (the hammer beside Settings, shown only to the player named `jaredartt`) edits every card: name, type, stats, art, traits, and its ability or passive, built from *when / who / if / does* pills. Nothing about a card is hard-coded, down to the effect it shows in battle; `src/data/cards.ts` is plain data. The **Rules** tab holds the rule numbers and status effects, **Board** the map (the green island or the all-white one), the battlefield's size and how many tiles are blocked, **Effects** which of the 284 animations plays for healing, each status, each card's ability and each moment of a match (cards and statuses also have the same choice on their own pages), and **Season** the level rewards. Board, Effects and Season apply to everyone when saved while signed in as `jaredartt`. **Bots** trains the computer: it plays itself on your own device (nothing goes to the server) and you can put what it learns to use for everyone.
+**Workshop** (the hammer beside Settings, shown only to the player named `jaredartt`) edits every card: name, type, stats, art, traits, and its ability or passive, built from *when / who / if / does* pills. Nothing about a card is hard-coded, down to the effect it shows in battle; `src/data/cards.ts` is plain data. The **Rules** tab holds the rule numbers and status effects, **Board** the battlefield's size and how many tiles are blocked, **Effects** which of the 284 animations plays for healing, each status, each card's ability and each moment of a match (cards and statuses also have the same choice on their own pages), and **Season** the level rewards. Board, Effects and Season apply to everyone when saved while signed in as `jaredartt`. **Bots** trains the computer: it plays itself on your own device (nothing goes to the server) and you can put what it learns to use for everyone.
 
 Edits are saved in your browser only. Use **Export** and **Import** to move them between devices, or copy them into `src/data/cards.ts` to change the game for everyone.
 
@@ -85,15 +85,14 @@ The buttons appear once their public ids are set in both `.env.production` (`VIT
 | `src/scene/` | three.js board, cards, camera, sky and animations |
 | `src/audio/` | Music and sound effects |
 | `src/ui/` | React screens and HUD |
-| `blender/` | Python scripts that build the scenery and render art for summoned cards |
+| `blender/` | Python scripts that render art for summoned cards |
 | `scripts/` | Image processing for card art |
 
 ## Art pipeline
 
-The finished images and models are committed in `public/`, so none of this is needed to build the game.
+The finished images are committed in `public/`, so none of this is needed to build the game.
 
 ```bash
-blender --background --factory-startup --python blender/build_kit.py
 blender --background --factory-startup --python blender/render_cards.py
 node scripts/compose-renders.mjs
 ```
@@ -107,7 +106,6 @@ node scripts/compose-renders.mjs
 ## Credits
 
 - Character art: the Crown Nemesis project. All rights reserved; not for reuse.
-- Scenery models: [Nature Kit by Kenney](https://kenney.nl/assets/nature-kit), CC0 (`blender/kit/LICENSE-kenney-nature-kit.txt`)
 - Sky photographs and lighting: [Poly Haven](https://polyhaven.com), CC0 (Kloofendal 48d, Belfast Sunset, Qwantani Night, Kloppenheim 06)
 - Menu music, all by RandomMind, CC0: [The Old Tower Inn](https://opengameart.org/content/medieval-the-old-tower-inn), [The Bard's Tale](https://opengameart.org/content/medieval-the-bards-tale), [Minstrel Dance](https://opengameart.org/content/medieval-minstrel-dance), [Market Day](https://opengameart.org/content/medieval-market-day), [King's Feast](https://opengameart.org/content/medieval-kings-feast)
 - Battle music, all CC0: [Heartfelt Battle](https://opengameart.org/content/heartfelt-battle-loopable-fantasy-stringspianohorn) by request, [Medieval: Battle](https://opengameart.org/content/medieval-battle) by RandomMind, [Battle Theme A](https://opengameart.org/content/battle-theme-a) by cynicmusic, [A Knight's Challenge](https://opengameart.org/content/a-knights-challenge) by Umplix, [Determined Pursuit](https://opengameart.org/content/determined-pursuit-epic-orchestra-loop) by Emma_MA
@@ -115,7 +113,7 @@ node scripts/compose-renders.mjs
 - Sound effects: [50 RPG sound effects](https://opengameart.org/content/50-rpg-sound-effects) and [Interface Sounds](https://opengameart.org/content/interface-sounds) by Kenney, CC0
 - Battle effects: the CC0 sample effects from the [Effekseer](https://effekseer.github.io/en/contribute.html) project, by the Effekseer team, tktk, MAGICALxSPIRAL, AndrewFM, NextSoft, Pierre, Suzuki and HATO, most of them via [effekseer-sample-effects](https://github.com/mrxz/effekseer-sample-effects) (`public/effects/`, listed in `src/data/effects.ts`)
 - Effect player: [EffekseerForWebGL](https://github.com/effekseer/EffekseerForWebGL), MIT (`public/effekseer/LICENSE.txt`)
-- Waterfalls are coloured after the Nature Kit's and moved by a shader
+- Waterfalls are coloured after [Kenney's Nature Kit](https://kenney.nl/assets/nature-kit) and moved by a shader
 - Surface textures: [Poly Haven](https://polyhaven.com), CC0 (`public/surface/`)
 - Icons: [Tabler Icons](https://tabler.io/icons), MIT
 - Fonts: Cinzel and Lexend, SIL Open Font License

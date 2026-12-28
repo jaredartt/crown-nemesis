@@ -56,14 +56,6 @@ const decalGeo = new THREE.PlaneGeometry(0.96, 0.96).rotateX(-Math.PI / 2);
 // highlights fill their whole square, so neighbours touch and read as one area
 const markGeo = new THREE.PlaneGeometry(TILE, TILE).rotateX(-Math.PI / 2);
 
-export function makeTile(color: string, rand: Dice) {
-  const shade = new THREE.Color(color).offsetHSL(rand.range(-0.01, 0.01), 0, rand.range(-0.028, 0.022));
-  const tile = new THREE.Mesh(stoneSlab(rand), new THREE.MeshStandardMaterial({ color: shade, roughness: 0.95, flatShading: true }));
-  tile.position.y = -0.065; // its top lands at 0
-  tile.receiveShadow = true;
-  return tile;
-}
-
 const paintMark = (canvas: HTMLCanvasElement) => {
   const g = canvas.getContext('2d')!;
   const s = canvas.width;
@@ -96,16 +88,10 @@ export const MARKS: Record<MarkKind, { color: string; opacity: number }> = {
   foe: { color: '#1f6bff', opacity: 0.46 },
   attack: { color: '#f5102f', opacity: 0.62 },
   reach: { color: '#ff1f40', opacity: 0.46 },
-  heal: { color: '#3ee0a0', opacity: 0.56 },
-  summon: { color: '#ffffff', opacity: 0.55 },
-  danger: { color: '#a1348f', opacity: 0.38 },
-  selected: { color: '#ffd874', opacity: 0.55 },
-};
-/** On the white board, white and pale marks would vanish, so these are deeper. */
-export const WHITE_MARKS: typeof MARKS = {
-  ...MARKS,
-  summon: { color: '#4a5da8', opacity: 0.5 },
+  // these are deep, so that they show on the white board
   heal: { color: '#12b877', opacity: 0.56 },
+  summon: { color: '#4a5da8', opacity: 0.5 },
+  danger: { color: '#a1348f', opacity: 0.38 },
   selected: { color: '#f2ae1c', opacity: 0.56 },
 };
 

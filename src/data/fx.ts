@@ -110,7 +110,6 @@ export const SLOTS = [
   { key: 'ability', label: 'Any ability starts', group: 'Every ability', def: 'Pierre02_Benediction' },
   { key: 'link', label: 'An ability flies to its targets', group: 'Every ability', def: 'tktk01_Light2' },
   { key: 'item', label: 'Item hits its target', group: 'Every ability', def: 'NextSoft01_MagicTornade' },
-  { key: 'torch', label: 'Torch flames', group: 'The island', def: 'NextSoft01_MagicFire1' },
   { key: 'air', label: 'In the air over the board', group: 'The island', def: '' },
 ] as const satisfies readonly Slot[];
 

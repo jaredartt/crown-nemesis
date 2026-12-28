@@ -23,7 +23,7 @@ A change the owner asks for is meant to end up live. If this session works on a 
 ## What the owner wants
 
 - Every published change gets a version: add the next 0.x entry at the top of `src/data/changelog.ts`, in plain words. Settings shows it under Updates. No 1.0 until the owner says the game is finished.
-- There are two maps, the island (`island.ts`) and the all-white one (`white.ts`), chosen in Workshop → Board for everyone. A change to the board or the scenery has to work on both. Both have one banner at each corner (yours near, the rival's far); only the island's carry torches. The white map's grass and drifting leaves (`meadow.ts`) are scenery, not particle effects.
+- There is one map, the all-white floating island (`island.ts`). The old green one was deleted in 0.34 at the owner's wish. It has one banner at each corner (yours near, the rival's far); its grass and drifting leaves (`meadow.ts`) are scenery, not particle effects.
 - Minimalist, professional, competitive look. Smooth ease-out motion. 2D cards standing in a 3D world.
 - White and near-black with a blue accent, rhomboid shapes. Titles in Cinzel 500, text in Lexend 400, Tabler icons.
 - Low-poly scenery, not smoothed high-poly.
@@ -53,6 +53,6 @@ A change the owner asks for is meant to end up live. If this session works on a 
 - A player is never interrupted mid-match, by an update or anything else.
 - The Workshop button only shows to the player named `jaredartt`.
 - `public/` holds the finished art and models. The original drawings are not in this repository.
-- `blender/` rebuilds the scenery and needs Blender. It is not needed to build the game.
+- `blender/` renders card drawings and needs Blender. It is not needed to build the game.
 - When changing the shape of saved data, raise `DATA_VERSION` and migrate in `src/store/migrate.ts`.
 - If graphify is installed (`~/.local/bin/graphify`), ask the code map before searching by hand: `graphify query "…"` or `graphify affected "name"`, and run `graphify update .` after changing code. The map lives in `graphify-out/`, which is not committed.

@@ -11,16 +11,12 @@ export interface Board {
   obstacles: number; // percent of the tiles with rocks on them, two rocks at most
 }
 
-/** How the island looks: the green one, or all white. */
-export type MapStyle = 'classic' | 'white';
-
 export interface Reward {
   level: number;
   crowns: number;
 }
 
 export interface GameConfig extends Board {
-  map: MapStyle;
   rewards: Reward[];
   fx: Record<string, string>; // the effect each moment of a match plays, where it isn't the usual one
   bot: Record<string, number>; // what training has changed about the computer's priorities
@@ -33,7 +29,6 @@ export const DEFAULT_CONFIG: GameConfig = {
   width: 4,
   height: 5,
   obstacles: 12,
-  map: 'classic',
   fx: {},
   bot: {},
   rewards: [
@@ -59,7 +54,6 @@ export function cleanConfig(raw: unknown): GameConfig {
     width: num(c.width, LIMITS.width, DEFAULT_CONFIG.width),
     height: num(c.height, LIMITS.height, DEFAULT_CONFIG.height),
     obstacles: num(c.obstacles, LIMITS.obstacles, DEFAULT_CONFIG.obstacles),
-    map: c.map === 'white' ? 'white' : 'classic',
     fx: Object.fromEntries(
       Object.entries(c.fx ?? {})
         .filter(([k, v]) => /^[A-Za-z0-9:_-]{1,48}$/.test(k) && typeof v === 'string' && /^[A-Za-z0-9_]{1,60}$/.test(v))

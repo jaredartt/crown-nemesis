@@ -5,16 +5,12 @@
  */
 import * as THREE from 'three';
 
-export type Surface = 'grass' | 'stone' | 'earth' | 'leaves' | 'bark' | 'fabric';
+export type Surface = 'bark' | 'fabric';
 
 const SIZE = 256;
 
 /** Scale: how many times the tile repeats per world unit. Strength: how far it shifts the colour. */
 const LOOK: Record<Surface, { scale: number; strength: number }> = {
-  grass: { scale: 0.55, strength: 0.55 },
-  stone: { scale: 0.7, strength: 0.42 },
-  earth: { scale: 0.45, strength: 0.6 },
-  leaves: { scale: 1.5, strength: 0.5 },
   bark: { scale: 1.6, strength: 0.55 },
   fabric: { scale: 2.6, strength: 0.3 },
 };
@@ -51,57 +47,7 @@ function noise(g: CanvasRenderingContext2D, rand: () => number, octaves: [cells:
   g.putImageData(image, 0, 0);
 }
 
-/** Many small dabs of light and shade, repeated across the edges. */
-function dabs(g: CanvasRenderingContext2D, rand: () => number, count: number, draw: (size: number) => void) {
-  for (let i = 0; i < count; i++) {
-    const x = rand() * SIZE;
-    const y = rand() * SIZE;
-    const size = rand();
-    const angle = (rand() - 0.5) * Math.PI;
-    g.fillStyle = g.strokeStyle = rand() < 0.5 ? 'rgba(255,255,255,.28)' : 'rgba(0,0,0,.24)';
-    for (const dx of [-SIZE, 0, SIZE])
-      for (const dy of [-SIZE, 0, SIZE]) {
-        g.save();
-        g.translate(x + dx, y + dy);
-        g.rotate(angle);
-        draw(size);
-        g.restore();
-      }
-  }
-}
-
 const PAINT: Record<Surface, (g: CanvasRenderingContext2D, rand: () => number) => void> = {
-  grass(g, rand) {
-    noise(g, rand, [[4, 0.34], [11, 0.2], [40, 0.12]]);
-    g.lineCap = 'round';
-    dabs(g, rand, 420, (size) => {
-      g.lineWidth = 1.6;
-      g.beginPath();
-      g.moveTo(0, 0);
-      g.lineTo(0, -4 - size * 7);
-      g.stroke();
-    });
-  },
-  stone(g, rand) {
-    noise(g, rand, [[3, 0.3], [9, 0.18], [64, 0.16]]);
-    dabs(g, rand, 260, (size) => g.fillRect(0, 0, 1 + size * 2.5, 1 + size * 2));
-  },
-  earth(g, rand) {
-    noise(g, rand, [[3, 0.4], [8, 0.22], [40, 0.18]], 3); // stretched into strata
-    dabs(g, rand, 130, (size) => {
-      g.beginPath();
-      g.ellipse(0, 0, 2 + size * 6, 1.5 + size * 3, 0, 0, Math.PI * 2);
-      g.fill();
-    });
-  },
-  leaves(g, rand) {
-    noise(g, rand, [[5, 0.25], [16, 0.14]]);
-    dabs(g, rand, 300, (size) => {
-      g.beginPath();
-      g.ellipse(0, 0, 4 + size * 7, 2 + size * 3.5, 0, 0, Math.PI * 2);
-      g.fill();
-    });
-  },
   bark(g, rand) {
     noise(g, rand, [[14, 0.42], [40, 0.24]], 0.18); // long vertical grain
   },
@@ -118,10 +64,6 @@ const PAINT: Record<Surface, (g: CanvasRenderingContext2D, rand: () => number) =
 
 /** How deeply each surface's normal map bites, and how many times it repeats per world unit. */
 const RELIEF: Record<Surface, { scale: number; depth: number }> = {
-  grass: { scale: 0.75, depth: 0.9 },
-  stone: { scale: 0.6, depth: 0.55 },
-  earth: { scale: 0.45, depth: 1 },
-  leaves: { scale: 1.6, depth: 0.7 },
   bark: { scale: 1.8, depth: 0.9 },
   fabric: { scale: 3, depth: 0.5 },
 };
@@ -165,13 +107,6 @@ function texture(kind: Surface) {
     textures.set(kind, tex);
   }
   return tex;
-}
-
-/** Which texture a scenery material wears, by the names build_kit.py and island.ts give them. */
-export function surfaceOf(material: string): Surface | undefined {
-  if (material.startsWith('kit_leafs')) return 'leaves';
-  if (material.startsWith('kit_wood')) return 'bark';
-  if (/^kit_(stone|dirt|_defaultMat)/.test(material)) return 'stone';
 }
 
 export function detailUniforms(kind: Surface) {

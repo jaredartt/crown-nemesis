@@ -130,7 +130,7 @@ export class Sky {
   private envAt = { key: '', mix: 0, time: 0 };
   private fancy = true;
   private spread = 1; // how much wider than usual the island is
-  /** 0 in daylight, 1 in the dead of night: the torches follow it. */
+  /** 0 in daylight, 1 in the dead of night: the white of the scenery follows it. */
   night = 0;
   /** The direction and colour of the sun or moon, for materials that light themselves. */
   readonly sunDirection = new THREE.Vector3(0, 1, 0);
@@ -194,13 +194,16 @@ export class Sky {
     if (!on) this.scene.environment = null;
   }
 
-  async load() {
+  async load(onProgress: (k: number) => void = () => {}) {
+    let done = 0;
+    const step = () => onProgress(++done / (NAMES.length + Object.keys(LOOKS).length));
     const hdrLoader = new RGBELoader();
     const lighting = Promise.all(
       NAMES.map(async (name) => {
         const texture = await hdrLoader.loadAsync(`sky/${name}.hdr`);
         texture.wrapS = THREE.RepeatWrapping;
         this.hdr[name] = texture;
+        step();
       }),
     );
     const loader = new THREE.TextureLoader();
@@ -212,6 +215,7 @@ export class Sky {
         texture.generateMipmaps = false;
         texture.minFilter = THREE.LinearFilter;
         this.textures[name] = texture;
+        step();
       }),
     );
     await lighting;

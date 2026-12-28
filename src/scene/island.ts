@@ -1,19 +1,22 @@
 /**
- * The floating island, built to fit whatever board is being played: rock and earth below, a paved
- * dais for the tiles, banners, and a scatter of kit scenery and waterfalls that differs every match.
+ * The floating island, built to fit whatever board is being played: plain white shapes, falling water,
+ * a banner at each corner, grass and drifting leaves, and a scatter that differs every match.
  */
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { glowTexture } from './atmosphere';
-import { glowing } from './glow';
+import { glowing, shading } from './glow';
+import { grass, leaves } from './meadow';
 import { TILE } from './meshes';
-import { instanced, modelSize, type Placement } from './models';
+import { boulder, porcelain, STONE } from './porcelain';
 import { dice, type Dice } from './random';
 import type { Surface } from './surface';
 import { banks, mist, pool, spout, waterfall, waterNight, waterTime } from './water';
 import { dress } from './wind';
 
 const GROUND = -0.3;
+const NEAR = '#86a8ff';
+const FAR = '#ff93a3';
 
 const solid = (colour: string, surface?: Surface, extra: THREE.MeshStandardMaterialParameters = {}) =>
   dress(new THREE.MeshStandardMaterial({ color: colour, roughness: 0.9, ...extra }), undefined, surface);
@@ -65,27 +68,6 @@ export function slab(edge: THREE.Vector2[], top: number, bottom: number, wide: n
   return geometry;
 }
 
-/** Rock and earth in layers, hanging in the air. */
-function rock(hw: number, hd: number, rand: Dice, square?: number, lumpy?: number) {
-  const edge = outline(hw, hd, rand, 56, square, lumpy);
-  const group = new THREE.Group();
-  const layer = (colour: string, surface: Surface, top: number, bottom: number, wide: number, narrow: number, rough = 0) =>
-    group.add(mesh(slab(edge, top, bottom, wide, narrow, rand, rough), solid(colour, surface, { vertexColors: true, flatShading: true })));
-  layer('#93a886', 'grass', GROUND, -0.62, 1, 0.995);
-  layer('#8c6d66', 'earth', -0.6, -0.95, 0.975, 0.965);
-  layer('#6f555a', 'earth', -0.93, -2.1, 0.95, 0.72, 0.16);
-  layer('#54424d', 'earth', -2.05, -3.5, 0.7, 0.3, 0.3);
-  // fangs of rock under it all
-  const fang = solid('#54424d', 'earth', { flatShading: true });
-  for (let i = 0; i < 11; i++) {
-    const long = rand.range(0.6, 2.2);
-    const cone = mesh(new THREE.ConeGeometry(rand.range(0.22, 0.6), long, 6), fang, rand.range(-0.5, 0.5) * hw, -2.6 - long / 2, rand.range(-0.5, 0.5) * hd);
-    cone.rotation.x = Math.PI;
-    group.add(cone);
-  }
-  return { group, edge };
-}
-
 /** The point on the edge lying in a direction, and which way is outwards there. */
 export function rim(edge: THREE.Vector2[], angle: number) {
   const i = Math.round((((angle / (Math.PI * 2)) % 1) + 1) * edge.length) % edge.length;
@@ -95,8 +77,8 @@ export function rim(edge: THREE.Vector2[], angle: number) {
   return { point: edge[i].clone(), out };
 }
 
-/** A pole with its cloth. `bowl` is the dish on top that the fire burns in. */
-export function banner(x: number, z: number, colour: string, bowl = true) {
+/** A pole with its cloth. */
+export function banner(x: number, z: number, colour: string) {
   const group = new THREE.Group();
   const wood = solid('#4a3c48', 'bark');
   group.add(
@@ -104,8 +86,7 @@ export function banner(x: number, z: number, colour: string, bowl = true) {
     mesh(new THREE.BoxGeometry(0.62, 0.05, 0.07), wood, x, 1.18, z + 0.07),
   );
   const gilt = solid('#e3c171', undefined, { metalness: 0.4, roughness: 0.35, emissive: '#3a2a08' });
-  if (bowl) group.add(mesh(new THREE.CylinderGeometry(0.115, 0.055, 0.13, 8), wood, x, 1.3, z), mesh(new THREE.CylinderGeometry(0.135, 0.135, 0.035, 8), gilt, x, 1.375, z));
-  else group.add(mesh(new THREE.OctahedronGeometry(0.075), gilt, x, 1.29, z));
+  group.add(mesh(new THREE.OctahedronGeometry(0.075), gilt, x, 1.29, z));
   // the cloth is built where it hangs, so no two ripple alike
   const cloth = new THREE.PlaneGeometry(0.52, 1, 8, 14);
   const crest = new THREE.PlaneGeometry(0.14, 0.14, 4, 4).rotateZ(Math.PI / 4);
@@ -152,8 +133,6 @@ export function falls(width: number, height: number, snug: boolean, rand: Dice) 
 
 export interface Island {
   group: THREE.Group;
-  /** The tops of the banner poles, where the fires burn. */
-  poles: THREE.Vector3[];
   /** How far from the middle anything stands, for the shadow camera. */
   reach: number;
   update: (time: number, night: number) => void;
@@ -167,28 +146,80 @@ export function buildIsland(width: number, height: number, seed: number, snug = 
   const bh = (height * TILE) / 2;
   const hw = bw + (snug ? 0.52 : 1.9);
   const hd = bh + 2.2;
-  // how far out from the board the banners and pillars stand
   const flank = snug ? 0.33 : 0.79;
-  const column = snug ? 0.3 : 1.29;
   const group = new THREE.Group();
   const moving: ((time: number) => void)[] = [];
+  const white = porcelain();
+  const facet = porcelain({ flatShading: true });
+  const rock = porcelain({ flatShading: true, color: STONE });
 
-  const main = snug ? rock(hw, hd, rand, 0.36, 0.45) : rock(hw, hd, rand);
-  group.add(main.group);
+  const add = (geometry: THREE.BufferGeometry, material: THREE.Material, x = 0, y = 0, z = 0, into: THREE.Object3D = group) => {
+    const m = new THREE.Mesh(geometry, material);
+    m.position.set(x, y, z);
+    m.castShadow = m.receiveShadow = true;
+    into.add(m);
+    return m;
+  };
+  /** A small thing that gives off light, lit from inside. */
+  const lamp = (colour: string, strength: number, geometry: THREE.BufferGeometry, x: number, y: number, z: number, into: THREE.Object3D = group) => {
+    const m = new THREE.Mesh(geometry, porcelain({ emissive: colour, emissiveIntensity: 0.55, color: colour, flatShading: true }));
+    m.position.set(x, y, z);
+    into.add(m);
+    glowing(m, colour, strength);
+    return m;
+  };
+  const rhombus = new THREE.OctahedronGeometry(1);
 
-  // the two-step stone dais the tiles sit on, with a gem at each corner
-  group.add(
-    mesh(new RoundedBoxGeometry(bw * 2 + 0.3, 0.16, bh * 2 + 0.5, 2, 0.05), solid('#8f8795', 'stone'), 0, -0.245, 0),
-    mesh(new RoundedBoxGeometry(bw * 2 + 0.1, 0.14, bh * 2 + 0.1, 2, 0.03), solid('#cfc7c4', 'stone'), 0, -0.105, 0),
-  );
-  const gemShape = new THREE.OctahedronGeometry(1).scale(0.1, 0.17, 0.1);
+  /** A pyramid on its head, four sided, so that from above it is a rhombus. */
+  const keel = (w: number, d: number, tall: number, top: number, into: THREE.Object3D) => {
+    const cone = add(new THREE.ConeGeometry(1, 1, 4, 1), facet, 0, top - tall / 2, 0, into);
+    cone.rotation.x = Math.PI;
+    cone.scale.set(w, tall, d);
+  };
+
+  // ───── the island: a clean slab, a line of light, two steps and a point
+
+  const edge = outline(hw, hd, rand, 112, snug ? 0.22 : 0.34, 0);
+  shading(add(slab(edge, GROUND, GROUND - 0.2, 1, 0.99, rand, 0), white));
+  add(slab(edge, GROUND - 0.2, GROUND - 0.29, 0.945, 0.945, rand, 0), white);
+  const seam = add(slab(edge, GROUND - 0.225, GROUND - 0.25, 0.962, 0.962, rand, 0), new THREE.MeshBasicMaterial({ color: '#ffffff', toneMapped: false }));
+  seam.castShadow = false;
+  glowing(seam, '#a9c2ff', 0.5);
+  add(slab(edge, GROUND - 0.29, -1.05, 0.93, 0.84, rand, 0), white);
+  add(slab(edge, -1.16, -1.75, 0.74, 0.55, rand, 0), white);
+  keel(hw * 0.72, hd * 0.72, 2.3, -1.86, group);
+  for (let i = 0; i < 6; i++) {
+    const s = rand.range(0.1, 0.26);
+    const x = rand.range(-0.7, 0.7) * hw;
+    const y = rand.range(-4.2, -2.6);
+    const z = rand.range(-0.4, 0.8) * hd;
+    const shard = add(rhombus, facet, x, y, z);
+    shard.scale.set(s, s * 1.7, s);
+    moving.push((t) => {
+      shard.position.y = y + Math.sin(t * 0.6 + i * 2) * 0.12;
+      shard.rotation.y = t * 0.2 + i;
+    });
+  }
+
+  // ───── the plinth under the board, with a rhombus floating at each corner
+
+  shading(add(new RoundedBoxGeometry(bw * 2 + 0.42, 0.2, bh * 2 + 0.42, 3, 0.035), white, 0, -0.2, 0));
+  // a hair of light framing the field
+  const light = new THREE.MeshBasicMaterial({ color: '#ffffff', toneMapped: false });
+  for (const [w, d, x, z] of [[bw * 2 + 0.24, 0.018, 0, bh + 0.12], [bw * 2 + 0.24, 0.018, 0, -bh - 0.12], [0.018, bh * 2 + 0.24, bw + 0.12, 0], [0.018, bh * 2 + 0.24, -bw - 0.12, 0]]) {
+    const strip = new THREE.Mesh(new THREE.BoxGeometry(w, 0.008, d), light);
+    strip.position.set(x, -0.096, z);
+    group.add(glowing(strip, '#a9c2ff', 0.5));
+  }
   for (const sx of [-1, 1])
     for (const sz of [-1, 1]) {
-      group.add(mesh(new RoundedBoxGeometry(0.24, 0.3, 0.28, 2, 0.05), solid('#8f8795', 'stone'), sx * (bw + 0.13), -0.14, sz * (bh + 0.2)));
-      const colour = sz > 0 ? '#5b86d6' : '#b85a62';
-      const stone = mesh(gemShape, solid(colour, undefined, { emissive: colour, emissiveIntensity: 0.5, roughness: 0.35, flatShading: true }), sx * (bw + 0.13), 0.2, sz * (bh + 0.2));
-      group.add(glowing(stone, colour, 0.55));
+      const gem = lamp(sz > 0 ? NEAR : FAR, 0.6, rhombus, sx * (bw + 0.13), 0.16, sz * (bh + 0.13));
+      gem.scale.set(0.075, 0.13, 0.075);
+      moving.push((t) => (gem.position.y = 0.16 + Math.sin(t * 1.3 + sx + sz * 2) * 0.025));
     }
+
+  // ───── a banner at each corner: yours at the near end, the
+  // rival's at the far one, so that every side of the board shows one of each
 
   const poles: THREE.Vector3[] = [];
   for (const sx of [-1, 1])
@@ -199,99 +230,90 @@ export function buildIsland(width: number, height: number, seed: number, snug = 
       poles.push(new THREE.Vector3(x, 1.39, z));
     }
 
-  // ruined pillars framing the far side
-  for (const [sx, tall] of [[-1, rand.range(0.8, 1.1)], [1, rand.range(0.5, 0.8)]]) {
-    const x = sx * (bw + column);
-    const z = -(bh + rand.range(0.45, 0.65) + (snug ? 0.45 : 0));
-    const capital = mesh(new RoundedBoxGeometry(0.48, 0.12, 0.48, 2, 0.03), solid('#b6aeb8', 'stone'), x, -0.1 + tall, z);
-    capital.rotation.y = rand.range(-0.2, 0.2);
-    group.add(
-      mesh(new RoundedBoxGeometry(0.55, 0.16, 0.55, 2, 0.04), solid('#8f8795', 'stone'), x, -0.22, z),
-      mesh(new THREE.CylinderGeometry(0.17, 0.19, tall, 8), solid('#cfc7c4', 'stone'), x, -0.14 + tall / 2, z),
-      capital,
-    );
-  }
-
-  // ───── water: two falls at the near corners, one beside them on the near edge,
-  // and on a tall screen one over each side, where the screen ends
+  // ───── water
 
   const spray = glowTexture();
-  const places: Placement[] = [];
-  const stay: { x: number; z: number; r: number }[] = [
-    ...poles.map((p) => ({ x: p.x, z: p.z, r: 0.45 })),
-    { x: -(bw + column), z: -(bh + 0.55), r: 0.55 },
-    { x: bw + column, z: -(bh + 0.55), r: 0.55 },
-  ];
-  const place = (name: string, x: number, z: number, tall: number, y = GROUND - 0.01) => places.push({ name, x, y, z, height: tall, turn: rand.range(0, Math.PI * 2) });
-
+  const stay: { x: number; z: number; r: number }[] = poles.map((p) => ({ x: p.x, z: p.z, r: 0.45 }));
+  const shades: { x: number; z: number; wide: number }[] = poles.map((p) => ({ x: p.x, z: p.z, wide: 0.6 }));
+  const pebble = (x: number, z: number, r: number) => {
+    const stone = add(boulder(rand, r), rock, x, GROUND + r * 0.5, z);
+    stone.rotation.set(rand.range(0, 6), rand.range(0, 6), rand.range(0, 6));
+    shades.push({ x, z, wide: r * 3.4 });
+  };
   for (const f of falls(width, height, snug, rand)) {
-    const { point, out } = rim(main.edge, f.angle);
+    const { point, out } = rim(edge, f.angle);
     const fall = waterfall(point, out, f.stream, f.width, GROUND, rand.range(-0.22, 0.22));
     const spray_ = mist(fall.foot, f.width, spray);
     group.add(fall.mesh, spray_.group);
     moving.push(spray_.update);
     for (const p of fall.path.slice(0, 11)) stay.push({ x: p.x, z: p.z, r: f.width * 0.55 });
-    // where it comes from: a pool under an outcrop, or a mouth carved in the dais where there's no room
+    // where it comes from: a pool under an outcrop, or a mouth carved in the plinth where there's no room
     const bed = banks(fall, f.width, rand, !f.spout);
-    if (f.spout) group.add(spout(fall, f.width, GROUND, solid('#a49ca8', 'stone')));
+    if (f.spout) group.add(spout(fall, f.width, GROUND, porcelain()));
     else {
       group.add(pool(fall.spring, bed.radius));
       stay.push({ x: fall.spring.x, z: fall.spring.z, r: bed.radius + 0.2 });
     }
-    for (const s of bed.stones) place('rock_tallA', s.x, s.z, s.r * 1.6);
+    for (const s of bed.stones) pebble(s.x, s.z, s.r);
   }
 
-  // ───── growing things, scattered afresh every match
+  // ───── still shapes behind and beside the board: rocks, trees drawn as simply as can be, obelisks
 
-  const inside = (x: number, z: number, margin: number) =>
-    Math.abs(x / (hw - (snug ? margin * 0.3 : margin))) ** 3.6 + Math.abs(z / (hd - margin)) ** 3.6 < 1;
   const onDais = (x: number, z: number, margin: number) => Math.abs(x) < bw + margin && Math.abs(z) < bh + margin;
-  const free = (x: number, z: number, r: number) => stay.every((s) => Math.hypot(x - s.x, z - s.z) > s.r + r);
-  /** Try random spots until `count` are filled or the island is too crowded. */
-  const scatter = (count: number, r: number, allow: (x: number, z: number) => boolean, put: (x: number, z: number) => void, claim = true) => {
-    for (let tries = 0, done = 0; done < count && tries < count * 30; tries++) {
+  const inside = (x: number, z: number) => Math.abs(x / (hw - (snug ? 0.12 : 0.4))) ** 4.5 + Math.abs(z / (hd - 0.4)) ** 4.5 < 1;
+  const scatter = (count: number, r: number, allow: (x: number, z: number) => boolean, put: (x: number, z: number) => void) => {
+    for (let tries = 0, done = 0; done < count && tries < count * 40; tries++) {
       const x = rand.range(-hw, hw);
       const z = rand.range(-hd, hd);
-      if (!inside(x, z, 0.35) || !allow(x, z) || !free(x, z, r)) continue;
-      if (claim) stay.push({ x, z, r });
+      if (!inside(x, z) || !allow(x, z) || stay.some((s) => Math.hypot(x - s.x, z - s.z) < s.r + r)) continue;
+      stay.push({ x, z, r });
       put(x, z);
       done++;
     }
   };
-  const size = ((bw + 3.3) * hd) / (5.46 * 4.9); // a bigger island grows more
+  const size = ((bw + 3.3) * hd) / (5.46 * 4.9);
+  const behind = (x: number, z: number) => !onDais(x, z, 1.1) && (z < -(bh + 0.5) || (Math.abs(x) > bw + 1.6 && z < bh * 0.3));
 
-  // tall things stay behind and beside the board, so they never hide a card
-  const behind = (x: number, z: number) => !onDais(x, z, 1.35) && (z < -(bh + 0.55) || (Math.abs(x) > bw + 1.9 && z < bh * 0.35));
-  const trees = ['tree_default', 'tree_oak', 'tree_detailed', 'tree_fat', 'tree_thin'];
-  const autumn = ['tree_default_fall', 'tree_oak_fall'];
-  scatter(Math.round(17 * size), 0.34, behind, (x, z) =>
-    place(rand.next() < 0.18 ? rand.pick(autumn) : rand.pick(trees), x, z, rand.range(0.9, 1.5) + (z < -(bh + 1) ? rand.range(0, 0.55) : 0)),
-  );
-  // the large rocks are three times as wide as they are tall, so they are kept low
-  scatter(Math.round(9 * size), 0.26, (x, z) => !onDais(x, z, 0.75) && (z < bh || Math.abs(x) > bw + 1.6), (x, z) => {
-    const kind = rand.pick(['rock_largeA', 'rock_largeB', 'rock_largeC', 'rock_tallA']);
-    place(kind, x, z, kind === 'rock_tallA' ? rand.range(0.25, 0.55) : rand.range(0.11, 0.24));
+  scatter(3, 0.4, behind, (x, z) => {
+    const tall = rand.range(0.85, 1.45);
+    add(new THREE.CylinderGeometry(0.1, 0.17, tall, 4), facet, x, GROUND + tall / 2, z);
+    add(new THREE.ConeGeometry(0.1, 0.2, 4), facet, x, GROUND + tall + 0.1, z);
+    shades.push({ x, z, wide: 0.7 });
   });
-  scatter(2, 0.5, (x, z) => !onDais(x, z, 1.2) && Math.abs(x) > bw + 1.3, (x, z) => place('log', x, z, 0.22));
-  const small = ['grass', 'grass_leafs', 'grass_large', 'grass', 'grass_leafs', 'plant_bush', 'flower_redA', 'flower_yellowA', 'flower_purpleA', 'mushroom_tanGroup'];
-  scatter(Math.round(125 * size), 0.04, (x, z) => !onDais(x, z, snug ? 0.24 : 0.55), (x, z) => {
-    const kind = rand.pick(small);
-    place(kind, x, z, kind === 'plant_bush' ? rand.range(0.22, 0.38) : rand.range(0.12, 0.22));
-  }, false);
+  scatter(Math.round(10 * size), 0.3, behind, (x, z) => {
+    const trunk = rand.range(0.3, 0.6);
+    const r = rand.range(0.2, 0.34);
+    add(new THREE.CylinderGeometry(0.022, 0.03, trunk, 6), white, x, GROUND + trunk / 2, z);
+    const kind = rand.next();
+    if (kind < 0.4) add(new THREE.IcosahedronGeometry(r, 3), white, x, GROUND + trunk + r * 0.85, z);
+    else if (kind < 0.75) add(new THREE.ConeGeometry(r, r * 2.8, 40), white, x, GROUND + trunk + r * 1.3, z);
+    else add(rhombus, facet, x, GROUND + trunk + r * 1.3, z).scale.set(r * 0.9, r * 1.5, r * 0.9);
+    shades.push({ x, z, wide: r * 2.6 });
+  });
+  scatter(Math.round(9 * size), 0.24, (x, z) => !onDais(x, z, 0.5) && (z < bh || Math.abs(x) > bw + 1.2), (x, z) => {
+    pebble(x, z, rand.range(0.1, 0.24));
+    for (let i = 0; i < 2; i++) pebble(x + rand.range(-0.25, 0.25), z + rand.range(-0.05, 0.25), rand.range(0.04, 0.09));
+  });
 
-  // paving stones strewn round the dais
-  const pebbles = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.8, 1, 1, 6), solid('#a8a6a6', 'stone', { flatShading: true }), 70);
-  const m = new THREE.Matrix4();
-  const q = new THREE.Quaternion();
-  let laid = 0;
-  scatter(70, 0, (x, z) => !onDais(x, z, 0.4) && onDais(x, z, 1.5), (x, z) => {
-    const r = rand.range(0.07, 0.17);
-    q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), rand.range(0, 6));
-    pebbles.setMatrixAt(laid++, m.compose(new THREE.Vector3(x, GROUND + 0.012, z), q, new THREE.Vector3(r, 0.05, r * rand.range(0.7, 1.2))));
-  }, false);
-  pebbles.count = laid;
-  pebbles.receiveShadow = true;
-  group.add(pebbles);
+  // ───── grass in clumps wherever there is room, and leaves on the wind
+
+  const tufts: Parameters<typeof grass>[0] = [];
+  const clumps = Math.round(95 * size);
+  for (let tries = 0, done = 0; done < clumps && tries < clumps * 30; tries++) {
+    const x = rand.range(-hw, hw);
+    const z = rand.range(-hd, hd);
+    if (!inside(x, z) || onDais(x, z, 0.34) || stay.some((s) => Math.hypot(x - s.x, z - s.z) < s.r * 0.75)) continue;
+    done++;
+    shades.push({ x, z, wide: 0.46 }); // blades are too thin to shade the ground by themselves
+    for (let i = Math.floor(rand.range(3, 7)); i > 0; i--) {
+      const at = { x: x + rand.range(-0.16, 0.16), z: z + rand.range(-0.13, 0.13) };
+      if (inside(at.x, at.z) && !onDais(at.x, at.z, 0.26)) tufts.push({ ...at, y: GROUND - 0.01, tall: rand.range(0.15, 0.3), turn: rand.range(0, 6.3) });
+    }
+  }
+  group.add(grass(tufts, rand));
+  const drift = leaves(snug ? 22 : 34, hw, hd, GROUND + 0.05, { w: bw, h: bh }, rand);
+  group.add(drift.mesh);
+  moving.push(drift.update);
 
   // ───── two islets adrift behind, each pouring its own stream away
 
@@ -299,55 +321,55 @@ export function buildIsland(width: number, height: number, seed: number, snug = 
     const islet = new THREE.Group();
     const at = new THREE.Vector3(sx * (hw + (snug ? rand.range(0.7, 1.2) : rand.range(1.5, 2.3))), lift, -hd * (snug ? back + 0.45 : back));
     const r = rand.range(0.85, 1.15);
-    const small_ = rock(r, r * 0.85, rand);
-    small_.group.scale.set(1, 0.62, 1);
-    small_.group.position.y = GROUND * 0.38;
-    islet.add(small_.group);
-    const own: Placement[] = [{ name: rand.pick(trees), x: rand.range(-0.3, 0.3), y: GROUND, z: -0.2, height: rand.range(0.7, 1), turn: rand.range(0, 6) }];
-    for (let i = 0; i < 9; i++) own.push({ name: rand.pick(small), x: rand.range(-0.6, 0.6) * r, y: GROUND, z: rand.range(-0.6, 0.5) * r, height: rand.range(0.1, 0.2), turn: rand.range(0, 6) });
-    islet.add(instanced(own));
-    const { point, out } = rim(small_.edge, Math.atan2(1, -sx * 0.5));
-    const fall = waterfall(point, out, r * 0.8, 0.3, GROUND, 0.08);
+    const top = outline(r, r * 0.85, rand, 64, 0.34, 0);
+    shading(add(slab(top, GROUND * 0.38, GROUND * 0.38 - 0.18, 1, 0.98, rand, 0), white, 0, 0, 0, islet));
+    keel(r * 0.85, r * 0.72, 1.5, GROUND * 0.38 - 0.26, islet);
+    const s = rand.range(0.16, 0.26);
+    const gem = lamp('#c4d4ff', 0.45, rhombus, rand.range(-0.2, 0.2), 0.55, -0.15, islet);
+    gem.scale.set(s, s * 1.8, s);
+    const { point, out } = rim(top, Math.atan2(1, -sx * 0.5));
+    const fall = waterfall(point, out, r * 0.8, 0.3, GROUND * 0.38, 0.08);
     const spray_ = mist(fall.foot, 0.3, spray);
     const bed = banks(fall, 0.3, rand);
-    islet.add(fall.mesh, spray_.group, pool(fall.spring, bed.radius), instanced(bed.stones.map((s) => ({ name: 'rock_tallA', x: s.x, y: GROUND - 0.01, z: s.z, height: s.r * 1.3, turn: rand.range(0, 6) }))));
-    moving.push(spray_.update, (time) => (islet.position.y = at.y + Math.sin(time * 0.42 + sx) * 0.13));
+    islet.add(fall.mesh, spray_.group, pool(fall.spring, bed.radius));
+    for (const s of bed.stones) {
+      const stone = add(boulder(rand, s.r * 0.8), rock, s.x, GROUND * 0.38 + s.r * 0.35, s.z, islet);
+      stone.rotation.set(rand.range(0, 6), rand.range(0, 6), rand.range(0, 6));
+    }
+    moving.push(spray_.update, (time) => {
+      islet.position.y = at.y + Math.sin(time * 0.42 + sx) * 0.13;
+      gem.rotation.y = time * 0.4;
+    });
     islet.position.copy(at);
     group.add(islet);
   }
 
-  // ───── crystals that bob and turn
+  // ───── rhombuses hanging in the air
 
-  const crystal = solid('#9fb8ee', undefined, { emissive: '#9fb8ee', emissiveIntensity: 0.55, roughness: 0.2, flatShading: true });
-  const shape = new THREE.OctahedronGeometry(1).scale(0.2, 0.21, 0.2);
   [[-0.97, 0.9, -0.04, 1], [0.98, 1.3, -0.18, 1.25], [-0.86, 0.35, 0.73, 0.65], [0.9, 0.6, 0.69, 0.8], [0.04, 1.2, -1.14, 1.4]].forEach(([fx, y, fz, s], i) => {
-    const c = glowing(mesh(shape, crystal, fx * (snug ? hw + 0.55 : hw), y, fz * hd), '#7d9cf5', 0.32);
-    c.scale.setScalar(s);
-    group.add(c);
+    const c = lamp('#d5e0ff', 0.4, rhombus, fx * (snug ? hw + 0.55 : hw), y, fz * hd);
+    c.scale.set(0.15 * s, 0.24 * s, 0.15 * s);
     moving.push((time) => {
       c.position.y = y + Math.sin(time * 0.8 + i * 1.7) * 0.14;
       c.rotation.y = time * 0.35 + i;
     });
   });
 
-  // soft contact shade under trunks and boulders
-  const grounded = places.filter((p) => /^(tree|rock|log)/.test(p.name) && p.height > 0.18);
+  // ───── soft shade where things meet the ground
+
   const shade = new THREE.InstancedMesh(
     new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
-    new THREE.MeshBasicMaterial({ map: spray, color: '#161022', transparent: true, opacity: 0.34, depthWrite: false }),
-    grounded.length,
+    new THREE.MeshBasicMaterial({ map: spray, color: '#554d7c', transparent: true, opacity: 0.3, depthWrite: false, toneMapped: false }),
+    shades.length,
   );
-  grounded.forEach((p, i) => {
-    const s = modelSize(p.name);
-    const wide = Math.max(0.3, Math.max(s.x, s.z) * p.height) * 1.25;
-    shade.setMatrixAt(i, m.compose(new THREE.Vector3(p.x, GROUND + 0.006, p.z), q.identity(), new THREE.Vector3(wide, 1, wide)));
-  });
+  const m = new THREE.Matrix4();
+  const q = new THREE.Quaternion();
+  shades.forEach((p, i) => shade.setMatrixAt(i, m.compose(new THREE.Vector3(p.x, GROUND + 0.006, p.z), q, new THREE.Vector3(p.wide, 1, p.wide))));
   shade.renderOrder = 1;
-  group.add(shade, instanced(places));
+  group.add(shade);
 
   return {
     group,
-    poles,
     reach: Math.max(hw, hd) + 1,
     update(time, night) {
       waterTime.value = time;
@@ -357,11 +379,9 @@ export function buildIsland(width: number, height: number, seed: number, snug = 
     dispose() {
       group.removeFromParent();
       spray.dispose();
+      shade.dispose();
       group.traverse((o) => {
-        if (o instanceof THREE.InstancedMesh) o.dispose();
-        // kit geometry and materials are shared between matches; the rest was made for this one
-        const shared = o instanceof THREE.InstancedMesh && o !== pebbles && o !== shade;
-        if (o instanceof THREE.Mesh && !shared) {
+        if (o instanceof THREE.Mesh) {
           o.geometry.dispose();
           (o.material as THREE.Material).dispose();
         }
@@ -369,4 +389,39 @@ export function buildIsland(width: number, height: number, seed: number, snug = 
       });
     },
   };
+}
+
+/** The grid of the white board: hair-thin grey lines, and rhombuses you only just see. */
+export function gridLines(width: number, height: number, night: { value: number }) {
+  const material = new THREE.ShaderMaterial({
+    uniforms: { uSize: { value: new THREE.Vector2(width, height) }, uTile: { value: TILE }, uNight: night },
+    vertexShader: 'uniform vec2 uSize; uniform float uTile; varying vec2 vAt; void main() { vAt = position.xz / uTile + uSize * 0.5; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: /* glsl */ `
+      uniform vec2 uSize;
+      uniform float uNight;
+      varying vec2 vAt;
+      // a line about a pixel wide wherever d reaches zero
+      float stroke(float d, float px) { return 1.0 - smoothstep(0.35, 1.3, abs(d) / px); }
+      void main() {
+        vec2 f = fwidth(vAt);
+        float px = max(f.x, f.y);
+        vec2 near = abs(vAt - floor(vAt + 0.5));
+        float grid = max(stroke(near.x, f.x), stroke(near.y, f.y));
+        float stud = 1.0 - smoothstep(-px, px, near.x + near.y - 0.07);
+        vec2 cell = abs(fract(vAt) - 0.5);
+        float inner = stroke(cell.x + cell.y - 0.13, px * 1.4);
+        vec2 middle = abs(vAt - uSize * 0.5);
+        float big = stroke(middle.x + middle.y - min(uSize.x, uSize.y) * 0.5, px * 1.4);
+        float inside = step(-0.02, vAt.x) * step(vAt.x, uSize.x + 0.02) * step(-0.02, vAt.y) * step(vAt.y, uSize.y + 0.02);
+        float alpha = max(max(grid * 0.7, stud * 0.62), max(inner * 0.2, big * 0.26)) * inside;
+        gl_FragColor = vec4(mix(vec3(0.24, 0.23, 0.31), vec3(0.13, 0.13, 0.24), uNight), alpha);
+        #include <colorspace_fragment>
+      }`,
+    transparent: true,
+    depthWrite: false,
+  });
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(width * TILE + 0.04, height * TILE + 0.04).rotateX(-Math.PI / 2), material);
+  mesh.position.y = 0.0015;
+  mesh.renderOrder = -1; // under the coloured squares, so it cuts no line between them
+  return mesh;
 }

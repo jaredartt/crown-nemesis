@@ -44,12 +44,6 @@ export function App() {
     if (stage && useApp.getState().screen !== 'battle') stage.setBoard(boardWidth, boardHeight);
   }, [stage, boardWidth, boardHeight]);
 
-  // the admin chooses the island's look; it never changes under a match in progress
-  const map = useApp((s) => s.config.map);
-  useEffect(() => {
-    if (screen !== 'battle') stage?.setMap(map);
-  }, [stage, map, screen]);
-
   // asked for from the settings: it starts as soon as the menu is clear
   const openTutorial = useApp((s) => s.openTutorial);
   useEffect(() => {
