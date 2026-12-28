@@ -10,6 +10,19 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.27',
+    date: '2026-12-28',
+    notes: [
+      'The board is bigger: it sits right above your hand.',
+      'On phones, a card you press and hold opens in the middle of the screen and stays there until you tap.',
+      'The loading screen fills smoothly instead of in jumps.',
+      'The crest is centred behind the name in the menu.',
+      'White map: the grass casts shadows, and the light round the board no longer shows through the flags.',
+      'A card you click no longer pulses.',
+      'The small menu buttons are spaced like the big ones.',
+    ],
+  },
+  {
     version: '0.26',
     date: '2026-12-28',
     notes: ['In the tutorial, the square you are asked to use shows in gold again, apart from the others.'],

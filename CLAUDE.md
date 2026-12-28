@@ -30,7 +30,7 @@ A change the owner asks for is meant to end up live. If this session works on a 
 - The camera never moves with the mouse.
 - Cards on the board are a little smaller than their tile, with a soft shadow round the edges and no outline. The drawings keep their true colours: never light or shade the art itself (normal maps were tried in 0.19 and the owner hated it).
 - Health bars on the board show no numbers.
-- With a finger, a card opens only while it is pressed and held; a tap just selects it.
+- With a finger, press and hold opens a card in the middle of the screen, where it stays until it is tapped or tapped away from; a tap just selects a card.
 - Clicking a card on the board keeps its move and reach marked; pointing at another shows that card's tiles the same way, as whole squares. No diamonds on tiles, and the tile colours never animate: they appear and vanish at once.
 - Announcements go in the middle of the screen. The rival sits along the top, the player along the bottom.
 - The battle log never lists card swaps.

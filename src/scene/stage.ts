@@ -49,7 +49,7 @@ export interface StageEvents {
   hover: (tile: Tile | null) => void;
   click: (tile: Tile | null) => void;
   hold: (tile: Tile | null) => boolean; // a finger resting; true if there was something to show
-  release: () => void;
+  release: () => void; // the held card is being pulled away, to be dragged
   cancel: () => void;
   grab: (tile: Tile | null) => number | null; // the card here that may be picked up and dragged
   lift: (uid: number) => void;
@@ -310,9 +310,7 @@ export class Stage {
     this.birds.update(this.time);
     this.island?.update(this.time, this.sky.night);
     for (const [uid, token] of this.tokens) {
-      const on = uid === this.picked;
-      token.face.scale.setScalar(on ? 1.07 + Math.sin(this.time * 5) * 0.035 : 1);
-      token.face.position.y = on ? 0.07 : 0.02;
+      token.face.position.y = uid === this.picked ? 0.07 : 0.02;
     }
     this.draw();
     // fire and crystals bloom more after dark
@@ -497,12 +495,15 @@ export class Stage {
     this.holdTimer = setTimeout(() => (this.holding = this.on.hold(this.tileFromEvent(at))), 320);
   };
 
-  /** Stop waiting for a hold, or end the one in progress. True if one was showing. */
-  private endHold() {
+  /**
+   * Stop waiting for a hold, or end the one in progress. True if one was showing. The card it opened
+   * stays on screen after the finger lifts, unless `away` puts it down.
+   */
+  private endHold(away = false) {
     clearTimeout(this.holdTimer);
     if (!this.holding) return false;
     this.holding = false;
-    this.on.release();
+    if (away) this.on.release();
     return true;
   }
 
@@ -523,7 +524,7 @@ export class Stage {
     } else if (this.down) {
       const gone = Math.hypot(now.x - this.down.x, now.y - this.down.y);
       // a card being read can still be picked up, by pulling a good way
-      if (this.holding && this.grabbed !== null && gone >= 24) this.endHold();
+      if (this.holding && this.grabbed !== null && gone >= 24) this.endHold(true);
       if (!this.holding && !this.dragging && gone >= (this.finger ? 12 : 8)) {
         this.dragging = true;
         clearTimeout(this.holdTimer);
@@ -630,7 +631,7 @@ export class Stage {
     this.focused = uids;
   }
 
-  /** The card being commanded stands a little proud and breathes. */
+  /** The card being commanded stands a little proud, and holds still. */
   pick(uid: number | null) {
     this.picked = uid;
   }

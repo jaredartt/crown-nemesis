@@ -1,12 +1,13 @@
 /**
- * The large, readable copy of a card. With a finger it shows for as long as you hold a card. With a
+ * The large, readable copy of a card. With a finger, holding a card opens it in the middle of the
+ * screen, where it stays until you tap it or tap away. With a
  * mouse it floats beside the card you point at; once you click one on a wide screen it rests on the
  * right, and whatever you point at next opens on the left to compare.
  */
 import { useEffect, useRef } from 'react';
 import { stat, statusesOf, unitById } from '../engine/query';
 import type { Stage } from '../scene/stage';
-import { dismissZoom, useBattle, type PreviewRef } from '../store/battle';
+import { dismissZoom, releaseHold, useBattle, type PreviewRef } from '../store/battle';
 import { CardFace } from './CardFace';
 
 const same = (a: PreviewRef | null, b: PreviewRef | null) => !!a && !!b && a.cardId === b.cardId && a.uid === b.uid && a.entry === b.entry;
@@ -72,9 +73,15 @@ function Zoom({ of, dock, stage, wide, held }: { of: PreviewRef; dock?: 'left' |
   const unit = of.uid !== undefined && shown ? unitById(shown, of.uid) : undefined;
   const gone = !card || (of.uid !== undefined && !unit && !busy);
 
+  // a press puts it away only if it began here: the lift that ends the hold never does
+  const pressed = useRef(false);
+  useEffect(() => {
+    if (held && gone) releaseHold();
+  }, [held, gone]);
+
   // follow the card as the camera drifts
   useEffect(() => {
-    if (dock || gone) return;
+    if (held || dock || gone) return;
     let frame = 0;
     const follow = () => {
       frame = requestAnimationFrame(follow);
@@ -88,19 +95,19 @@ function Zoom({ of, dock, stage, wide, held }: { of: PreviewRef; dock?: 'left' |
     };
     follow();
     return () => cancelAnimationFrame(frame);
-  }, [of.cardId, of.uid, of.entry, dock, gone, stage, wide]);
+  }, [of.cardId, of.uid, of.entry, held, dock, gone, stage, wide]);
 
   if (gone || !shown) return null;
   const live = unit
     ? { life: unit.life, strength: stat(ctx, shown, unit, 'strength'), speed: stat(ctx, shown, unit, 'speed'), reach: stat(ctx, shown, unit, 'reach') }
     : undefined;
   const entry = of.entry === undefined ? undefined : history.find((h) => h.id === of.entry);
-  return (
+  const large = (
     <aside
       ref={box}
-      className={`zoom ${dock ? `resting ${dock}` : 'float'} ${unit ? 'on-board' : ''} ${held ? 'held' : ''}`}
+      className={`zoom ${held ? 'held' : dock ? `resting ${dock}` : 'float'} ${unit ? 'on-board' : ''}`}
       // tapping it on a phone puts it away
-      onClick={wide ? undefined : dismissZoom}
+      onClick={wide || held ? undefined : dismissZoom}
     >
       <div key={`${of.cardId}-${of.uid ?? of.entry ?? 'h'}`}>
         <CardFace card={card} ctx={ctx} detail live={live} statuses={unit ? statusesOf(ctx, unit) : undefined} />
@@ -114,5 +121,15 @@ function Zoom({ of, dock, stage, wide, held }: { of: PreviewRef; dock?: 'left' |
         )}
       </div>
     </aside>
+  );
+  if (!held) return large;
+  return (
+    <div
+      className="held-veil"
+      onPointerDown={() => (pressed.current = true)}
+      onClick={() => pressed.current && releaseHold()}
+    >
+      {large}
+    </div>
   );
 }

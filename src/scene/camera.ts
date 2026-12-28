@@ -233,8 +233,8 @@ export class CameraRig {
     camera.setViewOffset(W, H, W / 2 - cx, H / 2 - cy, W, H);
     camera.updateProjectionMatrix();
 
-    // an upright screen keeps a little room beside the board for the water going over the edge
-    const hw = (this.board.width / 2) * TILE + (portrait ? 0.34 : 0.12);
+    // an upright screen keeps a sliver beside the board; the board itself comes first
+    const hw = (this.board.width / 2) * TILE + (portrait ? 0.14 : 0.12);
     const hd = (this.board.height / 2) * TILE + 0.08;
     const points = [-hw, hw].flatMap((x) => [new THREE.Vector3(x, 0, -hd), new THREE.Vector3(x, 0, hd), new THREE.Vector3(x, 0.45, -hd)]);
     const probe = new THREE.Vector3();
@@ -260,15 +260,15 @@ export class CameraRig {
       }
       if (hi < best.d) best = { d: hi, tz };
     }
-    // a narrow screen has height to spare: share it evenly above and below the board
-    const d = best.d * 1.01;
-    let tz = best.tz;
-    let uneven = Infinity;
-    for (let t = -3; t <= 3; t += 0.05) {
-      if (!fits(d, t)) continue;
-      const ys = points.map((p) => ((1 - probe.copy(p).project(camera).y) / 2) * H);
-      const gap = Math.abs(Math.min(...ys) - insets.top - (H - insets.bottom - Math.max(...ys)));
-      if (gap < uneven) [uneven, tz] = [gap, t];
+    // A narrow screen has height to spare: the board sits down by the hand, and the spare is above it.
+    // The picture is slid down rather than the camera moved, which would widen the near edge past the sides.
+    const d = best.d * 1.005;
+    const { tz } = best;
+    fits(d, tz);
+    if (insets.bottom) {
+      const lowest = Math.max(...points.map((p) => ((1 - probe.copy(p).project(camera).y) / 2) * H));
+      camera.setViewOffset(W, H, W / 2 - cx, H / 2 - cy - (H - insets.bottom - lowest), W, H);
+      camera.updateProjectionMatrix();
     }
     this.homeTarget.set(0, 0, tz);
     this.home.set(0, Math.sin(pitch) * d, tz + Math.cos(pitch) * d);

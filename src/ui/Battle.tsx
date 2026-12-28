@@ -44,7 +44,7 @@ export function handCardWidth(w: number, h: number) {
 
 /**
  * Press a card and pull: past a few pixels it leaves the hand and follows the pointer, onto the board
- * or onto Swap. A finger that stays still instead opens the card to be read.
+ * or onto Swap. A finger that stays still instead opens the card to be read, and it stays open.
  */
 function useCardDrag() {
   const press = useRef<{ id: string; king: boolean; x: number; y: number; dragging: boolean; held: boolean; timer?: ReturnType<typeof setTimeout> } | null>(null);
@@ -68,7 +68,6 @@ function useCardDrag() {
       press.current = null;
       if (!p) return;
       clearTimeout(p.timer);
-      if (p.held) releaseHold();
       if (!p.dragging && !p.held) return;
       dragged.current = true;
       if (!p.dragging) return;
@@ -129,8 +128,9 @@ export function Battle({ stage }: { stage: Stage }) {
   }, [inBattle]);
   useEffect(() => {
     // Wide screens keep room for the log on the left and the card on the right; phones lay the log out in
-    // a row under the top bar. 40 is the line of instructions. Nothing in a turn moves the view.
-    stage.setInsets({ top: bars[0] + (wide ? 6 : 52), bottom: bars[1] + (teaching ? 96 : 40), left: wide ? 250 : 6, right: wide ? 250 : 6 });
+    // a row under the top bar. The board stands right on the hand: the line of instructions is out of the
+    // way, and only the tutorial's bubble asks for room between them. Nothing in a turn moves the view.
+    stage.setInsets({ top: bars[0] + (wide ? 6 : 52), bottom: bars[1] + (teaching ? 96 : 2), left: wide ? 250 : 2, right: wide ? 250 : 2 });
     return () => stage.setInsets({ top: 0, bottom: 0, left: 0, right: 0 });
   }, [stage, bars, wide, teaching]);
 
@@ -138,13 +138,8 @@ export function Battle({ stage }: { stage: Stage }) {
   useEffect(() => {
     const on = (e: PointerEvent) => useBattle.setState({ touch: e.pointerType !== 'mouse' });
     window.addEventListener('pointerdown', on, true);
-    // a held card closes even if what was being held has since left the screen
-    window.addEventListener('pointerup', releaseHold);
-    window.addEventListener('pointercancel', releaseHold);
     return () => {
       window.removeEventListener('pointerdown', on, true);
-      window.removeEventListener('pointerup', releaseHold);
-      window.removeEventListener('pointercancel', releaseHold);
     };
   }, []);
 

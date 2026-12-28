@@ -181,6 +181,7 @@ export function buildWhiteIsland(width: number, height: number, seed: number, sn
     const z = rand.range(-hd, hd);
     if (!inside(x, z) || onDais(x, z, 0.34) || stay.some((s) => Math.hypot(x - s.x, z - s.z) < s.r * 0.75)) continue;
     done++;
+    shades.push({ x, z, wide: 0.46 }); // blades are too thin to shade the ground by themselves
     for (let i = Math.floor(rand.range(3, 7)); i > 0; i--) {
       const at = { x: x + rand.range(-0.16, 0.16), z: z + rand.range(-0.13, 0.13) };
       if (inside(at.x, at.z) && !onDais(at.x, at.z, 0.26)) tufts.push({ ...at, y: GROUND - 0.01, tall: rand.range(0.15, 0.3), turn: rand.range(0, 6.3) });

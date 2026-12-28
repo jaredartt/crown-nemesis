@@ -67,10 +67,12 @@ export function Menu() {
     <div className="menu">
       <div className="title">
         <div className="brand">
-          <Mark className="crest-mark" />
-          <h1>
-            Crown <span>Nemesis</span>
-          </h1>
+          <div className="name">
+            <Mark className="crest-mark" />
+            <h1>
+              Crown <span>Nemesis</span>
+            </h1>
+          </div>
           <button className="version" onClick={() => openSettings(true, 'updates')} aria-label={`Version ${VERSION}: see what changed`}>
             v{VERSION}
           </button>

@@ -110,7 +110,9 @@ svg { width: 1.1em; height: 1.1em; flex: none; }
 .menu nav > :nth-child(2) { animation-delay: 0.05s; }
 .menu nav > :nth-child(3) { animation-delay: 0.1s; }
 .menu nav > :nth-child(4) { animation-delay: 0.15s; }
-.menu nav .tiles { display: flex; gap: 4px; }
+.menu nav .tiles { display: flex; }
+/* their slanted sides stand as far apart as the long buttons do, 10px: the lean is taken back out */
+.menu nav .tiles .btn + .btn { margin-left: calc(10.5px - var(--rhomb-x)); }
 .menu nav .tiles .btn { flex: 1; min-width: 0; padding-inline: 0; justify-content: center; animation-delay: 0.2s; }
 .menu nav .tiles svg { width: 22px; height: 22px; }
 .menu nav .btn.level { text-transform: capitalize; gap: 0.8em; }
@@ -120,7 +122,9 @@ svg { width: 1.1em; height: 1.1em; flex: none; }
 .menu .brand { position: relative; isolation: isolate; display: flex; align-items: flex-end; gap: 4px; }
 /* the crest stands behind the name, twice its height; its size follows the name's */
 .menu .brand { font-size: clamp(2.4rem, 7vw, 5rem); }
-.menu .crest-mark { position: absolute; z-index: -1; width: 4em; height: 4em; left: 0.55em; top: 50%; translate: 0 -38%; color: var(--white); opacity: 0.2; pointer-events: none; }
+.menu .name { position: relative; }
+/* centred on the two words (the blue stroke under them, 16px with its gap, is left out of the sum) */
+.menu .crest-mark { position: absolute; z-index: -1; width: 4em; height: 4em; left: 50%; top: calc(50% - 8px); translate: -50% -50%; color: var(--white); opacity: 0.2; pointer-events: none; }
 .menu .version { margin-bottom: 14px; padding: 6px 8px; color: var(--white); font-size: 0.85rem; opacity: 0.75; text-shadow: 0 1px 4px rgba(14, 10, 24, 0.8); }
 .pips { display: inline-flex; gap: 3px; }
 .pips i { width: 7px; height: 16px; background: currentColor; opacity: 0.22; transform: skewX(-15deg); }
@@ -213,7 +217,8 @@ svg { width: 1.1em; height: 1.1em; flex: none; }
 .zoom { --zoom-w: min(clamp(240px, 20vw, 310px), 43vh); position: fixed; z-index: 8; width: var(--zoom-w); pointer-events: none; }
 .zoom.float { left: 0; top: 0; }
 .zoom.resting { top: 50%; transform: translateY(-54%); }
-.zoom.held { z-index: 12; }
+.held-veil { position: fixed; inset: 0; z-index: 12; display: grid; place-items: center; background: rgba(8, 5, 16, 0.55); pointer-events: auto; touch-action: none; animation: fade 0.18s var(--ease); }
+.zoom.held { position: static; pointer-events: auto; }
 .zoom.resting.right { right: 16px; }
 .zoom.resting.left { left: 112px; }
 .zoom > div { animation: zoom-in 0.3s var(--ease), hover-float 3.4s ease-in-out 0.3s infinite alternate; }
@@ -755,8 +760,8 @@ ul { list-style: none; }
   .coins { justify-content: center; font-size: 1.3rem; gap: 5px; padding: 0 16px; min-width: 76px; }
   .zoom { --zoom-w: min(58vw, 230px, 29vh); pointer-events: auto; }
   .zoom.on-board { --zoom-w: min(50vw, 200px, 26vh); }
-  /* only there while a finger holds it, so it can be large */
-  .zoom.held { --zoom-w: min(76vw, 300px, 40vh); pointer-events: none; }
+  /* opened by holding a finger on a card, so it can be large */
+  .zoom.held { --zoom-w: min(80vw, 320px, 46vh); }
   /* a row under the top bar, newest first, clear of the board */
   .history { --entry: 34px; flex-direction: row; left: 50%; translate: -50% 0; top: calc(var(--top-h) + 6px); gap: 10px; padding: 5px 8px; border-radius: 10px; }
   .battle .history button:hover, .battle .history button.on { transform: translateY(3px); }
@@ -1216,3 +1221,14 @@ ul { list-style: none; }
 .music-btn:hover { opacity: 1; color: var(--blue); }
 .music-btn svg { width: 17px; height: 17px; }
 @media (max-width: 720px) { .music-btn { width: 30px; padding: 0; justify-content: center; } .music-btn span { display: none; } }
+
+/* what to do next keeps out of the gap between board and hand: beside the board on a wide screen,
+   above it on a narrow one. The tutorial's bubble stays where its arrow is. */
+@media (min-width: 900px) {
+  .battle:not(:has(.coach)) .status { left: auto; right: 12px; width: 232px; }
+  .battle:not(:has(.coach)) .hint { white-space: normal; text-align: center; text-wrap: balance; }
+  .battle:not(:has(.coach)) .aim p { max-width: 232px; }
+}
+@media (max-width: 899px) {
+  .battle:not(:has(.coach)) .status { bottom: auto; top: calc(var(--top-h) + 82px); }
+}

@@ -1,8 +1,9 @@
 /**
  * Bloom, for the things that give off light and nothing else: fire, embers, gems and crystals sit on
  * their own layer, which is drawn small, blurred down and up again, and added over the picture. White
- * stone and card art never glow, and the colours of the frame underneath are left alone. A solid thing
- * can also be drawn there in black, so that light behind it does not shine through.
+ * stone and card art never glow, and the colours of the frame underneath are left alone. Everything
+ * solid in the scene first leaves its depth behind, so that a light shows only where it can be seen:
+ * a banner in front of the board's edge hides it, as it should.
  */
 import * as THREE from 'three';
 
@@ -50,6 +51,9 @@ void main() {
 const LEVELS = 5;
 
 export class Glow {
+  /** Draws nothing but depth. Sway in the wind is left out: the glow is far too soft to show it. */
+  private solid = new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide });
+  private set: THREE.Object3D[] = []; // what is put aside while the depth is laid down
   private targets = Array.from({ length: LEVELS }, (_, i) => new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: i === 0 }));
   private camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   private quad: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
@@ -91,14 +95,31 @@ export class Glow {
     if (strength <= 0) return;
     const [first] = this.targets;
     const mask = camera.layers.mask;
-    camera.layers.set(GLOW_LAYER);
+    const auto = renderer.autoClear;
+    const shadows = renderer.shadowMap.autoUpdate;
+    renderer.shadowMap.autoUpdate = false; // the frame before this has just drawn them
     renderer.setRenderTarget(first);
     renderer.clear();
+    renderer.autoClear = false;
+
+    // the depth of everything solid: the sky, water, sprites and coloured squares let light through
+    scene.traverseVisible((o) => {
+      const m = o instanceof THREE.Mesh ? (o.material as THREE.Material) : null;
+      const see = o instanceof THREE.Sprite || o instanceof THREE.Points || o instanceof THREE.Line || (!!m && (m.transparent || !m.depthWrite));
+      if (see) this.set.push(o);
+    });
+    for (const o of this.set) o.visible = false;
+    camera.layers.set(0);
+    scene.overrideMaterial = this.solid;
+    renderer.render(scene, camera);
+    scene.overrideMaterial = null;
+    for (const o of this.set) o.visible = true;
+    this.set.length = 0;
+
+    camera.layers.set(GLOW_LAYER);
     renderer.render(scene, camera);
     camera.layers.mask = mask;
-
-    const auto = renderer.autoClear;
-    renderer.autoClear = false;
+    renderer.shadowMap.autoUpdate = shadows;
     for (let i = 1; i < LEVELS; i++) this.pass(renderer, this.down, this.targets[i - 1], this.targets[i]);
     for (let i = LEVELS - 1; i > 0; i--) this.pass(renderer, this.up, this.targets[i], this.targets[i - 1]);
     this.pass(renderer, this.up, first, null, strength);
@@ -107,6 +128,7 @@ export class Glow {
 
   dispose() {
     for (const t of this.targets) t.dispose();
+    this.solid.dispose();
     this.down.dispose();
     this.up.dispose();
     this.quad.geometry.dispose();

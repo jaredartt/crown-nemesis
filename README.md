@@ -18,7 +18,7 @@ npm run build    # static site in dist/
 ## How it plays
 
 - A short tutorial, a practice battle against a scripted rival, opens for a new player. It is also in Settings.
-- Who goes first is random. Drag cards from your hand onto the board, or click a card and then a tile. On a phone, press and hold a card to read it.
+- Who goes first is random. Drag cards from your hand onto the board, or click a card and then a tile. On a phone, press and hold a card to read it; tap anywhere to put it away.
 - **Play → Vs bots** has Easy, Normal and Hard. **Play → Ranked**, **Play → Informal** (matchmaking that leaves MMR alone), **Social** and **Watch** need the server below.
 - A deck is 1 king or queen plus 15 other cards, with no repeats. You hold 4 cards.
 - Each turn you gain 2 coins (unspent coins carry over) and your hand refills.

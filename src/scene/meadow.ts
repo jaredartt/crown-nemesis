@@ -29,32 +29,41 @@ function tuft(rand: Dice) {
   return geometry;
 }
 
+/** The tips travel, the roots stay; each tuft a little behind its neighbour. */
+function sway(shader: THREE.WebGLProgramParametersWithUniforms) {
+  shader.uniforms.uWindTime = windTime;
+  shader.vertexShader = `uniform float uWindTime;\n${shader.vertexShader.replace(
+    '#include <begin_vertex>',
+    `#include <begin_vertex>
+    {
+      vec3 at = instanceMatrix[3].xyz;
+      float h = max(0.0, position.y);
+      float gust = sin(uWindTime * 1.7 - at.x * 1.3 - at.z * 0.7) + 0.45 * sin(uWindTime * 3.3 + at.x * 2.9 + at.z * 2.1);
+      transformed.x += gust * 0.2 * h * h;
+      transformed.z += gust * 0.07 * h * h;
+    }`,
+  )}`;
+}
+
 export function grass(spots: { x: number; y: number; z: number; tall: number; turn: number }[], rand: Dice) {
   const material = porcelain({ color: '#5f6796', side: THREE.DoubleSide });
   const lit = material.onBeforeCompile.bind(material);
   material.onBeforeCompile = (shader, renderer) => {
     lit(shader, renderer);
-    shader.uniforms.uWindTime = windTime;
-    // the tips travel, the roots stay; each tuft a little behind its neighbour
-    shader.vertexShader = `uniform float uWindTime;\n${shader.vertexShader.replace(
-      '#include <begin_vertex>',
-      `#include <begin_vertex>
-      {
-        vec3 at = instanceMatrix[3].xyz;
-        float h = max(0.0, position.y);
-        float gust = sin(uWindTime * 1.7 - at.x * 1.3 - at.z * 0.7) + 0.45 * sin(uWindTime * 3.3 + at.x * 2.9 + at.z * 2.1);
-        transformed.x += gust * 0.2 * h * h;
-        transformed.z += gust * 0.07 * h * h;
-      }`,
-    )}`;
+    sway(shader);
   };
   material.customProgramCacheKey = () => 'porcelain-grass';
+  // its shadow has to sway with it
+  const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+  depth.onBeforeCompile = sway;
+  depth.customProgramCacheKey = () => 'porcelain-grass-depth';
   const mesh = new THREE.InstancedMesh(tuft(rand), material, spots.length);
   const m = new THREE.Matrix4();
   const q = new THREE.Quaternion();
   const up = new THREE.Vector3(0, 1, 0);
   spots.forEach((s, i) => mesh.setMatrixAt(i, m.compose(new THREE.Vector3(s.x, s.y, s.z), q.setFromAxisAngle(up, s.turn), new THREE.Vector3(s.tall, s.tall, s.tall))));
-  mesh.receiveShadow = true;
+  mesh.castShadow = mesh.receiveShadow = true;
+  mesh.customDepthMaterial = depth;
   return mesh;
 }
 

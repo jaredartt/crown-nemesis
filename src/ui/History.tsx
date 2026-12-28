@@ -1,6 +1,6 @@
 /** The last few plays, down the left side. Hover, click or (with a finger) hold one to see its card. */
 import { IconArrowRight, IconCrown, IconFlask, IconPlus, IconShield, IconSkull, IconSparkles, IconSwords } from '@tabler/icons-react';
-import { clickHistory, holdCard, hoverHistory, releaseHold, useBattle } from '../store/battle';
+import { clickHistory, holdCard, hoverHistory, useBattle } from '../store/battle';
 import type { EntryKind } from '../store/history';
 import { Art } from './CardFace';
 
@@ -33,13 +33,8 @@ export function History() {
             onPointerDown={(e) => {
               if (e.pointerType !== 'mouse') holdCard({ cardId: entry.cardId, entry: entry.id });
             }}
-            onPointerUp={releaseHold}
-            onPointerCancel={releaseHold}
             onPointerEnter={(e) => e.pointerType === 'mouse' && hoverHistory(entry)}
-            onPointerLeave={() => {
-              hoverHistory(null);
-              releaseHold();
-            }}
+            onPointerLeave={() => hoverHistory(null)}
           >
             {card && <Art card={card} crop={card.art.token} ratio={1} className="face" />}
             {target && (
