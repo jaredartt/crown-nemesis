@@ -340,19 +340,22 @@ export function think(ctx: Ctx, s: GameState, w: Weights = BOT_WEIGHTS, depth: D
 }
 
 /**
- * Hard takes the best turn. Medium takes a good one: often the best, otherwise a close second. Easy takes
- * an okay one: something reasonable that is usually not the best.
+ * How each level chooses from the ranked turns: how far below the best it will go (in the judge's points),
+ * and how often it takes the first, second, third… of those. Hard always takes the first.
  */
+const TASTE = {
+  normal: { margin: 12, odds: [2, 4, 3, 1] }, // a good turn: seldom the very best
+  easy: { margin: 32, odds: [0, 1, 3, 3, 3, 2] }, // an okay one: never the best while there is another
+};
 export function pick(choices: Choice[], level: Difficulty, rand: () => number = Math.random): Choice {
   const best = choices[0];
   // nobody passes up winning
   if (level === 'hard' || best.score >= WIN / 2) return best;
-  const margin = level === 'normal' ? 7 : 26;
+  const { margin, odds } = TASTE[level];
   const near = choices.filter((c) => c === best || (!c.idle && c.score >= best.score - margin));
-  const weights = level === 'normal' ? [5, 3, 2] : [1, 3, 3, 3, 2, 2];
-  const pool = near.slice(0, weights.length);
-  let roll = rand() * pool.reduce((sum, _, i) => sum + weights[i], 0);
-  return pool.find((_, i) => (roll -= weights[i]) < 0) ?? best;
+  const pool = near.slice(0, odds.length);
+  let roll = rand() * pool.reduce((sum, _, i) => sum + odds[i], 0);
+  return pool.find((_, i) => (roll -= odds[i]) < 0) ?? best;
 }
 
 /** The next action(s) for the side to play. A move and its action come back together. */
