@@ -9,7 +9,7 @@ import { contactShade } from './contact';
 import { glowing, shading } from './glow';
 import { grass, leaves } from './meadow';
 import { TILE } from './meshes';
-import { boulder, porcelain, STONE } from './porcelain';
+import { boulder, porcelain } from './porcelain';
 import { dice, type Dice } from './random';
 import type { Surface } from './surface';
 import { banks, mist, pool, spout, waterfall, waterNight, waterTime } from './water';
@@ -153,7 +153,6 @@ export function buildIsland(renderer: THREE.WebGLRenderer, width: number, height
   const moving: ((time: number) => void)[] = [];
   const white = porcelain();
   const facet = porcelain({ flatShading: true });
-  const rock = porcelain({ flatShading: true, color: STONE });
 
   const add = (geometry: THREE.BufferGeometry, material: THREE.Material, x = 0, y = 0, z = 0, into: THREE.Object3D = group) => {
     const m = new THREE.Mesh(geometry, material);
@@ -237,7 +236,7 @@ export function buildIsland(renderer: THREE.WebGLRenderer, width: number, height
   const spray = glowTexture();
   const stay: { x: number; z: number; r: number }[] = poles.map((p) => ({ x: p.x, z: p.z, r: 0.45 }));
   const pebble = (x: number, z: number, r: number) => {
-    const stone = add(boulder(rand, r), rock, x, GROUND + r * 0.5, z);
+    const stone = add(boulder(rand, r), facet, x, GROUND + r * 0.5, z);
     stone.rotation.set(rand.range(0, 6), rand.range(0, 6), rand.range(0, 6));
   };
   for (const f of falls(width, height, snug, rand)) {
@@ -332,7 +331,7 @@ export function buildIsland(renderer: THREE.WebGLRenderer, width: number, height
     const bed = banks(fall, 0.3, rand);
     islet.add(fall.mesh, spray_.group, pool(fall.spring, bed.radius));
     for (const s of bed.stones) {
-      const stone = add(boulder(rand, s.r * 0.8), rock, s.x, GROUND * 0.38 + s.r * 0.35, s.z, islet);
+      const stone = add(boulder(rand, s.r * 0.8), facet, s.x, GROUND * 0.38 + s.r * 0.35, s.z, islet);
       stone.rotation.set(rand.range(0, 6), rand.range(0, 6), rand.range(0, 6));
     }
     moving.push(spray_.update, (time) => {

@@ -23,7 +23,7 @@ A change the owner asks for is meant to end up live. If this session works on a 
 ## What the owner wants
 
 - Every published change gets a version: add the next 0.x entry at the top of `src/data/changelog.ts`, in plain words. Settings shows it under Updates. No 1.0 until the owner says the game is finished.
-- There is one map, the all-white floating island (`island.ts`). The old green one was deleted in 0.34 at the owner's wish. It has one banner at each corner (yours near, the rival's far); its grass and drifting leaves (`meadow.ts`) are scenery, not particle effects.
+- There is one map, the all-white floating island (`island.ts`). Its rocks and grass are white; only the rocks that are obstacles on the board are darker (`stones.ts`). The old green one was deleted in 0.34 at the owner's wish. It has one banner at each corner (yours near, the rival's far); its grass and drifting leaves (`meadow.ts`) are scenery, not particle effects.
 - Minimalist, professional, competitive look. Smooth ease-out motion. 2D cards standing in a 3D world.
 - White and one dark blue (#1a1730, "Crown Nemesis black"; never a pure black) with a blue accent, rhomboid shapes. Titles in Cinzel 500, text in Lexend 400, Tabler icons. No underlined text.
 - A button darkens under the pointer, whatever its colour; it never turns blue.

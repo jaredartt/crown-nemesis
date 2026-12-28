@@ -39,7 +39,7 @@ export function porcelain(extra: THREE.MeshStandardMaterialParameters = {}) {
   return material;
 }
 
-/** Rock on the white map: a shade darker than everything round it, so it can be told apart. */
+/** Rock that stands in the way on the board: darker than the white scenery, so it can be told apart. */
 export const STONE = '#a39eb8';
 
 /** A cut stone: a twelve-sided solid with its corners pushed about. */

@@ -46,11 +46,13 @@ function sway(shader: THREE.WebGLProgramParametersWithUniforms) {
 }
 
 export function grass(spots: { x: number; y: number; z: number; tall: number; turn: number }[], rand: Dice) {
-  const material = porcelain({ color: '#a9aecb', side: THREE.DoubleSide });
+  const material = porcelain({ side: THREE.DoubleSide });
   const lit = material.onBeforeCompile.bind(material);
   material.onBeforeCompile = (shader, renderer) => {
     lit(shader, renderer);
     sway(shader);
+    // the back of a blade faces the same sky as its front: without this it is lit from underneath and goes grey
+    shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal *= faceDirection;');
   };
   material.customProgramCacheKey = () => 'porcelain-grass';
   // its shadow has to sway with it
