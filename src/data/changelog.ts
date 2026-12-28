@@ -10,6 +10,17 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.30',
+    date: '2026-12-28',
+    notes: [
+      'Cards have their life, strength, movement and reach from the first Crown Nemesis, and their powers are back.',
+      'Mako drops bombs and Lumea raises a tornado that throws whoever walks into it. You choose where they land.',
+      'Sinie joins the cards.',
+      'Burned costs a card 15% of its life each time it attacks or uses a power, Poisoned 10% each turn.',
+      'A parried blow is answered, and that answer can be parried too.',
+    ],
+  },
+  {
     version: '0.29',
     date: '2026-12-28',
     notes: [

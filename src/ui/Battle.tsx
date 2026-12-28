@@ -14,7 +14,7 @@ import { send, useNet } from '../net/client';
 import { useApp } from '../store/app';
 import { useIntro } from '../store/intro';
 import {
-  answerDraw, cancel, canSwap, chooseMenu, clearPinned, clickHand, confirm, endDrag, endTurn, holdCard, hoverHand, leaveBattle, menuOptions, moveDrag, openCard, pause, pressSwap, nextLesson,
+  answerDraw, cancel, canSwap, chooseMenu, chosenEnough, clearPinned, clickHand, confirm, endDrag, endTurn, holdCard, hoverHand, keepThrown, leaveBattle, menuOptions, moveDrag, openCard, pause, pressSwap, nextLesson,
   refresh, releaseHold, rematch, startDrag, TURN_WARNING, useBattle,
 } from '../store/battle';
 import { Avatar } from './Avatar';
@@ -248,6 +248,7 @@ export function Battle({ stage }: { stage: Stage }) {
       <div className="status">
         {hint && !busy && !coach && <div className="hint">{hint}</div>}
         {!over && <Aiming />}
+        {!over && <Thrown />}
         {lesson && !busy && !over && (
           <div key={`${coach!.step}-${coach!.miss}`} className={`coach ${coach!.miss ? 'again' : ''}`} role="status">
             <p>{lesson.text}</p>
@@ -527,9 +528,6 @@ function aims(sel: { mode: string }) {
   return sel.mode === 'attack' || sel.mode === 'protect' || (sel.mode === 'ability' && !!menuOptions()?.ability?.needsPick);
 }
 
-/** A target or a tile has been chosen and waits for your word. */
-const picked = (sel: { target: number | null; tile: unknown }) => sel.target !== null || !!sel.tile;
-
 /** While choosing a target: what the ability does, and the way back, under the board. */
 function Aiming() {
   const { selection: sel, busy, ctx } = useBattle();
@@ -537,11 +535,12 @@ function Aiming() {
   if (sel.mode === 'attack' && sel.target !== null) return null;
   const options = menuOptions();
   if (!options) return null;
+  const second = sel.mode === 'ability' && cardOf(ctx, options.unit).ability?.who === 'two' && sel.target !== null && sel.also == null;
   return (
     <div className="aim">
-      {sel.mode === 'ability' && <p>{rich(ctx, describeAbility(ctx, cardOf(ctx, options.unit)))}</p>}
-      {/* once something is picked, the orders sit beside the card */}
-      {!picked(sel) && (
+      {sel.mode === 'ability' && <p>{second ? 'Now pick the second card.' : rich(ctx, describeAbility(ctx, cardOf(ctx, options.unit)))}</p>}
+      {/* once everything is picked, the orders sit beside the card */}
+      {!chosenEnough(sel) && (
         <div>
           <button className="btn small ghost" onClick={cancel}>
             <IconX /> Back
@@ -552,12 +551,29 @@ function Aiming() {
   );
 }
 
+/** A card has been thrown off a trap: say whose choice it is. */
+function Thrown() {
+  const { shown, busy, online } = useBattle();
+  if (!shown?.pending || busy || shown.phase !== 'play') return null;
+  const yours = shown.pending.side === 0 && online?.side !== null;
+  return (
+    <div className="aim">
+      <p>{yours ? 'Choose where it lands.' : 'Waiting for where it lands.'}</p>
+      {yours && (
+        <button className="pill" onClick={keepThrown}>
+          Leave it there
+        </button>
+      )}
+    </div>
+  );
+}
+
 /** The orders for the unit that just moved, listed right beside it. */
 function ActionMenu({ stage }: { stage: Stage }) {
   const { selection, busy, ctx } = useBattle();
   const ref = useRef<HTMLDivElement>(null);
   // while a target is being chosen the menu gets out of the way, so it never covers one (see Aiming)
-  const sel = selection?.kind === 'unit' && selection.mode !== 'move' && !busy && (!aims(selection) || picked(selection)) ? selection : null;
+  const sel = selection?.kind === 'unit' && selection.mode !== 'move' && !busy && (!aims(selection) || chosenEnough(selection)) ? selection : null;
 
   // follow the card as the camera drifts
   useEffect(() => {
@@ -623,7 +639,7 @@ function ActionMenu({ stage }: { stage: Stage }) {
             </button>
           </>
         )}
-        {sel.mode === 'ability' && ab && !picked(sel) && <p>{rich(ctx, describeAbility(ctx, cardOf(ctx, options.unit)))}</p>}
+        {sel.mode === 'ability' && ab && !chosenEnough(sel) && <p>{rich(ctx, describeAbility(ctx, cardOf(ctx, options.unit)))}</p>}
         {sel.mode === 'attack' && (
           <button className="go" onClick={confirm}>
             <IconSwords /> Attack

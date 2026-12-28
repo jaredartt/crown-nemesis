@@ -29,10 +29,10 @@ export function tutorialStart(): GameState {
     ],
     units: [
       unit('aurelle', 1, 1, 0, 30), // already worn down
-      unit('himanta', 1, 1, 1),
+      unit('cheneus', 1, 1, 1),
       unit('marin', 0, 0, 4),
     ],
-    obstacles: [{ uid: ROCK, kind: 'rock', x: 2, y: 4, w: 1, h: 1, life: 30 }],
+    obstacles: [{ uid: ROCK, kind: 'rock', x: 2, y: 4, w: 1, h: 1, life: 25 }],
     nextUid: 100,
     seed: 1,
   };
@@ -56,9 +56,17 @@ const attack = (who: string, at: string | number) => (a: Action, s: GameState) =
 export const LESSONS: Lesson[] = [
   { text: 'Drag your king here. Lose your king, lose the game.', wants: (a) => a.type === 'placeKing' && a.x === 1, tile: [1, 4] },
   { text: 'Cards cost fragments. Drag Mako next to your king.', wants: (a) => a.type === 'summon' && a.cardId === 'mako' && a.x === 1 && a.y === 3, card: 'mako', tile: [1, 3] },
-  { text: 'Mako can act at once (most cards wait a turn). Tap Mako, the enemy, then Attack.', wants: attack('mako', 'himanta'), tile: [1, 1] },
-  { text: 'Enemies strike back. That hit poisoned you: it hurts every turn.' },
-  { text: 'End your turn.', wants: (a) => a.type === 'endTurn', button: 'end', rival: [{ type: 'summon', cardId: 'staccata', x: 2, y: 0 }, { type: 'endTurn' }] },
+  { text: 'New cards wait a turn. End your turn.', wants: (a) => a.type === 'endTurn', button: 'end', rival: [{ type: 'endTurn' }] },
+  { text: 'Tap Mako, the enemy, then Attack.', wants: attack('mako', 'cheneus'), tile: [1, 1] },
+  { text: 'Enemies strike back when you hit them.' },
+  {
+    text: 'End your turn.',
+    wants: (a) => a.type === 'endTurn',
+    button: 'end',
+    // the witch is the second unit on the board, and Mako the first one summoned
+    rival: [{ type: 'ability', uid: 2, target: 101 }, { type: 'summon', cardId: 'staccata', x: 2, y: 0 }, { type: 'endTurn' }],
+  },
+  { text: 'The witch set Mako on fire: acting will now hurt Mako.' },
   {
     text: 'Heal Mako: tap Marin, the lit tile, the lit button, then Mako.',
     wants: (a, s) => a.type === 'ability' && a.uid === uidOf(s, 'marin') && a.target === uidOf(s, 'mako'),
@@ -67,7 +75,7 @@ export const LESSONS: Lesson[] = [
     tile: [0, 2],
   },
   { text: 'Rocks block the way. Break it with your king.', wants: attack('dereo', ROCK), tile: [2, 4] },
-  { text: 'Finish Himanta with Mako.', wants: attack('mako', 'himanta'), tile: [1, 1] },
+  { text: 'Finish the witch with Mako.', wants: attack('mako', 'cheneus'), tile: [1, 1] },
   { text: 'End your turn.', wants: (a) => a.type === 'endTurn', button: 'end', rival: [{ type: 'endTurn' }] },
   {
     text: 'Protect halves damage: tap Marin twice, Protect, then Mako.',

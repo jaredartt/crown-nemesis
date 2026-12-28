@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_LIBRARY } from '../src/data/cards';
+import { PRACTICE } from './practice';
 import { botTakesDraw, chooseActions, randomDeck } from '../src/engine/ai';
 import { describeAbility } from '../src/engine/describe';
 import { drawOdds } from '../src/engine/draw';
 import { apply, newGame } from '../src/engine/game';
 import { layout, tilesOf } from '../src/engine/obstacles';
-import { itemTargets, obstacleTargets, reachable, summonTiles } from '../src/engine/query';
+import { abilitiesOf, itemTargets, obstacleTargets, reachable, summonTiles } from '../src/engine/query';
 import { DEFAULT_RULES, withoutLuck } from '../src/engine/rules';
 import type { Action, CardDef, Condition, Ctx, Effect, GameState, Side, Unit } from '../src/engine/types';
 import { inLife, refill, scaleCard, scaleRules, upgrade } from '../src/store/migrate';
@@ -13,11 +14,11 @@ import { inLife, refill, scaleCard, scaleRules, upgrade } from '../src/store/mig
 // exact numbers are checked with luck switched off; luck has tests of its own
 // no published card is an item, but the Workshop can make one, so the rules are tried on two stand-ins
 const item = (id: string, effects: Effect[], conditions: Condition[] = []): CardDef => ({
-  ...DEFAULT_LIBRARY.marin, id, name: id, type: 'item', cost: 2, speed: 0, reach: 0, life: 0, strength: 0,
-  ability: { ...DEFAULT_LIBRARY.marin.ability!, who: 'chosen', side: effects[0].type === 'heal' ? 'ally' : 'enemy', effects, conditions },
+  ...PRACTICE.marin, id, name: id, type: 'item', cost: 2, speed: 0, reach: 0, life: 0, strength: 0,
+  ability: { ...PRACTICE.marin.ability!, who: 'chosen', side: effects[0].type === 'heal' ? 'ally' : 'enemy', effects, conditions },
 });
 const lib = {
-  ...DEFAULT_LIBRARY,
+  ...PRACTICE,
   potion: item('potion', [{ type: 'heal', amount: 45 }]),
   vial: item('vial', [{ type: 'damage', amount: 10 }], [{ type: 'notCardType', cardType: 'king' }]),
 };
@@ -122,9 +123,9 @@ describe('combat', () => {
     d.statuses.push({ id: 'broken', at: 1 }, { id: 'poisoned', at: 1 });
     s = run(s, { type: 'attack', uid: a.uid, target: d.uid });
     expect(get(s, d.uid).life).toBe(40); // 80 - (30 + 10)
-    expect(get(s, a.uid).life).toBe(12); // 40 - 10 burn - 18 counter
+    expect(get(s, a.uid).life).toBe(16); // 40 - 6 burn (15% of its life) - 18 counter
     s = run(s, { type: 'endTurn' });
-    expect(get(s, d.uid).life).toBe(40); // poison 10, then Wuzu's own passive heals 10
+    expect(get(s, d.uid).life).toBe(42); // poison takes 8 (10% of its life), then Wuzu's own passive heals 10
   });
 
   it('wins when the enemy king falls', () => {
@@ -167,7 +168,7 @@ describe('combat', () => {
 });
 
 describe('luck', () => {
-  const sure = (critChance: number, parryChance: number): Ctx => ({ ...ctx, rules: { ...ctx.rules, critChance, parryChance } });
+  const sure = (critChance: number, parryChance: number): Ctx => ({ ...ctx, calm: false, rules: { ...ctx.rules, critChance, parryChance } });
   const duel = () => {
     const s = arena();
     const a = put(s, 'shu', 0, 1, 2); // strength 10, life 55
@@ -183,12 +184,15 @@ describe('luck', () => {
     expect(step.events.filter((e) => e.type === 'hit').map((e) => e.type === 'hit' && e.luck)).toEqual(['crit', 'crit']);
   });
 
-  it('blocks a parried attack and answers it once', () => {
+  it('lets a blocked blow be answered, and the answer blocked in turn', () => {
     const { s, a, d } = duel();
     const step = apply(sure(0, 1), s, { type: 'attack', uid: a.uid, target: d.uid });
     expect(get(step.state, d.uid).life).toBe(80);
-    expect(get(step.state, a.uid).life).toBe(37);
-    expect(step.events.filter((e) => e.type === 'hit')).toHaveLength(2);
+    expect(get(step.state, a.uid).life).toBe(55);
+    // the blow, then eight answers, every one of them blocked
+    const hits = step.events.filter((e) => e.type === 'hit');
+    expect(hits).toHaveLength(9);
+    expect(hits.every((e) => e.type === 'hit' && e.luck === 'parry')).toBe(true);
   });
 
   it('is the same for everyone who replays the match', () => {
@@ -201,7 +205,7 @@ describe('luck', () => {
 
 describe('the roll', () => {
   // the dice on, without crits or parries getting in the way
-  const dice: Ctx = { lib: DEFAULT_LIBRARY, rules: { ...DEFAULT_RULES, critChance: 0, parryChance: 0 } };
+  const dice: Ctx = { lib, rules: { ...DEFAULT_RULES, critChance: 0, parryChance: 0 } };
 
   it('lands every hit and heal within two of its number, and uses the whole range', () => {
     const hits = new Set<number>();
@@ -232,7 +236,7 @@ describe('the roll', () => {
 
   it('keeps every card in fives', () => {
     for (const card of Object.values(DEFAULT_LIBRARY)) {
-      const amounts = card.ability?.effects.filter(inLife).map((e) => ('amount' in e ? e.amount : 0)) ?? [];
+      const amounts = abilitiesOf(card).flatMap((ab) => ab.effects).filter(inLife).map((e) => ('amount' in e ? e.amount : 0));
       for (const n of [card.life, card.strength, ...amounts]) expect(Math.abs(n % 5), card.name).toBe(0);
     }
   });

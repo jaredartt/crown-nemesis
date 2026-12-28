@@ -10,7 +10,7 @@ import { botName } from '../net/mmr';
 import { mirrorAction, mirrorEvent, mirrorState } from '../engine/mirror';
 import { withoutLuck } from '../engine/rules';
 import {
-  abilityOptions, attackTargets, canAct, cardOf, dist, distTo, hasKeyword, itemTargets, maxLife, obstacleAt, obstacleById, obstacleTargets, protectTargets, reachable, stat, statusesOf, summonTiles, threatTiles, unitAt, unitById,
+  abilityOptions, attackTargets, canAct, cardOf, critChance, dist, distTo, hasKeyword, itemTargets, maxLife, obstacleAt, obstacleById, obstacleTargets, parryChance, protectTargets, reachable, stat, summonTiles, threatTiles, throwTiles, toPlay, unitAt, unitById,
 } from '../engine/query';
 import type { Action, Ctx, GameEvent, GameState, Side, Unit } from '../engine/types';
 import { askRematch, hasSession, listenToMatches, send, unchallenge } from '../net/client';
@@ -52,6 +52,7 @@ export type Selection =
       mode: 'move' | 'menu' | 'attack' | 'ability' | 'protect';
       to: Tile; // where it will act from
       target: number | null; // locked unit
+      also?: number | null; // the second one, for abilities that take two
       tile: Tile | null; // locked tile (abilities)
     };
 
@@ -406,7 +407,8 @@ export function rematch() {
 
 const myTurn = () => {
   const { state, busy } = get();
-  return !!state && !busy && !watching() && state.phase === 'play' && state.active === 0;
+  // while a thrown card is in the air, choosing where it lands is the only thing anyone can do
+  return !!state && !busy && !watching() && state.phase === 'play' && state.active === 0 && !state.pending;
 };
 
 // ───────────────────────── online matches
@@ -712,7 +714,7 @@ function startClock() {
       if (clock !== null) set({ clock: null });
     }
     const app = useApp.getState();
-    if (busy || (!online && (document.hidden || app.settingsOpen || app.tutorialOpen || get().paused))) return;
+    if (busy || state.pending || (!online && (document.hidden || app.settingsOpen || app.tutorialOpen || get().paused))) return;
     const before = left;
     left -= passed;
     if (left <= 0) {
@@ -770,7 +772,8 @@ async function enemyTurn(pause = BEAT) {
   const mine = session;
   for (let guard = 0; guard < 60; guard++) {
     const { state, ctx } = get();
-    if (mine !== session || !state || state.phase === 'over' || state.active !== 1) return;
+    // its turn, or its choice of where a card you walked onto its trap comes down
+    if (mine !== session || !state || state.phase === 'over' || toPlay(state) !== 1) return;
     set({ busy: true });
     await wait(guard ? BEAT : pause);
     while (get().paused && mine === session) await wait(200);
@@ -839,10 +842,11 @@ export function menuOptions() {
 const OBSTACLE_NAMES = { rock: 'Rock' };
 
 function forecastFor(sel: Extract<Selection, { kind: 'unit' }>, targetUid: number): Forecast | null {
-  const ctx = withoutLuck(get().ctx);
-  const { critChance, parryChance, variance } = get().ctx.rules;
+  const real = get().ctx;
+  const ctx = withoutLuck(real);
+  const { variance } = real.rules;
   const { state: s, unit } = standing(sel);
-  const crit = Math.round(critChance * 100);
+  const crit = Math.round(critChance(real, s, unit) * 100);
   const blows = hasKeyword(ctx, s, unit, 'doubleStrike') ? 2 : 1;
   const rock = obstacleById(s, targetUid);
   if (rock) {
@@ -875,15 +879,18 @@ function forecastFor(sel: Extract<Selection, { kind: 'unit' }>, targetUid: numbe
     return hit?.type === 'hit' ? hit.amount : null;
   };
   const answer = blow(target.uid, 'counter');
-  // a card that cannot act cannot parry either
-  const parry = statusesOf(ctx, target).some((d) => d.blocksAction) ? 0 : parryChance;
+  const covered = hasKeyword(ctx, s, target, 'shelter') && s.obstacles.some((o) => distTo(target, o) === 1);
+  const parry = covered ? 0 : parryChance(real, s, target);
   const side = (u: Unit) => {
     const lives = runs.map((r) => unitById(r.state, u.uid)?.life ?? 0);
     return { uid: u.uid, cardId: u.cardId, name: cardOf(ctx, u).name, before: u.life, after: lives[0], low: Math.min(...lives), high: Math.max(...lives), max: maxLife(ctx, u) };
   };
   return {
     attacker: { ...side(unit), damage: blow(unit.uid, 'attack') ?? 0, blows, hit: Math.round((1 - parry) * 100), crit },
-    defender: { ...side(target), damage: answer, blows: 1, hit: answer === null ? null : 100, crit: answer === null ? null : crit },
+    defender: {
+      ...side(target), name: covered ? `${cardOf(ctx, target).name} (in cover)` : cardOf(ctx, target).name,
+      damage: answer, blows: 1, hit: answer === null ? null : 100, crit: answer === null ? null : Math.round(critChance(real, s, target) * 100),
+    },
     counter: answer !== null,
     strikesFirst: answer !== null && hasKeyword(ctx, s, target, 'strikeFirst') && !hasKeyword(ctx, s, unit, 'strikeFirst'),
     spread: variance,
@@ -946,7 +953,7 @@ export function chooseMenu(choice: 'attack' | 'ability' | 'defend' | 'wait') {
   const sel = get().selection;
   if (!myTurn() || sel?.kind !== 'unit') return;
   if (choice === 'wait') return commit(sel, { type: choice, uid: sel.uid });
-  set({ selection: { ...sel, mode: choice === 'defend' ? 'protect' : choice, target: null, tile: null }, forecast: null });
+  set({ selection: { ...sel, mode: choice === 'defend' ? 'protect' : choice, target: null, also: null, tile: null }, forecast: null });
   refresh();
 }
 
@@ -955,6 +962,16 @@ function commit(sel: Extract<Selection, { kind: 'unit' }>, action: Action) {
   const move: Action[] = same(sel.to, unit) ? [] : [{ type: 'move', uid: sel.uid, x: sel.to.x, y: sel.to.y }];
   if (get().tracked === sel.uid) set({ tracked: null }); // it was clicked to give it an order, now given
   void runAction([...move, action]);
+}
+
+const takesTwo = (u: Unit) => cardOf(get().ctx, u).ability?.who === 'two';
+
+/** Everything this order needs has been pointed at. */
+export function chosenEnough(sel: Extract<Selection, { kind: 'unit' }>) {
+  const { state, ctx } = get();
+  const u = state && unitById(state, sel.uid);
+  if (sel.mode === 'ability' && u && cardOf(ctx, u).ability?.who === 'two') return sel.target !== null && sel.also != null;
+  return sel.target !== null || !!sel.tile;
 }
 
 /** The confirm button: use whatever is locked in. */
@@ -967,6 +984,10 @@ export function confirm() {
   const opts = abilityOptions(ctx, s, unit);
   if (!opts) return;
   if (!opts.needsPick) return commit(sel, { type: 'ability', uid: sel.uid });
+  if (takesTwo(unit)) {
+    if (sel.target !== null && sel.also != null) commit(sel, { type: 'ability', uid: sel.uid, target: sel.target, target2: sel.also });
+    return;
+  }
   if (sel.target !== null) return commit(sel, { type: 'ability', uid: sel.uid, target: sel.target });
   if (sel.tile) return commit(sel, { type: 'ability', uid: sel.uid, x: sel.tile.x, y: sel.tile.y });
 }
@@ -982,7 +1003,7 @@ export function cancel() {
     return refresh();
   }
   if (sel.kind === 'hand') set({ selection: null });
-  else if (sel.mode === 'attack' || sel.mode === 'ability' || sel.mode === 'protect') set({ selection: { ...sel, mode: 'menu', target: null, tile: null } });
+  else if (sel.mode === 'attack' || sel.mode === 'ability' || sel.mode === 'protect') set({ selection: { ...sel, mode: 'menu', target: null, also: null, tile: null } });
   else if (sel.mode === 'menu') {
     const unit = unitById(get().state!, sel.uid)!;
     void goTo(sel, tileOf(unit));
@@ -1016,6 +1037,12 @@ async function clickTile(tile: Tile | null) {
     refresh();
   }
   if (busy) return stage?.hurry();
+  if (state.pending) {
+    // a card is in the air: whoever set the trap says where it lands
+    if (state.pending.side === 0 && tile && !watching() && throwTiles(ctx, state).some(([x, y]) => x === tile.x && y === tile.y))
+      void runAction([{ type: 'throw', x: tile.x, y: tile.y }]);
+    return;
+  }
   if (state.phase === 'placeKing') {
     if (tile && !watching() && canPlaceKing(state, tile)) void runAction([{ type: 'placeKing', x: tile.x }]);
     return;
@@ -1044,6 +1071,13 @@ async function clickTile(tile: Tile | null) {
     if (sel.mode === 'ability') {
       const opts = abilityOptions(ctx, s, unit);
       if (opts && at && opts.units.some((t) => t.uid === at.uid)) {
+        if (takesTwo(unit)) {
+          if (sel.also != null && (sel.target === at.uid || sel.also === at.uid)) return confirm();
+          set({ pinned: { cardId: at.cardId, uid: at.uid } });
+          // a second tap on the only pick takes it back
+          if (sel.target === at.uid) return void lock({ ...sel, target: null });
+          return void lock(sel.target === null ? { ...sel, target: at.uid } : { ...sel, also: at.uid });
+        }
         if (sel.target === at.uid) return confirm();
         set({ pinned: { cardId: at.cardId, uid: at.uid } });
         return void lock({ ...sel, target: at.uid });
@@ -1097,7 +1131,7 @@ async function clickTile(tile: Tile | null) {
 /** The card of yours standing on this tile, as you see it, if it still has an order to take. */
 function grabbable(tile: Tile | null): number | null {
   const { state, ctx, selection: sel, busy, coach } = get();
-  if (!tile || !state || busy || state.phase !== 'play' || state.active !== 0 || watching() || (coach && sel?.kind === 'hand')) return null;
+  if (!tile || !state || busy || state.phase !== 'play' || state.active !== 0 || state.pending || watching() || (coach && sel?.kind === 'hand')) return null;
   // a chosen card may be standing where it is about to go
   if (sel?.kind === 'unit' && same(sel.to, tile)) return sel.uid;
   const u = unitAt(state, tile.x, tile.y);
@@ -1265,6 +1299,12 @@ export function clearPinned() {
   refresh();
 }
 
+/** Leave a card you could throw right where it is. */
+export function keepThrown() {
+  if (get().state?.pending?.side !== 0 || get().busy || watching()) return;
+  void runAction([{ type: 'endTurn' }]);
+}
+
 export function endTurn() {
   if (!myTurn()) return;
   release();
@@ -1414,6 +1454,10 @@ export function refresh() {
             for (const t of [...opts.units, ...opts.affected]) mark(t.x, t.y, kind(t));
             tileMarks(opts.tiles, 'summon');
             if (sel.tile) mark(sel.tile.x, sel.tile.y, 'selected');
+            for (const uid of takesTwo(unit) ? [sel.target, sel.also] : []) {
+              const t = uid == null ? undefined : unitById(s, uid);
+              if (t) mark(t.x, t.y, 'selected');
+            }
           }
         }
       }
@@ -1432,6 +1476,14 @@ export function refresh() {
       path = null;
       for (const [key, kind] of area(ctx, state, under)) marks.set(key, kind);
     }
+  }
+  // where the card in the air may come down
+  if (state?.pending && !busy && state.pending.side === 0 && !watching()) {
+    marks.clear();
+    path = null;
+    tileMarks(throwTiles(ctx, state), 'summon');
+    const flying = unitById(state, state.pending.uid);
+    if (flying) mark(flying.x, flying.y, 'selected');
   }
   const { coach } = get();
   const point = coach && !busy ? LESSONS[coach.step].tile : undefined;

@@ -3,7 +3,7 @@
  * leaves the best position, so any ability built in the Workshop works without special code.
  */
 import { apply, type DeckList } from './game';
-import { abilityOptions, attackTargets, canAct, cardOf, dist, itemTargets, obstacleAt, obstacleTargets, protectTargets, reachable, stat, statusesOf, summonTiles } from './query';
+import { abilityOptions, attackTargets, canAct, cardOf, dist, itemTargets, obstacleAt, obstacleTargets, protectTargets, reachable, stat, statusesOf, summonTiles, throwTiles, toPlay } from './query';
 import { withoutLuck } from './rules';
 import type { Action, Ctx, GameState, Side, Unit } from './types';
 
@@ -112,8 +112,15 @@ interface Option extends Plan {
 
 /** Every move worth looking at, scored by the position it leaves. */
 function options(ctx: Ctx, s: GameState, careless: boolean): Option[] {
-  const side = s.active;
+  const side = toPlay(s);
   const player = s.players[side];
+  // a card in the air: where to put it is all there is to decide
+  if (s.pending) {
+    return throwTiles(ctx, s).map(([x, y]) => {
+      const after = apply(ctx, s, { type: 'throw', x, y }).state;
+      return { actions: [{ type: 'throw', x, y }], score: evaluate(ctx, after, side, careless), after };
+    });
+  }
   const list: Option[] = [{ actions: [{ type: 'endTurn' }], score: evaluate(ctx, s, side, careless) + 0.05, after: s }];
 
   const consider = (actions: Action[], bias = 0) => {
@@ -146,7 +153,9 @@ function options(ctx: Ctx, s: GameState, careless: boolean): Option[] {
       const moving = x !== u.x || y !== u.y;
       const prefix: Action[] = moving ? [{ type: 'move', uid: u.uid, x, y }] : [];
       const after = moving ? apply(ctx, s, prefix[0]).state : s;
-      const moved = after.units.find((m) => m.uid === u.uid)!;
+      const moved = after.units.find((m) => m.uid === u.uid);
+      // it walked into something that finished it off
+      if (!moved) continue;
       consider([...prefix, { type: 'wait', uid: u.uid }]);
       for (const t of protectTargets(ctx, after, moved)) consider([...prefix, { type: 'defend', uid: u.uid, target: t.uid }]);
       for (const t of attackTargets(ctx, after, moved)) consider([...prefix, { type: 'attack', uid: u.uid, target: t.uid }], 0.4);
@@ -154,7 +163,10 @@ function options(ctx: Ctx, s: GameState, careless: boolean): Option[] {
       for (const o of obstacleTargets(ctx, after, moved)) consider([...prefix, { type: 'attack', uid: u.uid, target: o.uid }], 0.12);
       const opts = abilityOptions(ctx, after, moved);
       if (!opts) continue;
-      if (opts.units.length) for (const t of opts.units) consider([...prefix, { type: 'ability', uid: u.uid, target: t.uid }], 0.2);
+      if (cardOf(ctx, u).ability!.who === 'two') {
+        for (const a of opts.units)
+          for (const b of opts.units) if (a.uid < b.uid) consider([...prefix, { type: 'ability', uid: u.uid, target: a.uid, target2: b.uid }], 0.1);
+      } else if (opts.units.length) for (const t of opts.units) consider([...prefix, { type: 'ability', uid: u.uid, target: t.uid }], 0.2);
       else if (opts.tiles.length)
         for (const [tx, ty] of opts.tiles) consider([...prefix, { type: 'ability', uid: u.uid, x: tx, y: ty }], 1);
       else consider([...prefix, { type: 'ability', uid: u.uid }], 0.2);
@@ -186,7 +198,7 @@ function answered(ctx: Ctx, s: GameState): GameState {
 export function chooseActions(ctx: Ctx, s: GameState, level: Difficulty | Style = 'normal', rand: () => number = Math.random): Action[] {
   if (s.phase === 'placeKing') return [{ type: 'placeKing', x: Math.floor(rand() * ctx.rules.width) }];
   ctx = withoutLuck(ctx); // it plans on averages, not on knowing the dice
-  const side = s.active;
+  const side = toPlay(s);
   const player = s.players[side];
   const style = typeof level === 'string' ? STYLES[level] : level;
   const list = options(ctx, s, style.careless);
@@ -196,7 +208,7 @@ export function chooseActions(ctx: Ctx, s: GameState, level: Difficulty | Style 
   let best = top(list);
 
   // a strong one looks at the answer each promising move would get
-  if (style.deep && best.score < 1e5) {
+  if (style.deep && best.score < 1e5 && !s.pending) {
     const promising = [...list].sort((a, b) => b.score - a.score).slice(0, 8);
     if (!promising.includes(list[0])) promising.push(list[0]);
     best = top(promising.map((o) => {
@@ -206,7 +218,7 @@ export function chooseActions(ctx: Ctx, s: GameState, level: Difficulty | Style 
   }
 
   // nothing better to do: swap out a card it can't afford yet
-  if (best.actions[0].type === 'endTurn' && player.cycles < ctx.rules.cyclesPerTurn && player.deck.length) {
+  if (!s.pending && best.actions[0].type === 'endTurn' && player.cycles < ctx.rules.cyclesPerTurn && player.deck.length) {
     const stuck = player.hand.filter((id) => (ctx.lib[id]?.cost ?? 0) > player.coins + ctx.rules.coinsPerTurn * 2);
     if (stuck.length) return [{ type: 'cycle', cardId: stuck[0] }];
   }

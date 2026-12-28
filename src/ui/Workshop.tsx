@@ -2,7 +2,7 @@
 import { IconArrowBackUp, IconChevronLeft, IconCopy, IconDownload, IconEye, IconPhotoUp, IconPlus, IconRestore, IconTrash, IconUpload, IconX } from '@tabler/icons-react';
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { DEFAULT_LIBRARY } from '../data/cards';
-import { describeAbility, KEYWORDS, TRIGGERS, WHO } from '../engine/describe';
+import { describeOne, KEYWORDS, TRIGGERS, WHO } from '../engine/describe';
 import { DEFAULT_RULES } from '../engine/rules';
 import {
   type AbilityDef, type CardDef, type CardType, type Condition, type Crop, type Ctx, type Effect, type Keyword, type Rules, type StatusDef, type Trigger, type Who,
@@ -258,6 +258,7 @@ function CardEditor({ card, ctx, onChange }: { card: CardDef; ctx: Ctx; onChange
   const ab = card.ability;
   const setAb = (patch: Partial<AbilityDef>) => set({ ability: { ...ab!, ...patch } });
   const [tag, setTag] = useState('');
+  const chance = (of: 'crit' | 'parry') => card[of] ?? Math.round((of === 'crit' ? ctx.rules.critChance : ctx.rules.parryChance) * 100);
 
   const upload = async (f: File) => {
     const bitmap = await createImageBitmap(f);
@@ -330,6 +331,9 @@ function CardEditor({ card, ctx, onChange }: { card: CardDef; ctx: Ctx; onChange
               <Stepper label="Strength" value={card.strength} min={0} max={995} step={STEP} onChange={(strength) => set({ strength })} />
               <Stepper label="Speed" value={card.speed} min={card.type === 'structure' ? 0 : 1} max={5} onChange={(speed) => set({ speed })} />
               <Stepper label="Reach" value={card.reach} min={1} max={5} onChange={(reach) => set({ reach })} />
+              <Stepper label="Critical hit %" value={chance('crit')} min={0} max={100} onChange={(crit) => set({ crit })} />
+              <Stepper label="Parry %" value={chance('parry')} min={0} max={100} onChange={(parry) => set({ parry })} />
+              <Stepper label="Attacks it takes a turn (0 = any)" value={card.maxHits ?? 0} min={0} max={9} onChange={(maxHits) => set({ maxHits: maxHits || undefined })} />
             </>
           )}
         </div>
@@ -348,6 +352,14 @@ function CardEditor({ card, ctx, onChange }: { card: CardDef; ctx: Ctx; onChange
                 {KEYWORDS[k].name}
               </button>
             ))}
+            <button className={`pill ${card.walkable ? 'on' : ''}`} title="Cards can end a move on it, which sets off its 'When stepped on' passive." onClick={() => set({ walkable: !card.walkable || undefined })}>
+              Can be stepped on
+            </button>
+            {card.walkable && (
+              <button className={`pill ${card.oneUse ? 'on' : ''}`} onClick={() => set({ oneUse: !card.oneUse || undefined })}>
+                Used up by a step
+              </button>
+            )}
           </div>
         </Block>
       )}
@@ -363,50 +375,33 @@ function CardEditor({ card, ctx, onChange }: { card: CardDef; ctx: Ctx; onChange
             </button>
             <button
               className={`pill ${ab?.kind === 'passive' ? 'on' : ''}`}
-              onClick={() => set({ ability: { ...(ab ?? NEW_ABILITY), kind: 'passive', when: ab && ab.when !== 'action' ? ab.when : 'turnStart' } })}
+              onClick={() => set({ ability: { ...(ab ?? NEW_ABILITY), kind: 'passive', when: ab && ab.when !== 'action' ? ab.when : 'turnStart', who: !ab || ab.who === 'chosen' || ab.who === 'two' ? 'adjacent' : ab.who } })}
             >
               passive (works by itself)
             </button>
           </div>
         )}
         {ab && (
-          <>
-            {card.type !== 'item' && <input value={ab.name} maxLength={28} onChange={(e) => setAb({ name: e.target.value })} aria-label="Ability name" />}
-            <div className="sentence">
-              {ab.kind === 'passive' && card.type !== 'item' && (
-                <Select<Trigger>
-                  label="When"
-                  value={ab.when}
-                  options={(Object.keys(TRIGGERS) as Trigger[]).filter((t) => t !== 'action').map((t) => [t, TRIGGERS[t]])}
-                  onChange={(when) => setAb({ when })}
-                />
-              )}
-              <Select<Who>
-                label="Who"
-                value={ab.who}
-                options={(card.type === 'item' ? (['chosen'] as Who[]) : (Object.keys(WHO) as Who[])).map((w) => [w, WHO[w]])}
-                onChange={(who) => setAb({ who })}
-              />
-              <Select label="Side" value={ab.side} options={[['ally', 'allies'], ['enemy', 'enemies'], ['any', 'anyone']]} onChange={(side) => setAb({ side })} />
-              {card.type !== 'item' && ['chosen', 'tile', 'within'].includes(ab.who) && (
-                <Stepper label="Range (0 = reach)" value={ab.radius} min={0} max={9} onChange={(radius) => setAb({ radius })} />
-              )}
-              {card.type !== 'item' && <Stepper label="Rest turns" value={ab.cooldown} min={0} max={9} onChange={(cooldown) => setAb({ cooldown })} />}
-              <CardFx
-                label="Animation"
-                card={card}
-                onPicked={() => ab.vfx && setAb({ vfx: undefined })}
-              />
-            </div>
-            <Conditions ctx={ctx} list={ab.conditions} onChange={(conditions) => setAb({ conditions })} />
-            <Effects ctx={ctx} list={ab.effects} item={card.type === 'item'} onChange={(effects) => setAb({ effects })} />
-            <label className="select wide">
-              <span>Card text (leave empty to write it automatically)</span>
-              <textarea rows={2} value={ab.text ?? ''} placeholder={describeAbility(ctx, { ...card, ability: { ...ab, text: undefined } })} onChange={(e) => setAb({ text: e.target.value || undefined })} />
-            </label>
-          </>
+          <AbilityFields ctx={ctx} card={card} ab={ab} onChange={(ability) => set({ ability })}>
+            <CardFx label="Animation" card={card} onPicked={() => ab.vfx && setAb({ vfx: undefined })} />
+          </AbilityFields>
         )}
       </Block>
+
+      {card.type !== 'item' &&
+        (card.extra ?? []).map((more, i) => (
+          <Block title="Another passive" key={i}>
+            <button className="pill" onClick={() => set({ extra: card.extra!.filter((_, j) => j !== i) })}>
+              <IconTrash /> remove
+            </button>
+            <AbilityFields ctx={ctx} card={card} ab={more} onChange={(next) => set({ extra: card.extra!.map((x, j) => (j === i ? next : x)) })} />
+          </Block>
+        ))}
+      {card.type !== 'item' && (
+        <button className="pill add" onClick={() => set({ extra: [...(card.extra ?? []), { ...NEW_ABILITY, kind: 'passive', when: 'turnStart', who: 'adjacent' }] })}>
+          <IconPlus /> another passive
+        </button>
+      )}
 
       <Block title="Art">
         <label className="btn small file">
@@ -417,6 +412,33 @@ function CardEditor({ card, ctx, onChange }: { card: CardDef; ctx: Ctx; onChange
         <CropControls title="Board crop" crop={card.art.token} onChange={(c) => set({ art: { ...card.art, token: c } })} />
       </Block>
     </div>
+  );
+}
+
+/** Everything about one ability or passive. `children` sits at the end of its first row. */
+function AbilityFields({ ctx, card, ab, onChange, children }: { ctx: Ctx; card: CardDef; ab: AbilityDef; onChange: (a: AbilityDef) => void; children?: ReactNode }) {
+  const set = (patch: Partial<AbilityDef>) => onChange({ ...ab, ...patch });
+  const item = card.type === 'item';
+  const when = (Object.keys(TRIGGERS) as Trigger[]).filter((t) => t !== 'action' && (t !== 'onStep' || card.walkable));
+  return (
+    <>
+      {!item && <input value={ab.name} maxLength={28} onChange={(e) => set({ name: e.target.value })} aria-label="Ability name" />}
+      <div className="sentence">
+        {ab.kind === 'passive' && !item && <Select<Trigger> label="When" value={ab.when} options={when.map((t) => [t, TRIGGERS[t]])} onChange={(when) => set({ when })} />}
+        <Select<Who> label="Who" value={ab.who} options={(item ? (['chosen'] as Who[]) : (Object.keys(WHO) as Who[]).filter((w) => ab.kind === 'ability' || (w !== 'two' && w !== 'chosen'))).map((w) => [w, WHO[w]])} onChange={(who) => set({ who })} />
+        <Select label="Side" value={ab.side} options={[['ally', 'allies'], ['enemy', 'enemies'], ['any', 'anyone']]} onChange={(side) => set({ side })} />
+        {!item && ['chosen', 'two', 'tile', 'within', 'around'].includes(ab.who) && <Stepper label="Range (0 = reach)" value={ab.radius} min={0} max={9} onChange={(radius) => set({ radius })} />}
+        {!item && ab.kind === 'ability' && <Stepper label="Rest turns" value={ab.cooldown} min={0} max={9} onChange={(cooldown) => set({ cooldown })} />}
+        {!item && <Stepper label="Times a match (0 = any)" value={ab.limit ?? 0} min={0} max={30} onChange={(limit) => set({ limit: limit || undefined })} />}
+        {children}
+      </div>
+      <Conditions ctx={ctx} list={ab.conditions} onChange={(conditions) => set({ conditions })} />
+      <Effects ctx={ctx} list={ab.effects} item={item} onChange={(effects) => set({ effects })} />
+      <label className="select wide">
+        <span>Card text (leave empty to write it automatically)</span>
+        <textarea rows={2} value={ab.text ?? ''} placeholder={describeOne(ctx, card.type, { ...ab, text: undefined })} onChange={(e) => set({ text: e.target.value || undefined })} />
+      </label>
+    </>
   );
 }
 
@@ -437,6 +459,7 @@ function CropControls({ title, crop, onChange }: { title: string; crop: Crop; on
 const EFFECT_NAMES: Record<Effect['type'], string> = {
   damage: 'Deal damage', heal: 'Heal', status: 'Give status', cleanse: 'Cure', stat: 'Change a stat', modifier: 'Aura bonus',
   silence: 'Silence', coins: 'Gain fragments', summon: 'Summon', push: 'Push away', refresh: 'Act again', draw: 'Draw cards',
+  strike: 'Hit with its own strength', swap: 'Swap two cards', throw: 'Throw',
 };
 
 function blankEffect(ctx: Ctx, type: Effect['type']): Effect {
@@ -457,6 +480,10 @@ function blankEffect(ctx: Ctx, type: Effect['type']): Effect {
       return { type, cardId: Object.values(ctx.lib).find((c) => c.token)?.id ?? Object.keys(ctx.lib)[0] };
     case 'push':
       return { type, distance: 1 };
+    case 'throw':
+      return { type, distance: 3 };
+    case 'strike':
+      return { type, percent: 100 };
     default:
       return { type };
   }
@@ -465,18 +492,20 @@ function blankEffect(ctx: Ctx, type: Effect['type']): Effect {
 function Effects({ ctx, list, item, onChange }: { ctx: Ctx; list: Effect[]; item: boolean; onChange: (l: Effect[]) => void }) {
   const statuses = ctx.rules.statuses.map((s) => [s.id, s.name] as [string, string]);
   const update = (i: number, e: Effect) => onChange(list.map((x, j) => (j === i ? e : x)));
-  const types = (Object.keys(EFFECT_NAMES) as Effect['type'][]).filter((t) => !item || !['modifier', 'silence', 'summon', 'push'].includes(t));
+  const types = (Object.keys(EFFECT_NAMES) as Effect['type'][]).filter((t) => !item || !['modifier', 'silence', 'summon', 'push', 'strike', 'swap', 'throw'].includes(t));
   return (
     <div className="rows">
       <strong>Does</strong>
       {list.map((e, i) => (
         <div className="effect" key={i}>
           <Select<Effect['type']> value={e.type} options={types.map((t) => [t, EFFECT_NAMES[t]])} onChange={(t) => update(i, blankEffect(ctx, t))} />
+          {e.type === 'strike' && <Stepper label="% of strength" value={e.percent} min={10} max={500} step={10} onChange={(percent) => update(i, { ...e, percent })} />}
+          {e.type === 'throw' && <Stepper label="Tiles" value={e.distance} min={1} max={6} onChange={(distance) => update(i, { ...e, distance })} />}
           {'amount' in e && <Stepper label="Amount" value={e.amount} min={-995} max={995} step={inLife(e) ? STEP : 1} onChange={(amount) => update(i, { ...e, amount })} />}
           {e.type === 'status' && <Select label="Status" value={e.status} options={statuses} onChange={(status) => update(i, { ...e, status })} />}
           {e.type === 'stat' && (
             <>
-              <Select label="Stat" value={e.stat} options={[['strength', 'strength'], ['life', 'life'], ['speed', 'speed'], ['reach', 'reach']]} onChange={(stat) => update(i, { ...e, stat })} />
+              <Select label="Stat" value={e.stat} options={[['strength', 'strength'], ['life', 'life'], ['speed', 'speed'], ['reach', 'reach'], ['crit', 'critical %']]} onChange={(stat) => update(i, { ...e, stat })} />
               <Select label="For" value={e.duration} options={[['turn', 'this turn'], ['game', 'the match']]} onChange={(duration) => update(i, { ...e, duration })} />
             </>
           )}
@@ -485,7 +514,7 @@ function Effects({ ctx, list, item, onChange }: { ctx: Ctx; list: Effect[]; item
               <Select
                 label="To"
                 value={e.stat}
-                options={[['strength', 'strength'], ['speed', 'speed'], ['reach', 'reach'], ['damageTaken', 'damage taken'], ['damageDealt', 'damage dealt']]}
+                options={[['strength', 'strength'], ['speed', 'speed'], ['reach', 'reach'], ['damageTaken', 'damage taken'], ['damageDealt', 'damage dealt'], ['damageTakenPct', 'damage taken %'], ['crit', 'critical %']]}
                 onChange={(stat) => update(i, { ...e, stat })}
               />
               <label className="select">
@@ -501,6 +530,9 @@ function Effects({ ctx, list, item, onChange }: { ctx: Ctx; list: Effect[]; item
           <button className="icon-btn" onClick={() => onChange(list.filter((_, j) => j !== i))} title="Remove effect">
             <IconX />
           </button>
+          {(e.if || ['damage', 'heal', 'status', 'stat', 'strike'].includes(e.type)) && (
+            <Conditions ctx={ctx} title="This one only if" list={e.if ?? []} onChange={(only) => update(i, { ...e, if: only.length ? only : undefined })} />
+          )}
         </div>
       ))}
       <button className="pill add" onClick={() => onChange([...list, { type: 'damage', amount: 10 }])}>
@@ -512,12 +544,12 @@ function Effects({ ctx, list, item, onChange }: { ctx: Ctx; list: Effect[]; item
 
 const CONDITION_NAMES: Record<Condition['type'], string> = {
   status: 'target has status', tag: 'target is of class', cardType: 'target is a', notCardType: 'target is not a', lifeAtMost: 'target life at most',
-  selfLifeAtMost: 'own life at most', damaged: 'target is hurt',
+  selfLifeAtMost: 'own life at most', damaged: 'target is hurt', selfLifePct: 'own life at most %', notStatus: 'target lacks status',
 };
 
-function Conditions({ ctx, list, onChange }: { ctx: Ctx; list: Condition[]; onChange: (l: Condition[]) => void }) {
+function Conditions({ ctx, list, onChange, title = 'Only if' }: { ctx: Ctx; list: Condition[]; onChange: (l: Condition[]) => void; title?: string }) {
   const blank = (type: Condition['type']): Condition =>
-    type === 'status'
+    type === 'status' || type === 'notStatus'
       ? { type, status: ctx.rules.statuses[0]?.id ?? '' }
       : type === 'tag'
         ? { type, tag: 'Knight' }
@@ -531,7 +563,7 @@ function Conditions({ ctx, list, onChange }: { ctx: Ctx; list: Condition[]; onCh
   const update = (i: number, c: Condition) => onChange(list.map((x, j) => (j === i ? c : x)));
   return (
     <div className="rows">
-      <strong>Only if</strong>
+      <strong>{title}</strong>
       {list.map((c, i) => (
         <div className="effect" key={i}>
           <Select<Condition['type']>
@@ -539,10 +571,10 @@ function Conditions({ ctx, list, onChange }: { ctx: Ctx; list: Condition[]; onCh
             options={(Object.keys(CONDITION_NAMES) as Condition['type'][]).map((t) => [t, CONDITION_NAMES[t]])}
             onChange={(t) => update(i, blank(t))}
           />
-          {c.type === 'status' && <Select value={c.status} options={ctx.rules.statuses.map((s) => [s.id, s.name])} onChange={(status) => update(i, { ...c, status })} />}
+          {(c.type === 'status' || c.type === 'notStatus') && <Select value={c.status} options={ctx.rules.statuses.map((s) => [s.id, s.name])} onChange={(status) => update(i, { ...c, status })} />}
           {c.type === 'tag' && <input value={c.tag} onChange={(e) => update(i, { ...c, tag: e.target.value })} aria-label="Class" />}
           {(c.type === 'cardType' || c.type === 'notCardType') && <Select value={c.cardType} options={TYPES.map((t) => [t, t])} onChange={(cardType) => update(i, { ...c, cardType })} />}
-          {'value' in c && <Stepper label="Life" value={c.value} min={STEP} max={995} step={STEP} onChange={(value) => update(i, { ...c, value })} />}
+          {'value' in c && <Stepper label={c.type === 'selfLifePct' ? '% of life' : 'Life'} value={c.value} min={STEP} max={c.type === 'selfLifePct' ? 100 : 995} step={STEP} onChange={(value) => update(i, { ...c, value })} />}
           <button className="icon-btn" onClick={() => onChange(list.filter((_, j) => j !== i))} title="Remove condition">
             <IconX />
           </button>
@@ -782,6 +814,8 @@ function RulesEditor({ rules, onChange }: { rules: Rules; onChange: (r: Rules) =
           <div className="steppers">
             <Stepper label="Damage each turn" value={s.turnStartDamage} min={0} max={995} step={STEP} onChange={(turnStartDamage) => status(i, { turnStartDamage })} />
             <Stepper label="Damage when it strikes" value={s.strikeSelfDamage} min={0} max={995} step={STEP} onChange={(strikeSelfDamage) => status(i, { strikeSelfDamage })} />
+            <Stepper label="% of life each turn" value={s.turnStartPct ?? 0} min={0} max={100} step={STEP} onChange={(turnStartPct) => status(i, { turnStartPct })} />
+            <Stepper label="% of life when it strikes" value={s.strikeSelfPct ?? 0} min={0} max={100} step={STEP} onChange={(strikeSelfPct) => status(i, { strikeSelfPct })} />
             <Stepper label="Extra damage taken" value={s.bonusDamageTaken} min={0} max={995} step={STEP} onChange={(bonusDamageTaken) => status(i, { bonusDamageTaken })} />
             <Stepper label="Damage multiplier" value={s.damageTakenMultiplier} min={0} max={3} step={0.25} onChange={(damageTakenMultiplier) => status(i, { damageTakenMultiplier })} />
           </div>

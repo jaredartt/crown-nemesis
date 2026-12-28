@@ -47,6 +47,7 @@ A change the owner asks for is meant to end up live. If this session works on a 
 ## Things to know
 
 - `src/engine/` has no UI code; change rules there and cover them in `tests/`.
+- The rules tests use their own fixed cards (`tests/practice.ts`), so retuning a card breaks none of them; `tests/cards.test.ts` pins what the published cards' powers do.
 - Card edits made in the Workshop are saved in the player's browser. To change a card for everyone, edit `src/data/cards.ts`.
 - `server/` is the online server (accounts, Ranked, Watch). A push to `main` deploys it before the game, but only if the repository has the `CLOUDFLARE_API_TOKEN` secret: after changing cards, rules or the server, check that the deploy run's `server` job really deployed (a warning there means it did not, and Ranked needs `npm run deploy` in `server/` from a signed-in machine). See README → Online play.
 - A player is never interrupted mid-match, by an update or anything else.

@@ -1,10 +1,22 @@
 /** Read-only questions about a game: stats after auras, who can move where, who can target what. */
 import { tilesOf } from './obstacles';
-import type { AbilityDef, CardDef, Condition, Ctx, GameState, Keyword, ModName, Obstacle, Side, StatName, StatusDef, Unit } from './types';
+import type { AbilityDef, CardDef, Condition, Ctx, Effect, GameState, Keyword, ModName, Obstacle, Side, StatName, StatusDef, Unit } from './types';
 
 export const dist = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
 export const cardOf = (ctx: Ctx, u: Unit): CardDef => ctx.lib[u.cardId];
-export const unitAt = (s: GameState, x: number, y: number) => s.units.find((u) => u.x === x && u.y === y && u.life > 0);
+/** The card on a tile. One standing on a walkable card comes before it. */
+export function unitAt(s: GameState, x: number, y: number): Unit | undefined {
+  let under: Unit | undefined;
+  for (const u of s.units) {
+    if (u.x !== x || u.y !== y || u.life <= 0) continue;
+    if (!u.trap) return u;
+    under = u;
+  }
+  return under;
+}
+
+/** Every passive and ability a card has, its main one first. */
+export const abilitiesOf = (card: Pick<CardDef, 'ability' | 'extra'>): AbilityDef[] => [...(card.ability ? [card.ability] : []), ...(card.extra ?? [])];
 export const unitById = (s: GameState, uid: number) => s.units.find((u) => u.uid === uid);
 export const obstacleAt = (s: GameState, x: number, y: number) => s.obstacles.find((o) => x >= o.x && y >= o.y && x < o.x + o.w && y < o.y + o.h);
 export const obstacleById = (s: GameState, uid: number) => s.obstacles.find((o) => o.uid === uid);
@@ -34,6 +46,10 @@ export function meets(ctx: Ctx, cond: Condition, target: Unit, source: Unit): bo
       return target.life <= cond.value;
     case 'selfLifeAtMost':
       return source.life <= cond.value;
+    case 'selfLifePct':
+      return source.life * 100 <= cond.value * maxLife(ctx, source);
+    case 'notStatus':
+      return !target.statuses.some((s) => s.id === cond.status);
     case 'damaged':
       return target.life < maxLife(ctx, target);
   }
@@ -54,8 +70,14 @@ export function selectTargets(ctx: Ctx, s: GameState, source: Unit, ab: AbilityD
     case 'foe':
       list = foe ? [foe] : [];
       break;
+    case 'two':
+      list = picked ? [picked] : [];
+      break;
     case 'adjacent':
       list = alive.filter((u) => u.uid !== source.uid && dist(u, source) === 1 && sideMatches(ab.side, source, u));
+      break;
+    case 'around':
+      list = alive.filter((u) => u.uid !== source.uid && dist(u, source) <= radius && sideMatches(ab.side, source, u));
       break;
     case 'within':
       list = alive.filter((u) => dist(u, source) <= radius && sideMatches(ab.side, source, u));
@@ -83,6 +105,8 @@ function auraCovers(ctx: Ctx, source: Unit, ab: AbilityDef, target: Unit): boole
       return source.uid === target.uid;
     case 'adjacent':
       return d === 1 && sideMatches(ab.side, source, target);
+    case 'around':
+      return source.uid !== target.uid && d <= radius && sideMatches(ab.side, source, target);
     case 'within':
       return d <= radius && sideMatches(ab.side, source, target);
     case 'all':
@@ -97,8 +121,7 @@ function auraCovers(ctx: Ctx, source: Unit, ab: AbilityDef, target: Unit): boole
 export function silenced(ctx: Ctx, s: GameState, u: Unit): boolean {
   return s.units.some((src) => {
     if (src.life <= 0 || src.uid === u.uid) return false;
-    const ab = cardOf(ctx, src).ability;
-    return !!ab && ab.when === 'aura' && ab.effects.some((e) => e.type === 'silence') && auraCovers(ctx, src, ab, u);
+    return abilitiesOf(cardOf(ctx, src)).some((ab) => ab.when === 'aura' && ab.effects.some((e) => e.type === 'silence') && auraCovers(ctx, src, ab, u));
   });
 }
 
@@ -109,12 +132,13 @@ export function modifier(ctx: Ctx, s: GameState, u: Unit, name: ModName, against
   let total = 0;
   for (const src of s.units) {
     if (src.life <= 0) continue;
-    const ab = cardOf(ctx, src).ability;
-    if (!ab || ab.when !== 'aura' || silenced(ctx, s, src) || !auraCovers(ctx, src, ab, u)) continue;
-    for (const e of ab.effects) {
-      if (e.type !== 'modifier' || e.stat !== name) continue;
-      if (e.vsTag && !(against && cardOf(ctx, against).tags.includes(e.vsTag))) continue;
-      total += e.amount;
+    for (const ab of abilitiesOf(cardOf(ctx, src))) {
+      if (ab.when !== 'aura' || silenced(ctx, s, src) || !auraCovers(ctx, src, ab, u)) continue;
+      for (const e of ab.effects) {
+        if (e.type !== 'modifier' || e.stat !== name) continue;
+        if (e.vsTag && !(against && cardOf(ctx, against).tags.includes(e.vsTag))) continue;
+        total += e.amount;
+      }
     }
   }
   return total;
@@ -132,6 +156,25 @@ export function stat(ctx: Ctx, s: GameState, u: Unit, name: 'strength' | 'speed'
 
 export const canAct = (ctx: Ctx, u: Unit) => !u.acted && !statusesOf(ctx, u).some((d) => d.blocksAction);
 
+/** The chance, 0 to 1, that a blow from this card is critical. */
+export function critChance(ctx: Ctx, s: GameState, u: Unit): number {
+  if (ctx.calm) return 0;
+  const base = cardOf(ctx, u).crit ?? ctx.rules.critChance * 100;
+  return Math.max(0, base + buffTotal(u, 'crit') + modifier(ctx, s, u, 'crit')) / 100;
+}
+
+/** The chance, 0 to 1, that this card blocks an attack. */
+export function parryChance(ctx: Ctx, s: GameState, u: Unit): number {
+  if (ctx.calm || statusesOf(ctx, u).some((d) => d.blocksAction)) return 0;
+  return (cardOf(ctx, u).parry ?? ctx.rules.parryChance * 100) / 100;
+}
+
+/** Already attacked as often as it can be this turn. */
+export function spent(ctx: Ctx, s: GameState, u: Unit): boolean {
+  const most = cardOf(ctx, u).maxHits ?? 0;
+  return most > 0 && u.hitTurn === s.turn && (u.hits ?? 0) >= most && !silenced(ctx, s, u);
+}
+
 /** Tiles a unit can end its move on, with the path there. Allies can be passed through, enemies only when flying. */
 export function reachable(ctx: Ctx, s: GameState, u: Unit): Map<string, [number, number][]> {
   const speed = stat(ctx, s, u, 'speed');
@@ -147,7 +190,7 @@ export function reachable(ctx: Ctx, s: GameState, u: Unit): Map<string, [number,
         const key = `${nx},${ny}`;
         if (!inside(ctx, nx, ny) || seen.has(key)) continue;
         const occupant = unitAt(s, nx, ny);
-        if (occupant && occupant.owner !== u.owner && !flying) continue;
+        if (occupant && !occupant.trap && occupant.owner !== u.owner && !flying) continue;
         if (!flying && obstacleAt(s, nx, ny)) continue;
         seen.set(key, [...seen.get(`${x},${y}`)!, [nx, ny]]);
         next.push([nx, ny]);
@@ -158,7 +201,7 @@ export function reachable(ctx: Ctx, s: GameState, u: Unit): Map<string, [number,
   for (const key of [...seen.keys()]) {
     const [x, y] = key.split(',').map(Number);
     const occupant = unitAt(s, x, y);
-    if ((occupant && occupant.uid !== u.uid) || obstacleAt(s, x, y)) seen.delete(key);
+    if ((occupant && !occupant.trap && occupant.uid !== u.uid) || obstacleAt(s, x, y)) seen.delete(key);
   }
   return seen;
 }
@@ -173,7 +216,8 @@ export function obstacleTargets(ctx: Ctx, s: GameState, u: Unit, from: { x: numb
 export function attackTargets(ctx: Ctx, s: GameState, u: Unit, from: { x: number; y: number } = u): Unit[] {
   if (stat(ctx, s, u, 'strength') <= 0) return [];
   const reach = stat(ctx, s, u, 'reach');
-  return s.units.filter((t) => t.life > 0 && t.owner !== u.owner && dist(from, t) <= reach);
+  // distance 0 is a gale you are standing in: there is nothing to swing at
+  return s.units.filter((t) => t.life > 0 && t.owner !== u.owner && dist(from, t) > 0 && dist(from, t) <= reach && !spent(ctx, s, t));
 }
 
 /** Allies this unit could stand guard over: the ones right next to it, never itself. */
@@ -193,6 +237,7 @@ export interface AbilityOptions {
 export function abilityOptions(ctx: Ctx, s: GameState, u: Unit): AbilityOptions | null {
   const ab = cardOf(ctx, u).ability;
   if (!ab || ab.kind !== 'ability' || silenced(ctx, s, u) || s.turn < u.readyTurn) return null;
+  if (ab.limit && (u.fires?.[0] ?? 0) >= ab.limit) return null;
   const radius = ab.radius || stat(ctx, s, u, 'reach');
   if (ab.who === 'tile') {
     const tiles: [number, number][] = [];
@@ -202,6 +247,12 @@ export function abilityOptions(ctx: Ctx, s: GameState, u: Unit): AbilityOptions 
     for (let y = 0; y < ctx.rules.height; y++)
       for (let x = 0; x < ctx.rules.width; x++) if (dist(u, { x, y }) <= radius && !taken(s, x, y)) tiles.push([x, y]);
     return tiles.length ? { units: [], tiles, affected: [], needsPick: true } : null;
+  }
+  if (ab.who === 'two') {
+    const units = s.units.filter(
+      (t) => t.life > 0 && t.uid !== u.uid && dist(u, t) <= radius && sideMatches(ab.side, u, t) && ab.conditions.every((c) => meets(ctx, c, t, u)),
+    );
+    return units.length > 1 ? { units, tiles: [], affected: [], needsPick: true } : null;
   }
   if (ab.who === 'chosen') {
     const units = s.units.filter(
@@ -216,7 +267,8 @@ export function abilityOptions(ctx: Ctx, s: GameState, u: Unit): AbilityOptions 
 
 /** False when nothing in the ability would change this unit (e.g. healing someone at full life). */
 export function useful(ctx: Ctx, ab: Pick<AbilityDef, 'effects'>, t: Unit, source?: Unit): boolean {
-  return ab.effects.some((e) => {
+  return ab.effects.some((e: Effect) => {
+    if (source && e.if && !e.if.every((c) => meets(ctx, c, t, source))) return false;
     // nobody can shield themselves
     if (e.type === 'status' && e.status === ctx.rules.guardStatus && t.uid === source?.uid) return false;
     if (e.type === 'heal') return t.life < maxLife(ctx, t);
@@ -232,12 +284,25 @@ export function summonTiles(ctx: Ctx, s: GameState, side: Side): [number, number
   for (let y = 0; y < ctx.rules.height; y++)
     for (let x = 0; x < ctx.rules.width; x++) {
       if (taken(s, x, y)) continue;
-      if (s.units.some((u) => u.life > 0 && u.owner === side && dist(u, { x, y }) === 1)) out.push([x, y]);
+      if (s.units.some((u) => u.life > 0 && !u.trap && u.owner === side && dist(u, { x, y }) === 1)) out.push([x, y]);
     }
   return out;
 }
 
 /** Items may be used on anything they would change. */
+/** Where a thrown card may come down: any free tile that close to where it stands. */
+export function throwTiles(ctx: Ctx, s: GameState): [number, number][] {
+  const u = s.pending ? unitById(s, s.pending.uid) : undefined;
+  if (!u) return [];
+  const out: [number, number][] = [];
+  for (let y = 0; y < ctx.rules.height; y++)
+    for (let x = 0; x < ctx.rules.width; x++) if (dist(u, { x, y }) <= s.pending!.distance && !obstacleAt(s, x, y) && !s.units.some((o) => !o.trap && o.x === x && o.y === y)) out.push([x, y]);
+  return out;
+}
+
+/** Whose word the game is waiting for. */
+export const toPlay = (s: GameState): Side => s.pending?.side ?? s.active;
+
 export function itemTargets(ctx: Ctx, s: GameState, side: Side, cardId: string): Unit[] {
   const ab = ctx.lib[cardId]?.ability;
   if (!ab) return [];

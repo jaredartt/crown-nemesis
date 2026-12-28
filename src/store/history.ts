@@ -79,6 +79,13 @@ export function describeAction(ctx: Ctx, before: GameState, action: Action, even
 
   if (action.type === 'cycle') return []; // swaps are nobody's business
 
+  if (action.type === 'throw') {
+    const thrown = events.find((e) => e.type === 'move');
+    const uid = thrown?.type === 'move' ? thrown.uid : undefined;
+    const flew = uid === undefined ? undefined : units.get(uid);
+    return flew ? [{ kind: 'move', side: flew.side, cardId: flew.cardId, uid, title: `${card(flew.cardId)} was thrown`, results: ['set down elsewhere'] }] : [];
+  }
+
   // end of turn: only report who fell to poison and the like
   return events.flatMap((e) =>
     e.type === 'death' ? [{ kind: 'defeat' as const, side: e.side, cardId: e.cardId, title: `${card(e.cardId)} fell`, results: [] }] : [],
@@ -90,7 +97,7 @@ export function addEntries(history: HistoryEntry[], drafts: Draft[], nextId: () 
   let out = history;
   for (const d of drafts) {
     const last = out[out.length - 1];
-    if ((d.kind === 'attack' || d.kind === 'ability' || d.kind === 'defend') && last?.kind === 'move' && last.uid === d.uid) out = out.slice(0, -1);
+    if ((d.kind === 'attack' || d.kind === 'ability' || d.kind === 'defend') && last?.kind === 'move' && last.uid === d.uid && !last.results.length) out = out.slice(0, -1);
     out = [...out, { ...d, id: nextId() }];
   }
   return out.slice(-60);

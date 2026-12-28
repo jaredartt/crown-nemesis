@@ -3,10 +3,11 @@
  * card's data, so a card edited in the Workshop wears the right icons by itself.
  */
 import {
-  IconArrowBackUpDouble, IconArrowBigDownLines, IconArrowBigRightLines, IconArrowBigUpLines, IconBolt, IconCards, IconSquareRotatedFilled,
+  IconArrowBackUpDouble, IconArrowBigDownLines, IconArrowBigRightLines, IconArrowsExchange, IconShield, IconShieldCheck, IconArrowBigUpLines, IconBolt, IconCards, IconSquareRotatedFilled,
   IconFeather, IconHeartPlus, IconRefresh, IconRun, IconSparkles, IconSword, IconSwords, IconUserPlus, IconVolumeOff,
 } from '@tabler/icons-react';
 import type { ReactNode } from 'react';
+import { abilitiesOf } from '../engine/query';
 import type { CardDef, Ctx, Keyword, StatusDef } from '../engine/types';
 import { STATUS_ICONS } from './icons';
 
@@ -23,6 +24,8 @@ const KEYWORD_ICONS: Record<Keyword, ReactNode> = {
   rush: <IconRun />,
   flying: <IconFeather />,
   noCounter: <IconArrowBackUpDouble />,
+  parryAll: <IconShieldCheck />,
+  shelter: <IconShield />,
 };
 
 export const keywordMark = (k: Keyword, label: string): Mark => ({ key: k, label, color: '#2f6bff', icon: KEYWORD_ICONS[k] });
@@ -41,19 +44,21 @@ const COINS: Mark = { key: 'coins', label: 'Fragments', color: '#2f6bff', icon: 
 
 /** The statuses a card's ability hands out or asks about. */
 export function statusesIn(ctx: Ctx, card: CardDef): StatusDef[] {
-  const ab = card.ability;
-  if (!ab) return [];
-  const ids = [
+  const all = abilitiesOf(card);
+  const ids = all.flatMap((ab) => [
     ...ab.effects.map((e) => (e.type === 'status' ? e.status : '')),
-    ...ab.conditions.map((c) => (c.type === 'status' ? c.status : '')),
-  ];
-  return ctx.rules.statuses.filter((d) => ids.includes(d.id) || (ab.text ?? '').toLowerCase().includes(d.name.toLowerCase()));
+    ...[...ab.conditions, ...ab.effects.flatMap((e) => e.if ?? [])].map((c) => (c.type === 'status' || c.type === 'notStatus' ? c.status : '')),
+  ]);
+  const text = all.map((ab) => ab.text ?? '').join(' ').toLowerCase();
+  return ctx.rules.statuses.filter((d) => ids.includes(d.id) || text.includes(d.name.toLowerCase()));
 }
 
 export function cardMarks(ctx: Ctx, card: CardDef): Mark[] {
   const marks: Mark[] = [];
-  for (const e of card.ability?.effects ?? []) {
-    if (e.type === 'damage') marks.push(DAMAGE);
+  for (const e of abilitiesOf(card).flatMap((ab) => ab.effects)) {
+    if (e.type === 'damage' || e.type === 'strike') marks.push(DAMAGE);
+    else if (e.type === 'swap') marks.push({ key: 'swap', label: 'Swap places', color: '#6b6478', icon: <IconArrowsExchange /> });
+    else if (e.type === 'throw') marks.push({ key: 'push', label: 'Throw', color: '#6b6478', icon: <IconArrowBigRightLines /> });
     else if (e.type === 'heal') marks.push(HEAL);
     else if (e.type === 'coins') marks.push(COINS);
     else if (e.type === 'cleanse') marks.push({ key: 'cleanse', label: 'Cure', color: '#1795b8', icon: <IconSparkles /> });
@@ -64,7 +69,7 @@ export function cardMarks(ctx: Ctx, card: CardDef): Mark[] {
     else if (e.type === 'silence') marks.push({ key: 'silence', label: 'Silence', color: '#6b6478', icon: <IconVolumeOff /> });
     else if (e.type === 'stat' || e.type === 'modifier') {
       // taking less damage is a good thing, so its sign reads the other way round
-      const good = e.stat === 'damageTaken' ? e.amount < 0 : e.amount > 0;
+      const good = e.stat === 'damageTaken' || e.stat === 'damageTakenPct' ? e.amount < 0 : e.amount > 0;
       marks.push(good
         ? { key: 'boost', label: 'Boost', color: '#2f6bff', icon: <IconArrowBigUpLines /> }
         : { key: 'weaken', label: 'Weaken', color: '#8a4fd0', icon: <IconArrowBigDownLines /> });

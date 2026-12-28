@@ -4,6 +4,7 @@
  * server checks every move and decides who won.
  */
 import { DurableObject } from 'cloudflare:workers';
+import { toPlay } from '../../src/engine/query';
 import { botTakesDraw, chooseActions, randomDeck } from '../../src/engine/ai';
 import { apply, newGame } from '../../src/engine/game';
 import type { Action, GameEvent, GameState, Side } from '../../src/engine/types';
@@ -515,7 +516,7 @@ export class Hub extends DurableObject<Env> {
       if (msg.t === 'resign') return this.finish(match, seat.side === 0 ? 1 : 0, 'resign');
       const game = this.game(match);
       const n = match.setup.actions.length;
-      if (msg.n !== n || game.active !== seat.side || !this.play(match, msg.action, ws)) this.send(ws, { t: 'resync', match: match.id, actions: match.setup.actions });
+      if (msg.n !== n || toPlay(game) !== seat.side || !this.play(match, msg.action, ws)) this.send(ws, { t: 'resync', match: match.id, actions: match.setup.actions });
     }
   }
 
@@ -665,7 +666,7 @@ export class Hub extends DurableObject<Env> {
   private wake(m: Match, after: number) {
     if (!m.bot) return;
     const game = this.game(m);
-    m.bot.at = game.phase !== 'over' && game.active === m.bot.side ? Date.now() + after : 0;
+    m.bot.at = game.phase !== 'over' && toPlay(game) === m.bot.side ? Date.now() + after : 0;
   }
 
   /** The computer's next order: one choice, which may be a move and then an attack. */
@@ -723,7 +724,8 @@ export class Hub extends DurableObject<Env> {
     m.setup.actions.push(action);
     this.games.set(m.id, next);
     this.keep(m.id, n, { action, events: step.events, state: recorded(next) } satisfies Frame);
-    if (next.active !== game.active || next.phase !== game.phase) {
+    // a new turn, or a choice now being waited for, gets the full time
+    if (next.active !== game.active || next.phase !== game.phase || !!next.pending !== !!game.pending) {
       m.deadline = Date.now() + TURN_MS;
       this.wake(m, pace(step.events) + 1000);
     }

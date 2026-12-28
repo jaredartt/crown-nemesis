@@ -27,8 +27,8 @@ export const DEFAULT_RULES: Rules = {
   cyclesPerTurn: 1,
   guardStatus: 'protected',
   statuses: [
-    status({ id: 'poisoned', name: 'Poisoned', icon: 'droplet', color: '#7bbf5a', turnStartDamage: 10, vfx: 'tktk01_Dark3' }),
-    status({ id: 'burned', name: 'Burned', icon: 'flame', color: '#ef7d3c', strikeSelfDamage: 10, vfx: 'tktk02_Fire2' }),
+    status({ id: 'poisoned', name: 'Poisoned', icon: 'droplet', color: '#7bbf5a', turnStartPct: 10, vfx: 'tktk01_Dark3' }),
+    status({ id: 'burned', name: 'Burned', icon: 'flame', color: '#ef7d3c', strikeSelfPct: 15, vfx: 'tktk02_Fire2' }),
     status({ id: 'broken', name: 'Broken', icon: 'shield-off', color: '#c96a8b', bonusDamageTaken: 10, vfx: 'MAGICALxSPIRAL_Breakdown' }),
     status({
       id: 'protected',
@@ -48,4 +48,4 @@ export const DEFAULT_RULES: Rules = {
  * The same game with nothing left to chance. Forecasts and the computer opponent think with this, so
  * neither can read the next roll of the dice.
  */
-export const withoutLuck = (ctx: Ctx): Ctx => ({ ...ctx, rules: { ...ctx.rules, critChance: 0, parryChance: 0 }, roll: () => 0 });
+export const withoutLuck = (ctx: Ctx): Ctx => ({ ...ctx, rules: { ...ctx.rules, critChance: 0, parryChance: 0 }, roll: () => 0, calm: true });

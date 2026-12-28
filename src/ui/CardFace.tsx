@@ -1,7 +1,8 @@
 /** A card as it looks in your hand: poker-shaped, art behind, numbers on rhombi. */
 import { IconHeartFilled, IconShoe, IconSword, IconTarget } from '@tabler/icons-react';
 import type { CSSProperties } from 'react';
-import { describeAbility, describeStatus, KEYWORDS } from '../engine/describe';
+import { describeOne, describeStatus, KEYWORDS } from '../engine/describe';
+import { abilitiesOf } from '../engine/query';
 import type { CardDef, Crop, Ctx, StatusDef } from '../engine/types';
 import { ART_RATIO, cropRect, frameRect } from '../scene/textures';
 import { rich, statusesIn, statusMark } from './marks';
@@ -98,7 +99,18 @@ const STATS = [
 
 /** Picture above, then name, numbers in four equal boxes, and each power in its own block. */
 function CardDetail({ card, ctx, live, statuses = [], className = '' }: Props) {
-  const text = describeAbility(ctx, card);
+  // what is unusual about its numbers, said out loud
+  const usual = { crit: Math.round(ctx.rules.critChance * 100), parry: Math.round(ctx.rules.parryChance * 100) };
+  const odds = [
+    card.crit !== undefined && card.crit !== usual.crit ? `${card.crit}% critical chance` : '',
+    card.parry !== undefined && card.parry !== usual.parry ? `${card.parry}% parry chance` : '',
+  ].filter(Boolean);
+  const extras = [
+    ...card.keywords.map((k) => KEYWORDS[k].text),
+    ...(odds.length ? [`${odds.join(' and ')}.`] : []),
+    ...(card.maxHits ? [`Can only be attacked ${card.maxHits === 1 ? 'once' : `${card.maxHits} times`} a turn.`] : []),
+    ...(card.walkable ? [card.oneUse ? 'Cards can end a move on it, which uses it up.' : 'Cards can end a move on it.'] : []),
+  ];
   const tags = card.tags.filter((t) => t.toLowerCase() !== card.type);
   const listed = [...statusesIn(ctx, card), ...statuses].filter((d, i, all) => all.findIndex((x) => x.id === d.id) === i);
   return (
@@ -126,19 +138,19 @@ function CardDetail({ card, ctx, live, statuses = [], className = '' }: Props) {
             })}
           </dl>
         )}
-        {card.ability && (
-          <section className="power">
+        {abilitiesOf(card).map((ab, i) => (
+          <section className="power" key={i}>
             <p>
-              {card.type !== 'item' && <small>{card.ability.kind}</small>}
-              {rich(ctx, text)}
+              {card.type !== 'item' && <small>{ab.kind}</small>}
+              {rich(ctx, describeOne(ctx, card.type, ab))}
             </p>
           </section>
-        )}
-        {card.keywords.map((k) => (
-          <section className="power" key={k}>
+        ))}
+        {extras.map((text) => (
+          <section className="power" key={text}>
             <p>
               <small>passive</small>
-              {rich(ctx, KEYWORDS[k].text)}
+              {rich(ctx, text)}
             </p>
           </section>
         ))}

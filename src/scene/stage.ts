@@ -747,6 +747,15 @@ export class Stage {
         this.tokens.delete(uid);
       }
     }
+    // somebody standing on a walkable card: it shrinks into the corner, so both can be seen
+    for (const token of this.tokens.values()) {
+      if (!token.card.walkable || !s.units.some((u) => u.uid !== token.uid && u.x === token.x && u.y === token.y)) continue;
+      token.group.scale.setScalar(0.45);
+      token.group.position.x += 0.3;
+      token.group.position.z += 0.3;
+      token.group.position.y += 0.14;
+      token.setOrder(1);
+    }
   }
 
   private syncStones(s: GameState) {

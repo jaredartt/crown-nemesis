@@ -13,6 +13,7 @@ export function mirrorState(rules: Rules, s: GameState): GameState {
     first: other(s.first),
     winner: s.winner === null ? null : other(s.winner),
     players: [s.players[1], s.players[0]],
+    pending: s.pending && { ...s.pending, side: other(s.pending.side) },
     units: s.units.map((u) => ({ ...u, owner: other(u.owner), y: rules.height - 1 - u.y })),
     obstacles: s.obstacles.map((o) => ({ ...o, y: rules.height - o.y - o.h })),
   };
@@ -20,7 +21,7 @@ export function mirrorState(rules: Rules, s: GameState): GameState {
 
 export function mirrorAction(rules: Rules, a: Action): Action {
   const flip = (y: number) => rules.height - 1 - y;
-  if (a.type === 'summon' || a.type === 'move') return { ...a, y: flip(a.y) };
+  if (a.type === 'summon' || a.type === 'move' || a.type === 'throw') return { ...a, y: flip(a.y) };
   if (a.type === 'ability' && a.y !== undefined) return { ...a, y: flip(a.y) };
   return a;
 }

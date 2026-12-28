@@ -2,7 +2,7 @@
 import { buildDeck, drawOne, random, returnToDeck, reweigh } from './draw';
 import { layout } from './obstacles';
 import {
-  abilityOptions, attackTargets, canAct, cardOf, dist, hasKeyword, homeRow, inside, itemTargets, maxLife, modifier, obstacleById, obstacleTargets, protectTargets, reachable, selectTargets, silenced, stat, statusDef, statusesOf, summonTiles, taken, unitById,
+  abilitiesOf, abilityOptions, attackTargets, canAct, cardOf, critChance, dist, distTo, hasKeyword, homeRow, inside, itemTargets, maxLife, meets, modifier, obstacleById, obstacleTargets, parryChance, protectTargets, reachable, selectTargets, silenced, stat, statusDef, statusesOf, summonTiles, taken, throwTiles, unitById,
 } from './query';
 import type { AbilityDef, Action, Ctx, Effect, GameEvent, GameState, HitKind, Luck, PlayerState, Side, Trigger, Unit } from './types';
 
@@ -28,6 +28,7 @@ export const cloneState = (s: GameState): GameState => ({
   players: s.players.map((p) => ({ ...p, hand: [...p.hand], deck: p.deck.map((c) => ({ ...c })) })) as [PlayerState, PlayerState],
   units: s.units.map((u) => ({ ...u, statuses: u.statuses.map((x) => ({ ...x })), buffs: u.buffs.map((b) => ({ ...b })) })),
   obstacles: s.obstacles.map((o) => ({ ...o })),
+  ...(s.pending ? { pending: { ...s.pending } } : {}),
 });
 
 export function newGame(ctx: Ctx, decks: [DeckList, DeckList], seed = Date.now() | 0, first?: Side): Step {
@@ -71,10 +72,24 @@ export function apply(ctx: Ctx, state: GameState, action: Action): Step {
     return { state: s, events: r.events };
   }
   if (s.phase !== 'play') return { state, events: [] };
+  const illegal = () => ({ state, events: [] as GameEvent[] });
+
+  // a card in the air has to come down before anything else happens
+  if (action.type === 'throw') {
+    if (!s.pending || !throwTiles(ctx, s).some(([x, y]) => x === action.x && y === action.y)) return illegal();
+    land(r, action.x, action.y);
+    settle(r);
+    return { state: s, events: r.events };
+  }
+  if (s.pending) {
+    // passing on the choice (or running out of time) leaves the card where it stands
+    if (action.type !== 'endTurn') return illegal();
+    s.pending = null;
+    return { state: s, events: r.events };
+  }
 
   const side = s.active;
   const player = s.players[side];
-  const illegal = () => ({ state, events: [] as GameEvent[] });
 
   switch (action.type) {
     case 'summon': {
@@ -100,7 +115,8 @@ export function apply(ctx: Ctx, state: GameState, action: Action): Step {
       reweigh(player);
       returnToDeck(player, card.id);
       r.events.push({ type: 'item', side, cardId: card.id, target: target.uid });
-      for (const e of card.ability.effects) applyEffect(r, e, null, side, target, 'item');
+      const lands = card.ability.effects.filter((e) => !e.if || e.if.every((c) => meets(ctx, c, target, target)));
+      for (const e of lands) applyEffect(r, e, null, side, target, 'item');
       break;
     }
     case 'move': {
@@ -112,6 +128,7 @@ export function apply(ctx: Ctx, state: GameState, action: Action): Step {
       u.y = action.y;
       u.moved = true;
       r.events.push({ type: 'move', uid: u.uid, path });
+      spring(r, u);
       break;
     }
     case 'attack': {
@@ -122,13 +139,18 @@ export function apply(ctx: Ctx, state: GameState, action: Action): Step {
         if (!obstacleTargets(ctx, s, u).some((o) => o.uid === rock.uid)) return illegal();
         u.acted = u.moved = true;
         batter(r, u, rock.uid);
+        backlash(r, u);
         break;
       }
       const t = unitById(s, action.target);
       if (!t) return illegal();
       if (!attackTargets(ctx, s, u).some((x) => x.uid === t.uid)) return illegal();
       u.acted = u.moved = true;
-      fight(r, u, t);
+      // a card in cover lets the rock beside it take the whole attack
+      const cover = hasKeyword(ctx, s, t, 'shelter') ? s.obstacles.find((o) => distTo(t, o) === 1) : undefined;
+      if (cover) batter(r, u, cover.uid);
+      else fight(r, u, t);
+      backlash(r, u);
       break;
     }
     case 'ability': {
@@ -137,11 +159,12 @@ export function apply(ctx: Ctx, state: GameState, action: Action): Step {
       const opts = abilityOptions(ctx, s, u);
       if (!opts) return illegal();
       const ab = cardOf(ctx, u).ability!;
-      let picked: Unit | undefined;
+      let picked: Unit[] = [];
       let tile: [number, number] | undefined;
-      if (ab.who === 'chosen') {
-        picked = opts.units.find((t) => t.uid === action.target);
-        if (!picked) return illegal();
+      if (ab.who === 'chosen' || ab.who === 'two') {
+        const wanted = ab.who === 'two' ? [action.target, action.target2] : [action.target];
+        picked = wanted.flatMap((uid) => opts.units.filter((t) => t.uid === uid));
+        if (picked.length !== wanted.length || new Set(wanted).size !== wanted.length) return illegal();
       }
       if (ab.who === 'tile') {
         tile = opts.tiles.find(([x, y]) => x === action.x && y === action.y);
@@ -149,7 +172,9 @@ export function apply(ctx: Ctx, state: GameState, action: Action): Step {
       }
       u.acted = u.moved = true;
       u.readyTurn = s.turn + ab.cooldown * 2 + (ab.cooldown ? 1 : 0);
+      tally(u, 0);
       runAbility(r, u, ab, picked, undefined, tile, false);
+      backlash(r, u);
       break;
     }
     case 'defend': {
@@ -202,6 +227,7 @@ function spawn(r: Run, cardId: string, owner: Side, x: number, y: number, fromHa
     moved: !ready,
     acted: !ready,
     readyTurn: 0,
+    ...(card.walkable ? { trap: true } : {}),
   };
   r.s.units.push(unit);
   r.events.push({ type: 'summon', uid: unit.uid, side: owner, cardId, x, y, fromHand });
@@ -230,7 +256,8 @@ function startTurn(r: Run, side: Side) {
   for (const u of mine) {
     if (u.life <= 0) continue;
     for (const def of statusesOf(ctx, u)) {
-      if (def.turnStartDamage > 0) hurt(r, u, def.turnStartDamage, null, 'status', def.id);
+      const toll = def.turnStartDamage + share(ctx, u, def.turnStartPct);
+      if (toll > 0) hurt(r, u, toll, null, 'status', def.id);
     }
   }
   settle(r);
@@ -274,6 +301,8 @@ export function damageAmount(ctx: Ctx, s: GameState, source: Unit | null, target
   const defs = statusesOf(ctx, target);
   for (const d of defs) amount += d.bonusDamageTaken;
   for (const d of defs) amount = Math.ceil(amount * d.damageTakenMultiplier);
+  const percent = modifier(ctx, s, target, 'damageTakenPct', source ?? undefined);
+  if (percent) amount = Math.ceil((amount * (100 + percent)) / 100);
   return Math.max(0, amount);
 }
 
@@ -288,16 +317,27 @@ function rolled(r: Run, amount: number, uid: number) {
   return Math.max(0, amount + roll);
 }
 
-/** One blow. An attack may be parried (returns true); any blow that lands may be critical. */
-function strike(r: Run, a: Unit, d: Unit, base: number, kind: 'attack' | 'counter') {
-  const { rules } = r.ctx;
-  const parried = kind === 'attack' && !statusesOf(r.ctx, d).some((x) => x.blocksAction) && lucky(r.s, rules.parryChance);
-  const crit = !parried && base > 0 && lucky(r.s, rules.critChance);
-  const power = crit ? Math.ceil(base * (1 + rules.critBonus)) : base;
-  hurt(r, d, parried ? 0 : rolled(r, damageAmount(r.ctx, r.s, a, d, power), d.uid), a.uid, kind, undefined, parried ? 'parry' : crit ? 'crit' : undefined);
-  for (const def of statusesOf(r.ctx, a)) {
-    if (def.strikeSelfDamage > 0) hurt(r, a, def.strikeSelfDamage, null, 'status', def.id);
+/** A share of a card's whole life, never rounded away to nothing. */
+const share = (ctx: Ctx, u: Unit, percent?: number) => (percent ? Math.max(1, Math.round((maxLife(ctx, u) * percent) / 100)) : 0);
+
+/** What attacking, or using an ability, costs a card that is burning. */
+function backlash(r: Run, u: Unit) {
+  if (u.life <= 0) return;
+  for (const def of statusesOf(r.ctx, u)) {
+    const toll = def.strikeSelfDamage + share(r.ctx, u, def.strikeSelfPct);
+    if (toll > 0) hurt(r, u, toll, null, 'status', def.id);
   }
+}
+
+/**
+ * One blow. It may be parried (returns true); any blow that lands may be critical.
+ * `block` says whether the parry is rolled for, certain, or impossible.
+ */
+function strike(r: Run, a: Unit, d: Unit, base: number, kind: 'attack' | 'counter', block: 'roll' | 'sure' | 'never') {
+  const parried = block === 'sure' || (block === 'roll' && lucky(r.s, parryChance(r.ctx, r.s, d)));
+  const crit = !parried && base > 0 && lucky(r.s, critChance(r.ctx, r.s, a));
+  const power = crit ? Math.ceil(base * (1 + r.ctx.rules.critBonus)) : base;
+  hurt(r, d, parried ? 0 : rolled(r, damageAmount(r.ctx, r.s, a, d, power), d.uid), a.uid, kind, undefined, parried ? 'parry' : crit ? 'crit' : undefined);
   if (parried) return true;
   trigger(r, a, 'onHit', d);
   trigger(r, d, 'onHurt', a);
@@ -335,45 +375,105 @@ function batter(r: Run, a: Unit, uid: number) {
 function fight(r: Run, a: Unit, d: Unit) {
   const { ctx, s } = r;
   r.events.push({ type: 'attack', uid: a.uid, target: d.uid });
+  d.hits = d.hitTurn === s.turn ? (d.hits ?? 0) + 1 : 1;
+  d.hitTurn = s.turn;
+  const answerTo = (u: Unit) => Math.ceil(stat(ctx, s, u, 'strength') * ctx.rules.counterRatio);
   let countered = false; // one answer per fight
   const counter = () => {
     if (countered || !canCounter(ctx, s, d, a)) return;
     countered = true;
-    strike(r, d, a, Math.ceil(stat(ctx, s, d, 'strength') * ctx.rules.counterRatio), 'counter');
+    strike(r, d, a, answerTo(d), 'counter', 'never');
+  };
+  /** A blocked blow is answered at once, and that answer can be blocked in turn, back and forth. */
+  const trade = () => {
+    let from = d;
+    let to = a;
+    for (let i = 0; i < 8 && canCounter(ctx, s, from, to); i++) {
+      countered = true;
+      if (!strike(r, from, to, answerTo(from), 'counter', hasKeyword(ctx, s, to, 'parryAll') ? 'sure' : 'roll')) break;
+      trigger(r, from, 'onParried', to);
+      [from, to] = [to, from];
+    }
   };
   if (hasKeyword(ctx, s, d, 'strikeFirst') && !hasKeyword(ctx, s, a, 'strikeFirst')) counter();
   const blows = hasKeyword(ctx, s, a, 'doubleStrike') ? 2 : 1;
   for (let i = 0; i < blows && a.life > 0 && d.life > 0; i++) {
-    // a parry answers at once
-    if (strike(r, a, d, stat(ctx, s, a, 'strength'), 'attack')) counter();
+    if (!strike(r, a, d, stat(ctx, s, a, 'strength'), 'attack', 'roll')) continue;
+    trigger(r, a, 'onParried', d);
+    if (!countered && d.life > 0) trade();
   }
   counter();
 }
 
-function trigger(r: Run, u: Unit, when: Trigger, foe?: Unit) {
-  const ab = cardOf(r.ctx, u).ability;
-  if (!ab || ab.kind !== 'passive' || ab.when !== when) return;
-  if (u.life <= 0 && when !== 'onDeath' && when !== 'onHurt') return;
-  if (silenced(r.ctx, r.s, u) || r.depth > 6) return;
-  r.depth++;
-  runAbility(r, u, ab, undefined, foe, undefined, true);
-  r.depth--;
+/** Count one more use of a card's n-th ability. */
+function tally(u: Unit, n: number) {
+  const fires = [...(u.fires ?? [])];
+  fires[n] = (fires[n] ?? 0) + 1;
+  u.fires = fires;
 }
 
-function runAbility(r: Run, u: Unit, ab: AbilityDef, picked: Unit | undefined, foe: Unit | undefined, tile: [number, number] | undefined, passive: boolean) {
-  const targets = selectTargets(r.ctx, r.s, u, ab, picked, foe).filter((t) => t.life > 0);
+function trigger(r: Run, u: Unit, when: Trigger, foe?: Unit) {
+  abilitiesOf(cardOf(r.ctx, u)).forEach((ab, n) => {
+    if (ab.kind !== 'passive' || ab.when !== when) return;
+    if (u.life <= 0 && when !== 'onDeath' && when !== 'onHurt') return;
+    if (ab.limit && (u.fires?.[n] ?? 0) >= ab.limit) return;
+    if (silenced(r.ctx, r.s, u) || r.depth > 6) return;
+    r.depth++;
+    if (runAbility(r, u, ab, [], foe, undefined, true)) tally(u, n);
+    r.depth--;
+  });
+}
+
+/** Do what an ability does. False if there was nothing for it to do. */
+function runAbility(r: Run, u: Unit, ab: AbilityDef, picked: Unit[], foe: Unit | undefined, tile: [number, number] | undefined, passive: boolean): boolean {
+  const targets = (ab.who === 'two' ? picked : selectTargets(r.ctx, r.s, u, ab, picked[0], foe)).filter((t) => t.life > 0);
   const global = ab.effects.some((e) => e.type === 'coins' || e.type === 'draw' || e.type === 'summon');
-  if (!targets.length && !global) return;
-  const changes = targets.some((t) => ab.effects.some((e) => wouldChange(r.ctx, e, t)));
-  if (passive && !changes && !global) return;
+  if (!targets.length && !global) return false;
+  // who each effect is for, settled before any of them changes anything
+  const aimed = ab.effects.map((e) => (e.if ? targets.filter((t) => e.if!.every((c) => meets(r.ctx, c, t, u))) : targets));
+  const changes = ab.effects.some((e, i) => aimed[i].some((t) => wouldChange(r.ctx, e, t)));
+  if (passive && !changes && !global) return false;
   r.events.push({ type: 'ability', uid: u.uid, name: ab.name, targets: targets.map((t) => t.uid), passive });
-  for (const e of ab.effects) {
+  ab.effects.forEach((e, i) => {
     if (e.type === 'coins' || e.type === 'draw') applyEffect(r, e, u, u.owner, null, 'ability');
     else if (e.type === 'summon') {
       const spot = tile ?? freeNeighbour(r, u);
       if (spot && r.ctx.lib[e.cardId] && !taken(r.s, spot[0], spot[1])) spawn(r, e.cardId, u.owner, spot[0], spot[1], false, false);
-    } else for (const t of targets) if (t.life > 0) applyEffect(r, e, u, u.owner, t, 'ability');
-  }
+    } else if (e.type === 'swap') swap(r, aimed[i]);
+    else for (const t of aimed[i]) if (t.life > 0) applyEffect(r, e, u, u.owner, t, 'ability');
+  });
+  return true;
+}
+
+function swap(r: Run, pair: Unit[]) {
+  if (pair.length !== 2) return;
+  const [p, q] = pair;
+  const from: [number, number] = [p.x, p.y];
+  const to: [number, number] = [q.x, q.y];
+  [p.x, p.y] = to;
+  [q.x, q.y] = from;
+  r.events.push({ type: 'move', uid: p.uid, path: [from, to] }, { type: 'move', uid: q.uid, path: [to, from] });
+}
+
+/** A card has ended its move on a walkable one. */
+function spring(r: Run, mover: Unit) {
+  const trap = r.s.units.find((o) => o.trap && o.life > 0 && o.uid !== mover.uid && o.x === mover.x && o.y === mover.y);
+  if (!trap) return;
+  trigger(r, trap, 'onStep', mover);
+  // a mine is spent by whoever treads on it; a gale stays where it is
+  if (!cardOf(r.ctx, trap).oneUse || !r.s.units.includes(trap)) return;
+  r.s.units = r.s.units.filter((u) => u !== trap);
+  r.events.push({ type: 'death', uid: trap.uid, cardId: trap.cardId, side: trap.owner });
+}
+
+/** Set a thrown card down on the chosen tile, which may have a surprise of its own. */
+function land(r: Run, x: number, y: number) {
+  const u = unitById(r.s, r.s.pending!.uid)!;
+  r.events.push({ type: 'move', uid: u.uid, path: [[u.x, u.y], [x, y]] });
+  u.x = x;
+  u.y = y;
+  r.s.pending = null;
+  spring(r, u);
 }
 
 function wouldChange(ctx: Ctx, e: Effect, t: Unit) {
@@ -461,6 +561,18 @@ function applyEffect(r: Run, e: Effect, source: Unit | null, side: Side, t: Unit
     case 'refresh':
       t.acted = t.moved = false;
       break;
+    case 'strike': {
+      if (!source) break;
+      const base = Math.ceil((stat(ctx, s, source, 'strength') * e.percent) / 100);
+      hurt(r, t, rolled(r, damageAmount(ctx, s, source, t, base), t.uid), source.uid, kind);
+      break;
+    }
+    case 'throw': {
+      if (!source) break;
+      s.pending = { side: source.owner, uid: t.uid, by: source.uid, distance: e.distance };
+      if (!throwTiles(ctx, s).length) s.pending = null;
+      break;
+    }
   }
 }
 
@@ -479,9 +591,11 @@ function settle(r: Run) {
     }
     for (const u of dead) {
       trigger(r, u, 'onDeath');
-      for (const ally of s.units.filter((a) => a.owner === u.owner && a.life > 0)) trigger(r, ally, 'onAllyDeath');
+      // a wall or a bomb going is not the loss of an ally
+      if (cardOf(ctx, u).type !== 'structure') for (const ally of s.units.filter((a) => a.owner === u.owner && a.life > 0)) trigger(r, ally, 'onAllyDeath');
     }
   }
+  if (s.pending && (s.winner !== null || !unitById(s, s.pending.uid))) s.pending = null;
   if (s.winner !== null && s.phase !== 'over') {
     s.phase = 'over';
     r.events.push({ type: 'win', side: s.winner });

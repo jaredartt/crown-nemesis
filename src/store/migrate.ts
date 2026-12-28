@@ -2,7 +2,8 @@
 import { DEFAULT_LIBRARY } from '../data/cards';
 import type { CardDef, Effect, Rules } from '../engine/types';
 
-export const DATA_VERSION = 3; // 1: life and strength grew tenfold. 2: they go in fives. 3: structures and items left.
+export const DATA_VERSION = 4; // 1: life and strength grew tenfold. 2: they go in fives. 3: structures and items left.
+// 4: fire and poison take a share of a card's life, as in the first game.
 export const STEP = 5;
 
 /** Whether an effect's amount is counted in life and strength, not tiles, coins or cards. */
@@ -61,6 +62,18 @@ export function refill<D extends { cards: string[] }>(deck: D): D {
   return { ...deck, cards: [...kept, ...spares.slice(0, deck.cards.length - kept.length).map((c) => c.id)] };
 }
 
+/** Fire and poison left at their old flat numbers become the shares of life they are now. */
+const shares = (rules: Rules): Rules => ({
+  ...rules,
+  statuses: rules.statuses.map((s) =>
+    s.id === 'burned' && s.strikeSelfDamage === 10 && s.strikeSelfPct === undefined
+      ? { ...s, strikeSelfDamage: 0, strikeSelfPct: 15 }
+      : s.id === 'poisoned' && s.turnStartDamage === 10 && s.turnStartPct === undefined
+        ? { ...s, turnStartDamage: 0, turnStartPct: 10 }
+        : s,
+  ),
+});
+
 /** Saved card edits and rules from the given version, made current. */
 export function upgrade(version: number, cards: Record<string, CardDef>, rules?: Rules) {
   const run = (card: (c: CardDef) => CardDef, rule: (r: Rules) => Rules) => {
@@ -70,5 +83,6 @@ export function upgrade(version: number, cards: Record<string, CardDef>, rules?:
   if (version < 1) run(scaleCard, scaleRules);
   if (version < 2) run(roundCard, (r) => mapRules(r, toStep));
   if (version < 3) cards = Object.fromEntries(Object.entries(cards).filter(([id]) => !RETIRED.includes(id)));
+  if (version < 4 && rules) rules = shares(rules);
   return { cards, rules };
 }
