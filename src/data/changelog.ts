@@ -10,6 +10,14 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.45',
+    date: '2026-12-28',
+    notes: [
+      'The deck builder shows every card as a big rhombus portrait, like the profile pictures.',
+      'A match with 20 turns in a row without any damage now ends in a draw, and says why.',
+    ],
+  },
+  {
     version: '0.44',
     date: '2026-12-28',
     notes: [

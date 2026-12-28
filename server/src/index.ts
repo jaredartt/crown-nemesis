@@ -856,7 +856,7 @@ export class Hub extends DurableObject<Env> {
     }
     this.save(m);
     for (const ws of this.sockets((s) => s.match === m.id)) if (ws !== from) this.send(ws, { t: 'action', match: m.id, n, action });
-    if (next.phase === 'over') this.finish(m, next.winner!, 'king');
+    if (next.phase === 'over') this.finish(m, next.winner, next.winner === null ? 'quiet' : 'king');
     else {
       if (next.turn !== game.turn) this.publish();
       void this.schedule();

@@ -830,6 +830,7 @@ function RulesEditor({ rules, onChange }: { rules: Rules; onChange: (r: Rules) =
           <Stepper label="Parry %" value={Math.round(rules.parryChance * 100)} min={0} max={100} onChange={(v) => set({ parryChance: v / 100 })} />
           <Stepper label="Hits and heals vary by ±" value={rules.variance} min={0} max={20} onChange={(variance) => set({ variance })} />
           <Stepper label="Card swaps per turn" value={rules.cyclesPerTurn} min={0} max={3} onChange={(cyclesPerTurn) => set({ cyclesPerTurn })} />
+          <Stepper label="Draw after turns without damage (0 = never)" value={rules.quietTurns} min={0} max={100} onChange={(quietTurns) => set({ quietTurns })} />
         </div>
         <Select label="Protect gives" value={rules.guardStatus} options={[['', 'nothing (no Protect)'], ...rules.statuses.map((s) => [s.id, s.name] as [string, string])]} onChange={(guardStatus) => set({ guardStatus })} />
       </Block>

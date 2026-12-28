@@ -3,6 +3,7 @@
  * computer choosing their moves, and a third watches. Needs Node 22 and `npm run dev` in this folder.
  *   npx vite-node server/e2e.ts
  */
+import { toPlay } from '../src/engine/query';
 import { chooseActions } from '../src/engine/ai';
 import { apply, newGame } from '../src/engine/game';
 import type { GameState, Side } from '../src/engine/types';
@@ -114,9 +115,9 @@ async function main() {
   let n = 0;
   let dropped = false;
   while (game.phase !== 'over' && n < 900) {
-    const side = game.active;
+    const side = toPlay(game); // a thrown card's landing is chosen by whoever set the trap, on turn or not
     for (const action of chooseActions(ctx, game, 'normal')) {
-      if (game.phase === 'over' || game.active !== side) break;
+      if (game.phase === 'over' || toPlay(game) !== side) break;
       p[side].send({ t: 'action', match, n, action });
       game = apply(ctx, game, action).state;
       const other = await p[side === 0 ? 1 : 0].next('action');

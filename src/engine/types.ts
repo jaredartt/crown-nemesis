@@ -139,6 +139,7 @@ export interface Rules {
   variance: number; // every hit and heal lands up to this far above or below its number
   cyclesPerTurn: number;
   guardStatus: string; // what an adjacent ally gets when a card spends its action on Protect
+  quietTurns: number; // a match is drawn after this many turns in a row without damage (0 = never)
   statuses: StatusDef[];
 }
 
@@ -206,6 +207,8 @@ export interface GameState {
   nextUid: number;
   seed: number;
   pending?: Pending | null; // a choice the game is waiting for before anything else
+  hurtTurn?: number; // the last turn a card took damage
+  quiet?: number; // the match was drawn after this many turns without any
 }
 
 /** `side` chooses where `uid`, thrown by the card `by`, comes down. */
@@ -247,4 +250,5 @@ export type GameEvent =
   | { type: 'buff'; to: number; stat: StatName; amount: number }
   | { type: 'death'; uid: number; cardId: string; side: Side }
   | { type: 'crumble'; uid: number } // an obstacle breaks
-  | { type: 'win'; side: Side };
+  | { type: 'win'; side: Side }
+  | { type: 'stalemate'; turns: number };

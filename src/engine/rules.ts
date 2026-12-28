@@ -26,6 +26,7 @@ export const DEFAULT_RULES: Rules = {
   variance: 2,
   cyclesPerTurn: 1,
   guardStatus: 'protected',
+  quietTurns: 20,
   statuses: [
     status({ id: 'poisoned', name: 'Poisoned', icon: 'droplet', color: '#7bbf5a', turnStartPct: 10, vfx: 'tktk01_Dark3' }),
     status({ id: 'burned', name: 'Burned', icon: 'flame', color: '#ef7d3c', strikeSelfPct: 15, vfx: 'tktk02_Fire2' }),

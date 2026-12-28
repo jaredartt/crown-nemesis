@@ -28,13 +28,13 @@ export function AvatarButton({ fallback, large }: { fallback: string; large?: bo
 }
 
 /**
- * Where a face sits in the lattice: rows of four with rows of three set into their gaps. Each face spans
- * two of the eight columns and two half-height rows, so neighbouring rhombi share their slopes.
+ * Where a face sits in the lattice: rows of `per` with rows of one fewer set into their gaps. Each face
+ * spans two columns and two half-height rows, so neighbouring rhombi share their slopes.
  */
-function seat(i: number) {
-  const n = i % 7;
-  const short = n >= 4;
-  return { gridRow: `${Math.floor(i / 7) * 2 + (short ? 2 : 1)} / span 2`, gridColumn: `${short ? (n - 4) * 2 + 2 : n * 2 + 1} / span 2` };
+export function seat(i: number, per = 4) {
+  const n = i % (per * 2 - 1);
+  const short = n >= per;
+  return { gridRow: `${Math.floor(i / (per * 2 - 1)) * 2 + (short ? 2 : 1)} / span 2`, gridColumn: `${short ? (n - per) * 2 + 2 : n * 2 + 1} / span 2` };
 }
 
 export function AvatarPicker() {

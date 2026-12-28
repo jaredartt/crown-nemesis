@@ -460,9 +460,9 @@ function Result() {
   const reason = online?.ended?.reason ?? (gaveUp ? 'resign' : 'king');
   const title = drawn ? 'Draw' : watching ? `${online!.names[winner]} wins` : won ? 'Victory' : 'Defeat';
   let line = won ? 'The enemy king has fallen.' : 'Your king has fallen.';
-  if (drawn) line = 'Both sides agreed to a draw.';
-  else if (watching) line = reason === 'king' ? `${loser}'s king has fallen.` : `${loser} ${ENDINGS[reason]}.`;
-  else if (reason !== 'king') line = won ? `${loser} ${ENDINGS[reason]}.` : reason === 'resign' ? 'You resigned.' : reason === 'left' ? 'You were away too long.' : 'You ran out of time.';
+  if (drawn) line = shown!.quiet ? `${shown!.quiet} turns passed without any damage.` : 'Both sides agreed to a draw.';
+  else if (watching) line = reason === 'king' ? `${loser}'s king has fallen.` : `${loser} ${ENDINGS[reason as keyof typeof ENDINGS]}.`;
+  else if (reason !== 'king') line = won ? `${loser} ${ENDINGS[reason as keyof typeof ENDINGS]}.` : reason === 'resign' ? 'You resigned.' : reason === 'left' ? 'You were away too long.' : 'You ran out of time.';
   const ranked = !!online?.ended && !watching && !online.casual && !online.friendly;
   const unranked = !!online && !watching && (online.casual || online.friendly);
   const gain = online?.ended?.gain;

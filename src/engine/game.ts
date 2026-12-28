@@ -275,6 +275,14 @@ function endTurn(r: Run) {
     expire(r, u, 'ownerTurnEnd');
     u.buffs = u.buffs.filter((b) => b.until === null || b.until > s.turn);
   }
+  // nobody has hurt anybody in a long while: neither side is getting anywhere
+  const quiet = r.ctx.rules.quietTurns;
+  if (quiet > 0 && s.turn - (s.hurtTurn ?? 0) >= quiet) {
+    s.phase = 'over';
+    s.quiet = quiet;
+    r.events.push({ type: 'stalemate', turns: quiet });
+    return;
+  }
   startTurn(r, side === 0 ? 1 : 0);
 }
 
@@ -290,6 +298,7 @@ function expire(r: Run, u: Unit, when: 'ownerTurnStart' | 'ownerTurnEnd') {
 /** Lower life directly (status ticks and final damage both end here). */
 function hurt(r: Run, u: Unit, amount: number, from: number | null, kind: HitKind, status?: string, luck?: Luck) {
   u.life = Math.max(0, u.life - amount);
+  if (amount > 0) r.s.hurtTurn = r.s.turn;
   r.events.push({ type: 'hit', from, to: u.uid, amount, life: u.life, kind, status, luck });
 }
 

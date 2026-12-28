@@ -3,7 +3,7 @@
  * building on the right; on a phone they are two tabs.
  */
 import { IconArrowLeft, IconCheck, IconCopyPlus, IconEraser, IconPlus, IconSearch, IconTrash, IconWand, IconX } from '@tabler/icons-react';
-import { Fragment, useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { randomDeck } from '../engine/ai';
 import { CARD_BACKS, backOf } from '../net/backs';
 import { readKey } from '../net/ladder';
@@ -11,6 +11,7 @@ import { connect, hasSession, useNet } from '../net/client';
 import { online } from '../net/config';
 import type { CardDef, CardType, Ctx } from '../engine/types';
 import { deckProblem, libraryWith, newDeck, useApp, type SavedDeck } from '../store/app';
+import { Avatar, seat } from './Avatar';
 import { Back } from './Back';
 import { Art, CardFace } from './CardFace';
 
@@ -32,6 +33,15 @@ export function DeckBuilder() {
   const [inspect, setInspect] = useState<string | null>(null);
   const [sure, setSure] = useState(false);
   const me = useNet((s) => s.me);
+  // as many rhombi to a row as fit at a good size, and never fewer than three
+  const grid = useRef<HTMLElement>(null);
+  const [per, setPer] = useState(3);
+  useLayoutEffect(() => {
+    const el = grid.current!;
+    const fit = new ResizeObserver(() => el.clientWidth && setPer(Math.min(7, Math.max(3, Math.floor(el.clientWidth / 170)))));
+    fit.observe(el);
+    return () => fit.disconnect();
+  }, []);
   useEffect(() => {
     if (online && hasSession()) connect(); // to know which card backs are yours
   }, []);
@@ -136,7 +146,7 @@ export function DeckBuilder() {
           </label>
         </div>
 
-        <main className="card-grid">
+        <main className="roster" ref={grid}>
           {GROUPS.map(([t, label]) => {
             const group = cards.filter((c) => c.type === t);
             if (!group.length) return null;
@@ -145,22 +155,25 @@ export function DeckBuilder() {
                 <h3>
                   {label} <small>{group.length}</small>
                 </h3>
-                {group.map((c) => (
-                  <button
-                    key={c.id}
-                    className={`slot ${has(c) ? 'in-deck' : ''} ${!has(c) && full && c.type !== 'king' ? 'no-room' : ''}`}
-                    onClick={() => setInspect(c.id)}
-                    onContextMenu={quick(c)}
-                    aria-pressed={has(c)}
-                  >
-                    <CardFace card={c} ctx={ctx} />
-                    {has(c) && (
-                      <span className="ribbon">
-                        <IconCheck /> {c.type === 'king' ? 'Your king' : 'In deck'}
-                      </span>
-                    )}
-                  </button>
-                ))}
+                <div className="faces" style={{ '--cols': per * 2 } as CSSProperties}>
+                  <div>
+                    {group.map((c, i) => (
+                      <button
+                        key={c.id}
+                        style={seat(i, per)}
+                        className={`${has(c) ? 'on' : ''} ${!has(c) && full && c.type !== 'king' ? 'no-room' : ''}`}
+                        onClick={() => setInspect(c.id)}
+                        onContextMenu={quick(c)}
+                        aria-pressed={has(c)}
+                        aria-label={c.name}
+                        title={c.name}
+                      >
+                        <Avatar card={c} />
+                        {c.type !== 'king' && <b>{c.cost}</b>}
+                      </button>
+                    ))}
+                  </div>
+                </div>
               </Fragment>
             );
           })}

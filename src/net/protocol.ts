@@ -84,7 +84,7 @@ export interface MatchSetup {
   actions: Action[]; // empty for a new match, the story so far when joining late
 }
 
-export type OverReason = 'king' | 'resign' | 'left' | 'timeout' | 'draw';
+export type OverReason = 'king' | 'resign' | 'left' | 'timeout' | 'draw' | 'quiet'; // quiet: too long without damage
 
 export const CHAT_MAX = 140; // characters in one message
 export const BIO_MAX = 160;
