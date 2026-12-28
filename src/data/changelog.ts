@@ -10,6 +10,11 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.32',
+    date: '2026-12-28',
+    notes: ['The drawings on the main menu buttons are in colour again, and brighten when you point at them.'],
+  },
+  {
     version: '0.31',
     date: '2026-12-28',
     notes: [

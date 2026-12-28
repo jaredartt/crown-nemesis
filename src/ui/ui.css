@@ -114,17 +114,17 @@ svg { width: 1.1em; height: 1.1em; flex: none; }
 .menu nav .btn.level { text-transform: capitalize; gap: 0.8em; }
 .menu nav .btn em { margin-left: auto; font-style: normal; font-size: 0.7rem; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.75; }
 .menu nav .btn.soon { opacity: 0.7; }
-/* every button is white; the front ones carry a drawing on the right that fades away toward the word: faint
-   and grey until pointed at, then in its own colours */
+/* every button is white; the front ones carry a drawing on the right that fades away toward the word, faint
+   until pointed at */
 .menu nav .btn, .menu .corner .btn { background: var(--white); color: var(--ink); }
 .menu nav .btn:hover:not(:disabled), .menu .corner .btn:hover:not(:disabled), .menu .btn:focus-visible { background: var(--white); color: var(--blue); }
 .menu .btn.toned { position: relative; isolation: isolate; }
 .menu .btn .face-in {
   position: absolute; z-index: -1; top: 0; right: 0; height: 100%; width: auto; aspect-ratio: 15 / 4; background: none; pointer-events: none;
   -webkit-mask-image: linear-gradient(90deg, transparent, #000); mask-image: linear-gradient(90deg, transparent, #000);
-  opacity: 0.5; filter: grayscale(1); transition: opacity 0.3s var(--ease), filter 0.3s var(--ease);
+  opacity: 0.5; transition: opacity 0.3s var(--ease);
 }
-.menu .btn.toned:hover .face-in, .menu .btn.toned:focus-visible .face-in, .menu .btn.toned:active .face-in { opacity: 1; filter: grayscale(0); }
+.menu .btn.toned:hover .face-in, .menu .btn.toned:focus-visible .face-in, .menu .btn.toned:active .face-in { opacity: 1; }
 .menu .btn .face-in img { transition: transform 0.6s var(--ease); }
 .menu .btn.toned:hover .face-in img, .menu .btn.toned:focus-visible .face-in img { transform: scale(1.08); }
 .menu nav .btn.level.primary .pips i.on { background: var(--blue); }
