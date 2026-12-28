@@ -11,17 +11,23 @@ const ANSWERS: ((s: GameState) => Action[])[] = [
   () => [{ type: 'summon', cardId: 'mako', x: 1, y: 3 }],
   () => [{ type: 'endTurn' }],
   (s) => [{ type: 'move', uid: id(s, 'mako'), x: 1, y: 2 }, { type: 'attack', uid: id(s, 'mako'), target: id(s, 'cheneus') }],
+  () => [{ type: 'summon', cardId: 'marin', x: 0, y: 4 }],
   () => [{ type: 'endTurn' }],
   (s) => [{ type: 'move', uid: id(s, 'marin'), x: 0, y: 2 }, { type: 'ability', uid: id(s, 'marin'), target: id(s, 'mako') }],
   (s) => [{ type: 'attack', uid: id(s, 'dereo'), target: 90 }],
   (s) => [{ type: 'attack', uid: id(s, 'mako'), target: id(s, 'cheneus') }],
   () => [{ type: 'endTurn' }],
   (s) => [{ type: 'defend', uid: id(s, 'marin'), target: id(s, 'mako') }],
+  () => [{ type: 'endTurn' }],
   (s) => [{ type: 'cycle', cardId: s.players[0].hand[0] }],
   (s) => [{ type: 'move', uid: id(s, 'mako'), x: 1, y: 1 }, { type: 'attack', uid: id(s, 'mako'), target: id(s, 'aurelle') }],
 ];
 
 describe('tutorial', () => {
+  it('starts with nobody on the board but the rival queen', () => {
+    expect(tutorialStart().units.map((u) => u.cardId)).toEqual(['aurelle']);
+  });
+
   it('can be played through exactly as written, and is won at the end', () => {
     let s = tutorialStart();
     let next = 0;
@@ -35,7 +41,7 @@ describe('tutorial', () => {
       const actions = ANSWERS[next++](s);
       expect(lesson.wants(actions[actions.length - 1], s), lesson.text).toBe(true);
       actions.forEach(run);
-      lesson.rival?.forEach(run);
+      lesson.rival?.(s).forEach(run);
     }
     expect(next).toBe(ANSWERS.length);
     expect([s.phase, s.winner]).toEqual(['over', 0]);

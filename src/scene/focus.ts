@@ -31,7 +31,7 @@ float softness(vec2 uv) {
   float away = 1.0; // open sky
   if (ray.y < -0.02) {
     vec2 at = uEye.xz + ray.xz * ((0.05 - uEye.y) / ray.y);
-    away = smoothstep(1.3, 5.2, length(max(abs(at) - uBoard, 0.0)));
+    away = smoothstep(2.8, 8.0, length(max(abs(at) - uBoard, 0.0)));
   }
   float rim = smoothstep(0.42, 0.74, length(uv - 0.5)) * uLens;
   return max(away, rim);
@@ -146,7 +146,7 @@ export class Focus {
     this.shared.uEye.value.setFromMatrixPosition(camera.matrixWorld);
     this.shared.uLens.value = closeness * 0.36;
     // the widest the disc gets, in half-size pixels: a share of the screen, so every screen looks alike
-    const radius = (this.height / 2) * 0.017 * strength;
+    const radius = (this.height / 2) * 0.011 * strength;
 
     renderer.setRenderTarget(null);
     renderer.copyFramebufferToTexture(this.frame);

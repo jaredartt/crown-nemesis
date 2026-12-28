@@ -18,7 +18,10 @@ import {
   refresh, releaseHold, rematch, startDrag, TURN_WARNING, useBattle,
 } from '../store/battle';
 import { Avatar } from './Avatar';
-import { CardFace } from './CardFace';
+import { Art, CardFace } from './CardFace';
+
+// head and shoulders, for the guide's rhombus
+const WUZU_FACE = { x: 0.48, y: 0.29, zoom: 1.8 };
 import { Chat, useUnread } from './Chat';
 import { PauseMenu } from './Pause';
 import { rich } from './marks';
@@ -40,7 +43,7 @@ function useWindowSize() {
 }
 
 export function handCardWidth(w: number, h: number) {
-  return Math.round(w < 700 ? Math.min(w / 5.1, h * 0.12) : Math.min(150, Math.max(84, h * 0.155)));
+  return Math.round(w < 700 ? Math.min(w / 4.45, h * 0.12) : Math.min(150, Math.max(84, h * 0.155)));
 }
 
 /**
@@ -129,11 +132,13 @@ export function Battle({ stage }: { stage: Stage }) {
   }, [inBattle]);
   useEffect(() => {
     // Wide screens keep room for the log on the left and the card on the right; phones lay the log out in
-    // a row under the top bar. The board stands right on the hand: the line of instructions is out of the
-    // way, and only the tutorial's bubble asks for room between them. Nothing in a turn moves the view.
-    stage.setInsets({ top: bars[0] + (wide ? 6 : 52), bottom: bars[1] + (teaching ? 96 : 2), left: wide ? 250 : 2, right: wide ? 250 : 2 });
+    // a row under the top bar. The board stands right on the hand. Nothing in a turn moves the view.
+    // the tutorial's speaker stands beside the board on a wide screen, and above it on an upright phone
+    const upright = !wide && h > w;
+    const side = wide ? (teaching ? Math.max(250, Math.min(340, w * 0.24)) : 250) : teaching && !upright ? Math.min(230, w * 0.28) : 2;
+    stage.setInsets({ top: bars[0] + (wide ? 6 : teaching && upright ? 120 : 52), bottom: bars[1] + 2, left: side, right: side });
     return () => stage.setInsets({ top: 0, bottom: 0, left: 0, right: 0 });
-  }, [stage, bars, wide, teaching]);
+  }, [stage, bars, wide, teaching, w, h]);
 
   // fingers and mice read cards differently
   useEffect(() => {
@@ -250,9 +255,26 @@ export function Battle({ stage }: { stage: Stage }) {
         {hint && !busy && !coach && <div className="hint">{hint}</div>}
         {!over && <Aiming />}
         {!over && <Thrown />}
-        {lesson && !busy && !over && (
+        {clock !== null && !over && (
+          <div className={`turn-clock ${clock <= 5 ? 'urgent' : ''}`} role="timer" aria-label="Time left in your turn">
+            <div>
+              <i style={{ width: `${(clock / TURN_WARNING) * 100}%` }} />
+            </div>
+            <b>{Math.ceil(clock)}</b>
+          </div>
+        )}
+      </div>
+
+      {/* Wuzu talks you through the training battle from beside the board, two lines a side at a time */}
+      {lesson && !busy && !over && (
+        <div className={`guide ${Math.floor(coach!.step / 2) % 2 ? 'right' : 'left'}`}>
+          <Art card={ctx.lib.wuzu} crop={WUZU_FACE} ratio={1} className="guide-face" />
           <div key={`${coach!.step}-${coach!.miss}`} className={`coach ${coach!.miss ? 'again' : ''}`} role="status">
-            <p>{lesson.text}</p>
+            <strong>Wuzu</strong>
+            <p>
+              {coach!.miss > 0 && <em>Not quite! </em>}
+              {lesson.text}
+            </p>
             <div>
               <small>
                 {coach!.step + 1}/{LESSONS.length}
@@ -264,16 +286,8 @@ export function Battle({ stage }: { stage: Stage }) {
               )}
             </div>
           </div>
-        )}
-        {clock !== null && !over && (
-          <div className={`turn-clock ${clock <= 5 ? 'urgent' : ''}`} role="timer" aria-label="Time left in your turn">
-            <div>
-              <i style={{ width: `${(clock / TURN_WARNING) * 100}%` }} />
-            </div>
-            <b>{Math.ceil(clock)}</b>
-          </div>
-        )}
-      </div>
+        </div>
+      )}
 
       {/* your hand, and under it the bar: fragments, end turn, swap */}
       <footer className={`dock ${replay ? 'replaying' : ''}`} ref={dock} onPointerDown={(e) => e.target === e.currentTarget && clearPinned()}>
@@ -384,7 +398,7 @@ function Result() {
       <div className="result won">
         <header>
           <h1>Victory</h1>
-          <p>You're ready.</p>
+          <p>You did it! That was some great playing.</p>
         </header>
         <footer>
           <div className="row">

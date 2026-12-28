@@ -23,15 +23,11 @@ export function tutorialStart(): GameState {
     phase: 'placeKing',
     winner: null,
     players: [
-      // one fragment short of Mako until the turn begins
-      { coins: 1, hand: ['mako', 'eva', 'shu', 'keidos'], deck: deck(['solenne', 'wuzu', 'fey', 'lium', 'dorme']), cycles: 0, kingId: 'dereo' },
-      { coins: 5, hand: ['staccata'], deck: [], cycles: 0, kingId: 'aurelle' },
+      { coins: 2, hand: ['mako', 'marin', 'shu', 'keidos'], deck: deck(['solenne', 'eva', 'fey', 'lium', 'dorme']), cycles: 0, kingId: 'dereo' },
+      { coins: 5, hand: ['cheneus', 'staccata'], deck: [], cycles: 0, kingId: 'aurelle' },
     ],
-    units: [
-      unit('aurelle', 1, 1, 0, 30), // already worn down
-      unit('cheneus', 1, 1, 1),
-      unit('marin', 0, 0, 4),
-    ],
+    // only the rival's queen is out, as when you are second to the table; she is already worn down
+    units: [unit('aurelle', 1, 1, 0, 30)],
     obstacles: [{ uid: ROCK, kind: 'rock', x: 2, y: 4, w: 1, h: 1, life: 25 }],
     nextUid: 100,
     seed: 1,
@@ -39,51 +35,80 @@ export function tutorialStart(): GameState {
 }
 
 export interface Lesson {
-  text: string;
+  text: string; // said by Wuzu
   /** what you have to do, the last order of it; without one there is just a Next button */
   wants?: (action: Action, s: GameState) => boolean;
   stand?: [number, number]; // where the card giving that order must have walked to first
   tile?: [number, number]; // picked out on the board
   card?: string; // picked out in your hand
   button?: 'end' | 'swap' | 'ability' | 'defend';
-  rival?: Action[]; // what the rival does when you have done it
+  rival?: (s: GameState) => Action[]; // what the rival does when you have done it
 }
 
-const uidOf = (s: GameState, cardId: string) => s.units.find((u) => u.cardId === cardId)?.uid;
+const uidOf = (s: GameState, cardId: string) => s.units.find((u) => u.cardId === cardId)!.uid;
 const attack = (who: string, at: string | number) => (a: Action, s: GameState) =>
   a.type === 'attack' && a.uid === uidOf(s, who) && a.target === (typeof at === 'number' ? at : uidOf(s, at));
+const summon = (cardId: string, x: number, y: number) => (a: Action) => a.type === 'summon' && a.cardId === cardId && a.x === x && a.y === y;
+const endsTurn = (a: Action) => a.type === 'endTurn';
+const pass = (): Action[] => [{ type: 'endTurn' }];
 
 export const LESSONS: Lesson[] = [
-  { text: 'Drag your king here. Lose your king, lose the game.', wants: (a) => a.type === 'placeKing' && a.x === 1, tile: [1, 4] },
-  { text: 'Cards cost fragments. Drag Mako next to your king.', wants: (a) => a.type === 'summon' && a.cardId === 'mako' && a.x === 1 && a.y === 3, card: 'mako', tile: [1, 3] },
-  { text: 'New cards wait a turn. End your turn.', wants: (a) => a.type === 'endTurn', button: 'end', rival: [{ type: 'endTurn' }] },
-  { text: 'Tap Mako, the enemy, then Attack.', wants: attack('mako', 'cheneus'), tile: [1, 1] },
-  { text: 'Enemies strike back when you hit them.' },
   {
-    text: 'End your turn.',
-    wants: (a) => a.type === 'endTurn',
-    button: 'end',
-    // the witch is the second unit on the board, and Mako the first one summoned
-    rival: [{ type: 'ability', uid: 2, target: 101 }, { type: 'summon', cardId: 'staccata', x: 2, y: 0 }, { type: 'endTurn' }],
+    text: 'Hey, I’m Wuzu! That’s Queen Aurelle over there, a bit banged up already. Drag your king onto the glowing tile. Keep them safe: if your king falls, it’s all over.',
+    wants: (a) => a.type === 'placeKing' && a.x === 1,
+    tile: [1, 4],
   },
-  { text: 'The witch set Mako on fire: acting will now hurt Mako.' },
   {
-    text: 'Heal Mako: tap Marin, the lit tile, the lit button, then Mako.',
+    text: 'Look at you, a natural! Even kings need friends. Cards cost fragments, those little blue diamonds. Drag Mako right next to your king.',
+    wants: summon('mako', 1, 3),
+    card: 'mako',
+    tile: [1, 3],
+  },
+  {
+    text: 'Welcome to the party, Mako! Newcomers need a turn to catch their breath, so hit End turn.',
+    wants: endsTurn,
+    button: 'end',
+    rival: () => [{ type: 'summon', cardId: 'cheneus', x: 1, y: 1 }, { type: 'endTurn' }],
+  },
+  { text: 'Uh-oh, a witch! Let’s not wait around. Tap Mako, then the witch, then Attack.', wants: attack('mako', 'cheneus'), tile: [1, 1] },
+  { text: 'Nice hit! Heads up, though: anyone who can reach you back will swing right back.' },
+  { text: 'Let’s call for backup. Marin’s great at patching people up. Drag Marin next to your king.', wants: summon('marin', 0, 4), card: 'marin', tile: [0, 4] },
+  {
+    text: 'Smart thinking. End your turn and let’s see what the witch has up her sleeve.',
+    wants: endsTurn,
+    button: 'end',
+    rival: (s) => [{ type: 'ability', uid: uidOf(s, 'cheneus'), target: uidOf(s, 'mako') }, { type: 'endTurn' }],
+  },
+  { text: 'Yikes, Mako’s on fire! A burned card hurts itself every time it attacks.' },
+  {
+    text: 'Marin to the rescue! Tap Marin, then the glowing tile, then Tidal Mend, then Mako.',
     wants: (a, s) => a.type === 'ability' && a.uid === uidOf(s, 'marin') && a.target === uidOf(s, 'mako'),
     stand: [0, 2],
     button: 'ability',
     tile: [0, 2],
   },
-  { text: 'Rocks block the way. Break it with your king.', wants: attack('dereo', ROCK), tile: [2, 4] },
-  { text: 'Finish the witch with Mako.', wants: attack('mako', 'cheneus'), tile: [1, 1] },
-  { text: 'End your turn.', wants: (a) => a.type === 'endTurn', button: 'end', rival: [{ type: 'endTurn' }] },
+  { text: 'Good as new! See that rock? Your king can smash it. Tap your king, the rock, then Attack.', wants: attack('dereo', ROCK), tile: [2, 4] },
+  { text: 'Boom! Now go finish off that witch with Mako.', wants: attack('mako', 'cheneus'), tile: [1, 1] },
   {
-    text: 'Protect halves damage: tap Marin twice, Protect, then Mako.',
+    text: 'Now that’s how it’s done! End your turn.',
+    wants: endsTurn,
+    button: 'end',
+    rival: () => [{ type: 'summon', cardId: 'staccata', x: 2, y: 0 }, { type: 'endTurn' }],
+  },
+  {
+    text: 'Here comes a knight. Let’s shield Mako: tap Marin twice, choose Protect, then tap Mako.',
     wants: (a, s) => a.type === 'defend' && a.uid === uidOf(s, 'marin') && a.target === uidOf(s, 'mako'),
     button: 'defend',
     tile: [0, 2],
   },
-  { text: 'Bad card? Drag it onto Swap, once a turn.', wants: (a) => a.type === 'cycle', button: 'swap' },
-  { text: 'Press and hold a card to read it. Pinch or scroll to zoom.' },
-  { text: 'Now take down the queen!', wants: attack('mako', 'aurelle'), tile: [1, 0] },
+  {
+    text: 'Shields up! End your turn and watch this.',
+    wants: endsTurn,
+    button: 'end',
+    rival: (s) => [{ type: 'move', uid: uidOf(s, 'staccata'), x: 2, y: 2 }, { type: 'attack', uid: uidOf(s, 'staccata'), target: uidOf(s, 'mako') }, ...pass()],
+  },
+  { text: 'Ha! Mako barely felt that. Protect cuts the damage in half. Great defending.' },
+  { text: 'Not loving a card in your hand? Drag it onto Swap. You get one swap a turn.', wants: (a) => a.type === 'cycle', button: 'swap' },
+  { text: 'Pro tip: press and hold any card to read it. Pinch or scroll to zoom in.' },
+  { text: 'This is your moment! The queen’s wide open. Take her down with Mako!', wants: attack('mako', 'aurelle'), tile: [1, 0] },
 ];

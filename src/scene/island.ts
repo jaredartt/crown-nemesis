@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { glowTexture } from './atmosphere';
+import { contactShade } from './contact';
 import { glowing, shading } from './glow';
 import { grass, leaves } from './meadow';
 import { TILE } from './meshes';
@@ -140,7 +141,7 @@ export interface Island {
 }
 
 /** `snug`: little land beside the board, so a tall screen sees the water going over its sides. */
-export function buildIsland(width: number, height: number, seed: number, snug = false): Island {
+export function buildIsland(renderer: THREE.WebGLRenderer, width: number, height: number, seed: number, snug = false): Island {
   const rand = dice(seed);
   const bw = (width * TILE) / 2;
   const bh = (height * TILE) / 2;
@@ -234,11 +235,9 @@ export function buildIsland(width: number, height: number, seed: number, snug = 
 
   const spray = glowTexture();
   const stay: { x: number; z: number; r: number }[] = poles.map((p) => ({ x: p.x, z: p.z, r: 0.45 }));
-  const shades: { x: number; z: number; wide: number }[] = poles.map((p) => ({ x: p.x, z: p.z, wide: 0.6 }));
   const pebble = (x: number, z: number, r: number) => {
     const stone = add(boulder(rand, r), rock, x, GROUND + r * 0.5, z);
     stone.rotation.set(rand.range(0, 6), rand.range(0, 6), rand.range(0, 6));
-    shades.push({ x, z, wide: r * 3.4 });
   };
   for (const f of falls(width, height, snug, rand)) {
     const { point, out } = rim(edge, f.angle);
@@ -278,7 +277,6 @@ export function buildIsland(width: number, height: number, seed: number, snug = 
     const tall = rand.range(0.85, 1.45);
     add(new THREE.CylinderGeometry(0.1, 0.17, tall, 4), facet, x, GROUND + tall / 2, z);
     add(new THREE.ConeGeometry(0.1, 0.2, 4), facet, x, GROUND + tall + 0.1, z);
-    shades.push({ x, z, wide: 0.7 });
   });
   scatter(Math.round(10 * size), 0.3, behind, (x, z) => {
     const trunk = rand.range(0.3, 0.6);
@@ -288,7 +286,6 @@ export function buildIsland(width: number, height: number, seed: number, snug = 
     if (kind < 0.4) add(new THREE.IcosahedronGeometry(r, 3), white, x, GROUND + trunk + r * 0.85, z);
     else if (kind < 0.75) add(new THREE.ConeGeometry(r, r * 2.8, 40), white, x, GROUND + trunk + r * 1.3, z);
     else add(rhombus, facet, x, GROUND + trunk + r * 1.3, z).scale.set(r * 0.9, r * 1.5, r * 0.9);
-    shades.push({ x, z, wide: r * 2.6 });
   });
   scatter(Math.round(9 * size), 0.24, (x, z) => !onDais(x, z, 0.5) && (z < bh || Math.abs(x) > bw + 1.2), (x, z) => {
     pebble(x, z, rand.range(0.1, 0.24));
@@ -304,7 +301,6 @@ export function buildIsland(width: number, height: number, seed: number, snug = 
     const z = rand.range(-hd, hd);
     if (!inside(x, z) || onDais(x, z, 0.34) || stay.some((s) => Math.hypot(x - s.x, z - s.z) < s.r * 0.75)) continue;
     done++;
-    shades.push({ x, z, wide: 0.46 }); // blades are too thin to shade the ground by themselves
     for (let i = Math.floor(rand.range(3, 7)); i > 0; i--) {
       const at = { x: x + rand.range(-0.16, 0.16), z: z + rand.range(-0.13, 0.13) };
       if (inside(at.x, at.z) && !onDais(at.x, at.z, 0.26)) tufts.push({ ...at, y: GROUND - 0.01, tall: rand.range(0.15, 0.3), turn: rand.range(0, 6.3) });
@@ -319,6 +315,7 @@ export function buildIsland(width: number, height: number, seed: number, snug = 
 
   for (const [sx, lift, back] of [[-1, rand.range(-0.5, 0.2), rand.range(0.55, 0.9)], [1, rand.range(-0.2, 0.6), rand.range(0.2, 0.6)]]) {
     const islet = new THREE.Group();
+    islet.userData.adrift = true;
     const at = new THREE.Vector3(sx * (hw + (snug ? rand.range(0.7, 1.2) : rand.range(1.5, 2.3))), lift, -hd * (snug ? back + 0.45 : back));
     const r = rand.range(0.85, 1.15);
     const top = outline(r, r * 0.85, rand, 64, 0.34, 0);
@@ -355,18 +352,9 @@ export function buildIsland(width: number, height: number, seed: number, snug = 
     });
   });
 
-  // ───── soft shade where things meet the ground
-
-  const shade = new THREE.InstancedMesh(
-    new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
-    new THREE.MeshBasicMaterial({ map: spray, color: '#554d7c', transparent: true, opacity: 0.3, depthWrite: false, toneMapped: false }),
-    shades.length,
-  );
-  const m = new THREE.Matrix4();
-  const q = new THREE.Quaternion();
-  shades.forEach((p, i) => shade.setMatrixAt(i, m.compose(new THREE.Vector3(p.x, GROUND + 0.006, p.z), q, new THREE.Vector3(p.wide, 1, p.wide))));
-  shade.renderOrder = 1;
-  group.add(shade);
+  // ───── shade where things meet the ground
+  const contact = contactShade(renderer, group, GROUND, hw + 0.5, hd + 0.5);
+  group.add(contact.mesh);
 
   return {
     group,
@@ -379,7 +367,7 @@ export function buildIsland(width: number, height: number, seed: number, snug = 
     dispose() {
       group.removeFromParent();
       spray.dispose();
-      shade.dispose();
+      contact.dispose();
       group.traverse((o) => {
         if (o instanceof THREE.Mesh) {
           o.geometry.dispose();

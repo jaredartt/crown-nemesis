@@ -180,25 +180,46 @@ svg { width: 1.1em; height: 1.1em; flex: none; }
   border-radius: 4.5% / 3.2%; /* only a little round */
 }
 .card::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1.5px #0c0912; pointer-events: none; }
+/* held in the hand, the black edge is a touch heavier */
+.hand .card::after, .ghost-card .card::after { box-shadow: inset 0 0 0 2.5px #0c0912; }
 .art { position: relative; overflow: hidden; background: #d9d2d6; }
 .art img { position: absolute; max-width: none; display: block; }
-.card > .art { position: absolute; left: 0; right: 0; top: 0; height: calc(100% - 36cqw); }
+.card > .art { position: absolute; left: 0; right: 0; top: 0; height: calc(100% - 39cqw); }
 .chip { display: grid; place-items: center; color: var(--white); clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); font-style: normal; }
-.card.plain > .art { height: calc(100% - 20cqw); }
 .glyph { display: contents; }
-.card .cost {
-  position: absolute; top: 3cqw; left: 3cqw; width: 24cqw; height: 24cqw; display: grid; place-items: center;
-  background: var(--blue); color: var(--white); clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+/* cost on a rhombus, life on a ribbon that hangs from behind it and ends in two points */
+.badges { --b: 25cqw; position: absolute; top: 3cqw; left: 3cqw; width: var(--b); display: flex; flex-direction: column; align-items: center; }
+.badges .cost { position: relative; z-index: 1; width: var(--b); height: var(--b); display: grid; place-items: center; background: var(--blue); color: var(--white); clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
+.badges .cost i { font-style: normal; font-size: calc(var(--b) * 0.46); }
+.badges .hp {
+  display: flex; flex-direction: column; align-items: center; width: calc(var(--b) * 0.72); margin-top: calc(var(--b) * -0.3);
+  padding: calc(var(--b) * 0.34) 0 calc(var(--b) * 0.26); background: #c8324f; color: var(--white); line-height: 1.05;
+  font-size: calc(var(--b) * 0.42); clip-path: polygon(0 0, 100% 0, 100% 100%, 50% calc(100% - var(--b) * 0.2), 0 100%);
 }
-.card .cost i { font-style: normal; font-size: 11cqw; }
+.badges .hp:first-child { margin-top: -3cqw; padding-top: calc(var(--b) * 0.16); }
+.badges .hp svg { width: calc(var(--b) * 0.28); height: calc(var(--b) * 0.28); }
+.badges .hp b { font-weight: 500; }
+.badges .hp b.up { color: #b9f5c4; }
+.badges .hp b.down { color: #ffd874; }
 .card .plate {
-  position: absolute; left: 0; right: 0; bottom: 0; height: 37cqw; padding: 3cqw 6cqw 2cqw;
-  display: flex; flex-direction: column; justify-content: center; background: var(--white);
+  position: absolute; left: 0; right: 0; bottom: 0; height: 41cqw; padding: 4cqw 4cqw 2.5cqw;
+  display: flex; flex-direction: column; justify-content: space-between; align-items: center; background: var(--white);
   clip-path: polygon(0 3cqw, 100% 0, 100% 100%, 0 100%);
+}
+.card .ability { width: 100%; min-height: 0; overflow: hidden; }
+.card .ability strong { display: block; font-weight: 500; font-size: 8.6cqw; line-height: 1.25; color: var(--blue); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card .ability strong i { font-style: normal; color: var(--mute); }
+.card .ability p { display: none; }
+/* wide enough to read a sentence: the power is spelt out, and the picture gives it room */
+@container (min-width: 120px) {
+  .card > .art { height: calc(100% - 52cqw); }
+  .card .plate { height: 54cqw; }
+  .card .ability strong { font-size: 7.4cqw; }
+  .card .ability p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: 6.2cqw; line-height: 1.3; color: var(--ink-2); }
 }
 .card h4 { line-height: 1.15; white-space: nowrap; }
 .card .tags { font-size: 7cqw; color: var(--mute); text-transform: capitalize; }
-.card .stats { display: flex; justify-content: center; gap: 3cqw; margin-top: 2.5cqw; font-size: 8.6cqw; white-space: nowrap; }
+.card .stats { display: flex; justify-content: center; gap: 6cqw; margin-top: auto; font-size: 9cqw; line-height: 1.3; white-space: nowrap; }
 .card .stats span { display: inline-flex; align-items: center; gap: 1cqw; }
 .card .stats svg { color: var(--blue); }
 .card .stats b { font-weight: 400; }
@@ -227,8 +248,7 @@ svg { width: 1.1em; height: 1.1em; flex: none; }
 .glossary li { display: flex; align-items: center; gap: 2.4cqw; font-size: 4cqw; line-height: 1.4; padding: 1.6cqw 2.4cqw; background: color-mix(in srgb, var(--c) 12%, var(--white)); }
 .glossary li.now { background: color-mix(in srgb, var(--c) 18%, #fff); }
 .glossary b { display: block; font-weight: 500; color: color-mix(in srgb, var(--c) 72%, var(--ink)); font-size: 4.4cqw; }
-.card.detail .cost { width: 18cqw; height: 18cqw; }
-.card.detail .cost i { font-size: 8.4cqw; }
+.card.detail .badges { --b: 18cqw; }
 
 /* ───────── battle HUD */
 .battle { position: fixed; inset: 0; pointer-events: none; }
@@ -288,7 +308,7 @@ svg { width: 1.1em; height: 1.1em; flex: none; }
 
 .history {
   --entry: 66px; position: absolute; left: 14px; top: calc(var(--top-h) + 12px); display: flex; flex-direction: column; gap: 12px;
-  padding: 12px; background: var(--bar); border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 12px; box-shadow: 0 14px 30px rgba(8, 5, 16, 0.45); pointer-events: auto;
+  padding: 12px; background: var(--bar); border: 1px solid rgba(255, 255, 255, 0.1); box-shadow: 0 14px 30px rgba(8, 5, 16, 0.45); pointer-events: auto;
 }
 .history.empty { display: none; }
 .history { opacity: 0.5; transition: opacity 0.3s var(--ease); }
@@ -310,9 +330,9 @@ svg { width: 1.1em; height: 1.1em; flex: none; }
 
 .btn.swap.on:not(:disabled) { background: var(--blue); }
 /* a card in the air: Swap shows it will take it */
-.tray .btn.swap.target:not(:disabled) { background: var(--blue); animation: beckon 0.9s ease-in-out infinite alternate; }
+.tray .btn.swap.target:not(:disabled) { background: var(--blue); animation: swell 0.9s ease-in-out infinite alternate; }
 .tray .btn.swap.drop:not(:disabled) { background: var(--white); color: var(--blue); transform: scale(1.12); animation: none; }
-@keyframes beckon { to { transform: scale(1.09); } }
+@keyframes swell { to { transform: scale(1.09); } }
 
 .dock { position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; align-items: center; }
 /* the bar under the hand: three equal parts, side by side */
@@ -535,7 +555,7 @@ ul { list-style: none; }
 .card-grid .card { transition: transform 0.35s var(--ease), box-shadow 0.25s, filter 0.25s; box-shadow: 0 8px 18px rgba(8, 5, 16, 0.4); }
 .card-grid .slot:hover .card { transform: translateY(-5px); }
 .card-grid .slot.no-room .card { filter: grayscale(0.45) brightness(0.72); }
-.card-grid .ribbon { position: absolute; left: 50%; top: -8px; translate: -50% 0; display: flex; align-items: center; gap: 4px; padding: 3px 12px; font-size: 0.66rem; letter-spacing: 0.04em; white-space: nowrap; background: var(--blue); clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%); animation: sheet-in 0.3s var(--ease); pointer-events: none; }
+.card-grid .ribbon { position: absolute; right: 3px; top: -8px; display: flex; align-items: center; gap: 4px; padding: 3px 12px; font-size: 0.66rem; letter-spacing: 0.04em; white-space: nowrap; background: var(--blue); clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%); animation: sheet-in 0.3s var(--ease); pointer-events: none; }
 .card-grid .ribbon svg { width: 12px; height: 12px; }
 .card-grid .none { grid-column: 1 / -1; text-align: center; opacity: 0.6; padding: 40px 0; }
 
@@ -785,7 +805,7 @@ ul { list-style: none; }
   /* opened by holding a finger on a card, so it can be large */
   .zoom.held { --zoom-w: min(80vw, 320px, 46vh); }
   /* a row under the top bar, newest first, clear of the board */
-  .history { --entry: 34px; flex-direction: row; left: 50%; translate: -50% 0; top: calc(var(--top-h) + 6px); gap: 10px; padding: 5px 8px; border-radius: 10px; }
+  .history { --entry: 34px; flex-direction: row; left: 50%; translate: -50% 0; top: calc(var(--top-h) + 6px); gap: 10px; padding: 5px 8px; }
   .battle .history button:hover, .battle .history button.on { transform: translateY(3px); }
   .history .kind { width: 16px; height: 16px; top: -4px; right: -5px; }
   .history .kind svg { width: 9px; height: 9px; }
@@ -1023,17 +1043,44 @@ ul { list-style: none; }
 .deck-backs .more svg { width: 16px; height: 16px; }
 .page:has(> .season), .page:has(> .shop) { background: #140f20; }
 
-/* ───────── the training battle */
-.coach { pointer-events: auto; width: min(340px, calc(100vw - 24px)); display: flex; flex-direction: column; gap: 8px; padding: 10px 16px; background: var(--white); color: var(--ink); border-radius: 8px; box-shadow: 0 14px 30px rgba(8, 5, 16, 0.45); text-align: left; animation: coach-in 0.35s var(--ease); }
+/* ───────── the training battle: Wuzu's rhombus and what Wuzu says, beside the board */
+.guide { --face: 84px; position: absolute; z-index: 6; top: 30%; display: flex; flex-direction: column; align-items: center; gap: 14px; width: clamp(230px, 20vw, 300px); pointer-events: none; }
+.guide.left { left: max(112px, 3vw); }
+.guide.right { right: max(20px, 3vw); }
+.guide-face { position: relative; width: var(--face); height: var(--face); flex: none; clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); animation: coach-in 0.45s var(--ease), hover-float 3.4s ease-in-out 0.45s infinite alternate; }
+.coach { position: relative; pointer-events: auto; width: 100%; display: flex; flex-direction: column; gap: 6px; padding: 12px 16px 10px; background: var(--white); color: var(--ink); border-radius: 6px; filter: drop-shadow(0 12px 22px rgba(8, 5, 16, 0.38)); text-align: left; animation: coach-in 0.35s var(--ease); }
+/* the little point of the speech bubble, towards Wuzu */
+.coach::before { content: ''; position: absolute; left: 50%; top: -8px; translate: -50% 0; width: 18px; height: 9px; background: var(--white); clip-path: polygon(50% 0, 100% 100%, 0 100%); }
 .coach.again { animation: coach-no 0.4s var(--ease); }
-.coach p { font-size: 0.9rem; line-height: 1.35; text-wrap: balance; }
+.coach strong { font-family: var(--title); font-weight: 500; font-size: 0.86rem; color: var(--blue); }
+.coach p { font-size: 0.92rem; line-height: 1.45; }
+.coach em { font-style: normal; font-weight: 500; color: var(--red); }
 .coach > div { display: flex; justify-content: space-between; align-items: center; min-height: 18px; }
 .coach small { font-size: 0.66rem; color: var(--mute); }
 .coach .btn { min-height: 32px; padding: 0.3em 1.2em; }
 @keyframes coach-in { from { opacity: 0; transform: translateY(10px); } }
 @keyframes coach-no { 20%, 60% { transform: translateX(-7px); } 40%, 80% { transform: translateX(7px); } }
+/* on its side a phone has room beside the board, though not much */
+@media (max-width: 899px) and (orientation: landscape) {
+  .guide { --face: 52px; top: calc(var(--top-h) + 8px); width: min(230px, 28vw); gap: 10px; }
+  .guide.left { left: max(8px, env(safe-area-inset-left)); }
+  .guide.right { right: max(8px, env(safe-area-inset-right)); }
+  .coach { padding: 8px 10px; }
+  .coach p { font-size: 0.78rem; line-height: 1.35; }
+  .battle:has(.guide) .history { visibility: hidden; }
+}
+/* upright there is none: Wuzu takes the sky above the board, from one side and then the other */
+@media (max-width: 899px) and (orientation: portrait) {
+  .guide, .guide.left, .guide.right { --face: 58px; top: calc(var(--top-h) + 10px); left: 8px; right: 8px; width: auto; flex-direction: row; align-items: flex-start; gap: 12px; }
+  .guide.right { flex-direction: row-reverse; }
+  .coach { flex: 1; min-width: 0; padding: 8px 12px; gap: 3px; }
+  .coach::before { left: -8px; top: 22px; translate: none; width: 9px; height: 18px; clip-path: polygon(0 50%, 100% 0, 100% 100%); }
+  .guide.right .coach::before { left: auto; right: -8px; clip-path: polygon(100% 50%, 0 0, 0 100%); }
+  .coach p { font-size: 0.84rem; line-height: 1.38; }
+  .battle:has(.guide) .history, .battle:has(.guide) .unit-window { visibility: hidden; }
+}
 @keyframes beckon { 50% { box-shadow: 0 0 26px 10px rgba(255, 216, 116, 0.75); } }
-.hand .slot.coach-card, .teach-end .tray .btn.end, .teach-swap .tray .swap, .teach-ability .action-menu .o-ability, .teach-defend .action-menu .o-defend { animation: beckon 1.3s ease-in-out infinite; }
+.hand .slot.coach-card .card, .teach-end .tray .btn.end, .teach-swap .tray .swap, .teach-ability .action-menu .o-ability, .teach-defend .action-menu .o-defend { animation: beckon 1.3s ease-in-out infinite; }
 
 .steppers.reward { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; align-items: end; gap: 8px; max-width: 420px; }
 
@@ -1280,12 +1327,12 @@ body:has(.menu) .now-playing.toast { right: clamp(20px, 5.5vw, 96px); bottom: au
 .settings .now-playing .song { flex: 1; min-width: 0; }
 
 /* what to do next keeps out of the gap between board and hand: beside the board on a wide screen,
-   above it on a narrow one. The tutorial's bubble stays where its arrow is. */
+   above it on a narrow one */
 @media (min-width: 900px) {
-  .battle:not(:has(.coach)) .status { left: auto; right: 12px; width: 232px; }
-  .battle:not(:has(.coach)) .hint { white-space: normal; text-align: center; text-wrap: balance; }
-  .battle:not(:has(.coach)) .aim p { max-width: 232px; }
+  .battle .status { left: auto; right: 12px; width: 232px; }
+  .battle .hint { white-space: normal; text-align: center; text-wrap: balance; }
+  .battle .aim p { max-width: 232px; }
 }
 @media (max-width: 899px) {
-  .battle:not(:has(.coach)) .status { bottom: auto; top: calc(var(--top-h) + 82px); }
+  .battle .status { bottom: auto; top: calc(var(--top-h) + 82px); }
 }

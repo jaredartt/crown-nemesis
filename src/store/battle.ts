@@ -307,7 +307,7 @@ async function coached(actions: Action[]) {
     return refresh();
   }
   await perform(actions);
-  for (const action of lesson.rival ?? []) {
+  for (const action of lesson.rival?.(get().state!) ?? []) {
     if (mine !== session) return;
     set({ busy: true });
     await wait(BEAT);

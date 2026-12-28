@@ -153,7 +153,7 @@ export function DeckBuilder() {
                     onContextMenu={quick(c)}
                     aria-pressed={has(c)}
                   >
-                    <CardFace card={c} ctx={ctx} plain />
+                    <CardFace card={c} ctx={ctx} />
                     {has(c) && (
                       <span className="ribbon">
                         <IconCheck /> {c.type === 'king' ? 'Your king' : 'In deck'}

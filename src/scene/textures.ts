@@ -9,7 +9,7 @@ import { iconUrl } from '../ui/icons';
 export const TEAM = ['#2f6bff', '#d0445c'] as const;
 
 /** Width over height of the picture on a card: a 5:7 card less the name plate under it. */
-export const ART_RATIO = 100 / 104;
+export const ART_RATIO = 100 / 99;
 
 /** Where to draw the whole image so that it covers a cw×ch frame focused on the crop point. */
 export function cropRect(art: Pick<CardArt, 'w' | 'h'>, crop: Crop, cw: number, ch: number) {

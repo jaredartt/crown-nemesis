@@ -345,7 +345,7 @@ export class Stage {
   private buildLand() {
     this.snug = this.tall();
     this.island?.dispose();
-    this.island = buildIsland(this.width, this.height, this.seed, this.snug);
+    this.island = buildIsland(this.renderer, this.width, this.height, this.seed, this.snug);
     this.scene.add(this.island.group);
     this.sky.setReach(this.island.reach);
   }

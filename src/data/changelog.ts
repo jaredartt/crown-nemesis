@@ -10,6 +10,16 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.37',
+    date: '2026-12-28',
+    notes: [
+      'Wuzu now walks you through the tutorial, from beside the board, and it starts with only the rival queen in play.',
+      'Cards have a new layout: cost in the corner, life on a ribbon under it, and the card’s power written on it.',
+      'Crisper shadows from one steady light, shade where things touch the ground, less blur and darker rocks.',
+      'The battle log has square corners, cards in hand have a heavier edge, and the tutorial’s glow follows the card’s shape.',
+    ],
+  },
+  {
     version: '0.36',
     date: '2026-12-28',
     notes: ['A tidy-up: leftovers nothing used are gone, and the Shop button now says what the Shop really sells.'],

@@ -1,4 +1,4 @@
-/** A card as it looks in your hand: poker-shaped, art behind, numbers on rhombi. */
+/** A card: poker-shaped art, cost and life hanging in the corner, then its name, power and numbers. */
 import { IconHeartFilled, IconShoe, IconSword, IconTarget } from '@tabler/icons-react';
 import type { CSSProperties } from 'react';
 import { describeOne, describeStatus, KEYWORDS } from '../engine/describe';
@@ -8,7 +8,6 @@ import { ART_RATIO, cropRect, frameRect } from '../scene/textures';
 import { rich, statusesIn, statusMark } from './marks';
 
 const DETAIL_RATIO = 1 / 0.8;
-const PLAIN_RATIO = 100 / 120; // the name plate alone is shorter
 
 export function Art({ card, crop, ratio = 5 / 7, className = '' }: { card: CardDef; crop?: Crop; ratio?: number; className?: string }) {
   const cw = ratio * 100;
@@ -27,31 +26,63 @@ export function Art({ card, crop, ratio = 5 / 7, className = '' }: { card: CardD
   );
 }
 
-export function Stats({ card, life, strength, speed, reach }: { card: CardDef; life?: number; strength?: number; speed?: number; reach?: number }) {
-  const value = (now: number | undefined, base: number) => {
-    const v = now ?? base;
-    return <b className={v > base ? 'up' : v < base ? 'down' : ''}>{v}</b>;
-  };
+type Live = { life: number; strength: number; speed: number; reach: number };
+const tone = (now: number, base: number) => (now > base ? 'up' : now < base ? 'down' : '');
+
+/** Attack, move and reach, along the foot of a card. Life hangs on its ribbon instead. */
+function Stats({ card, live }: { card: CardDef; live?: Live }) {
+  const numbers = [
+    ['Attack', IconSword, live?.strength ?? card.strength, card.strength],
+    ...(card.type !== 'structure' ? [['Move', IconShoe, live?.speed ?? card.speed, card.speed] as const] : []),
+    ['Reach', IconTarget, live?.reach ?? card.reach, card.reach],
+  ] as const;
   return (
     <div className="stats">
-      <span title="Strength">
-        <IconSword />
-        {value(strength, card.strength)}
-      </span>
-      <span title="Life">
-        <IconHeartFilled />
-        {value(life, card.life)}
-      </span>
-      {card.type !== 'structure' && (
-        <span title="Speed">
-          <IconShoe />
-          {value(speed, card.speed)}
+      {numbers.map(([label, Icon, now, base]) => (
+        <span key={label} title={label}>
+          <Icon />
+          <b className={tone(now, base)}>{now}</b>
+        </span>
+      ))}
+    </div>
+  );
+}
+
+/** The corner: what it costs, and under that its life on a swallow-tailed ribbon. */
+function Badges({ card, life }: { card: CardDef; life?: number }) {
+  const costs = card.type !== 'king' && !card.token;
+  return (
+    <div className="badges">
+      {costs && (
+        <span className="cost" title="Fragments">
+          <i>{card.cost}</i>
         </span>
       )}
-      <span title="Reach">
-        <IconTarget />
-        {value(reach, card.reach)}
-      </span>
+      {card.type !== 'item' && (
+        <span className="hp" title="Life">
+          <IconHeartFilled />
+          <b className={tone(life ?? card.life, card.life)}>{life ?? card.life}</b>
+        </span>
+      )}
+    </div>
+  );
+}
+
+/** What it can do, on the card itself: its first power by name, spelt out where there is room. */
+function Power({ card, ctx }: { card: CardDef; ctx: Ctx }) {
+  const powers = [
+    ...abilitiesOf(card).map((ab) => ({ name: ab.name, text: describeOne(ctx, card.type, ab) })),
+    ...card.keywords.map((k) => ({ name: KEYWORDS[k].name, text: KEYWORDS[k].text })),
+  ];
+  if (!powers.length) return null;
+  const [first, ...more] = powers;
+  return (
+    <div className="ability">
+      <strong>
+        {first.name}
+        {more.length > 0 && <i> +{more.length}</i>}
+      </strong>
+      <p>{rich(ctx, first.text)}</p>
     </div>
   );
 }
@@ -60,31 +91,23 @@ interface Props {
   card: CardDef;
   ctx: Ctx;
   detail?: boolean; // the large reading card
-  live?: { life: number; strength: number; speed: number; reach: number };
+  live?: Live;
   statuses?: StatusDef[]; // what the unit on the board has right now
-  plain?: boolean; // picture, cost and name only, as in the collection
   className?: string;
 }
 
-const Cost = ({ card }: { card: CardDef }) =>
-  card.type !== 'king' && !card.token ? (
-    <span className="cost" title="Fragments">
-      <i>{card.cost}</i>
-    </span>
-  ) : null;
-
 export function CardFace(props: Props) {
   if (props.detail) return <CardDetail {...props} />;
-  const { card, live, plain, className = '' } = props;
+  const { card, ctx, live, className = '' } = props;
   return (
-    <div className={`card type-${card.type} ${plain ? 'plain' : ''} ${className}`}>
+    <div className={`card type-${card.type} ${className}`}>
       {/* the picture stops where the name plate starts, so no face hides behind it */}
-      <Art card={card} ratio={plain ? PLAIN_RATIO : ART_RATIO} />
-      <Cost card={card} />
+      <Art card={card} ratio={ART_RATIO} />
+      <Badges card={card} life={live?.life} />
       <div className="plate">
         <h4 style={{ fontSize: `${Math.min(10, 118 / Math.max(card.name.length, 1))}cqw` }}>{card.name}</h4>
-        {!plain && card.type !== 'item' && <Stats card={card} {...live} />}
-        {!plain && card.type === 'item' && <p className="tags">item</p>}
+        <Power card={card} ctx={ctx} />
+        {card.type !== 'item' ? <Stats card={card} live={live} /> : <p className="tags">item</p>}
       </div>
     </div>
   );
@@ -92,7 +115,6 @@ export function CardFace(props: Props) {
 
 const STATS = [
   ['strength', 'Attack', IconSword],
-  ['life', 'Life', IconHeartFilled],
   ['speed', 'Move', IconShoe],
   ['reach', 'Reach', IconTarget],
 ] as const;
@@ -117,7 +139,7 @@ function CardDetail({ card, ctx, live, statuses = [], className = '' }: Props) {
     <div className={`card detail type-${card.type} ${className}`}>
       <div className="showcase">
         <Art card={card} ratio={DETAIL_RATIO} />
-        <Cost card={card} />
+        <Badges card={card} life={live?.life} />
       </div>
       <div className="info">
         <h4 style={{ fontSize: `${Math.min(9, 140 / Math.max(card.name.length, 1))}cqw` }}>{card.name}</h4>
