@@ -6,7 +6,7 @@ import { describeAbility } from '../src/engine/describe';
 import { drawOdds } from '../src/engine/draw';
 import { apply, newGame } from '../src/engine/game';
 import { layout, tilesOf } from '../src/engine/obstacles';
-import { abilitiesOf, itemTargets, obstacleTargets, reachable, summonTiles } from '../src/engine/query';
+import { abilitiesOf, cardsAlive, itemTargets, obstacleTargets, reachable, summonTiles } from '../src/engine/query';
 import { DEFAULT_RULES, withoutLuck } from '../src/engine/rules';
 import type { Action, CardDef, Condition, Ctx, Effect, GameState, Side, Unit } from '../src/engine/types';
 import { inLife, refill, scaleCard, scaleRules, upgrade } from '../src/store/migrate';
@@ -126,6 +126,18 @@ describe('combat', () => {
     expect(get(s, a.uid).life).toBe(16); // 40 - 6 burn (15% of its life) - 18 counter
     s = run(s, { type: 'endTurn' });
     expect(get(s, d.uid).life).toBe(42); // poison takes 8 (10% of its life), then Wuzu's own passive heals 10
+  });
+
+  it('never brings a fallen card back', () => {
+    const s = arena();
+    const a = put(s, 'mako', 0, 1, 2);
+    const d = put(s, 'dorme', 1, 1, 1);
+    d.life = 1;
+    const before = s.players[1].deck.length;
+    const n = run(s, { type: 'attack', uid: a.uid, target: d.uid });
+    expect(n.units.some((u) => u.uid === d.uid)).toBe(false);
+    expect(n.players[1].deck.length).toBe(before);
+    expect(cardsAlive(ctx, n, 1)).toBe(cardsAlive(ctx, s, 1) - 1);
   });
 
   it('wins when the enemy king falls', () => {

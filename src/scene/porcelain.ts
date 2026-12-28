@@ -20,7 +20,7 @@ const SCATTER = `{
   outgoingLight += vec3(0.56, 0.64, 1.0) * saturate(-worldNormal.y) * 0.15;
   // white stays white: most of the colour of the light is drawn out of it
   float lum = dot(outgoingLight, vec3(0.2126, 0.7152, 0.0722));
-  vec3 c = 0.11 + uNight * 0.13 + mix(vec3(lum), outgoingLight, 0.5 - uNight * 0.2) * 0.82;
+  vec3 c = 0.11 - uNight * 0.04 + mix(vec3(lum), outgoingLight, 0.5 - uNight * 0.2) * 0.82;
   vec3 over = max(c - 0.72, 0.0);
   outgoingLight = min(c, vec3(0.72)) + 0.28 * (1.0 - exp(-over / 0.34));
 }`;

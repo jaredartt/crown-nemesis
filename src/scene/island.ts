@@ -343,12 +343,20 @@ export function buildIsland(renderer: THREE.WebGLRenderer, width: number, height
 
   // ───── rhombuses hanging in the air
 
+  // They are the stars that light the island: faintly by day, and the whole board by night.
+  const stars: THREE.PointLight[] = [];
   [[-0.97, 0.9, -0.04, 1], [0.98, 1.3, -0.18, 1.25], [-0.86, 0.35, 0.73, 0.65], [0.9, 0.6, 0.69, 0.8], [0.04, 1.2, -1.14, 1.4]].forEach(([fx, y, fz, s], i) => {
     const c = lamp('#d5e0ff', 0.4, rhombus, fx * (snug ? hw + 0.55 : hw), y, fz * hd);
     c.scale.set(0.15 * s, 0.24 * s, 0.15 * s);
+    const light = new THREE.PointLight('#a9bfff', 0, Math.max(hw, hd) * 2.2, 1.5);
+    light.userData.size = s;
+    stars.push(light);
+    group.add(light);
     moving.push((time) => {
       c.position.y = y + Math.sin(time * 0.8 + i * 1.7) * 0.14;
       c.rotation.y = time * 0.35 + i;
+      // a little above and inward of the gem, so that it lights the ground and not only its own side
+      light.position.set(c.position.x * 0.92, c.position.y + 0.55, c.position.z * 0.92);
     });
   });
 
@@ -363,6 +371,7 @@ export function buildIsland(renderer: THREE.WebGLRenderer, width: number, height
       waterTime.value = time;
       waterNight.value = night;
       for (const move of moving) move(time);
+      for (const star of stars) star.intensity = (0.5 + night * 10) * star.userData.size;
     },
     dispose() {
       group.removeFromParent();

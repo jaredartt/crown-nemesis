@@ -10,6 +10,18 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.39',
+    date: '2026-12-28',
+    notes: [
+      'A fallen card never comes back. The top bar counts the cards each side still has.',
+      'Your turn is no longer ended for you: End turn lights up when nothing is left to do, and the last seconds count down under the top bar.',
+      'Click your card and its orders come up at once; with a target chosen they are just Confirm and Cancel.',
+      'Cards with a status beat softly in its colour.',
+      'The sun crosses the sky again, and by night the floating rhombuses light the island.',
+      'A tidier Ranked screen, account options in your profile, and King Stelaris leads the starter deck.',
+    ],
+  },
+  {
     version: '0.38',
     date: '2026-12-28',
     notes: [

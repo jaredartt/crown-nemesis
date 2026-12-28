@@ -44,6 +44,11 @@ export function RankCrest({ mmr, played }: { mmr: number; played: number }) {
         <b>{!placed ? '?' : (tier ?? <IconCrownFilled />)}</b>
       </div>
       <h3>{placed ? rank.name.replace(/ I+$/, '') : 'Unranked'}</h3>
+      {placed && (
+        <p className="mmr">
+          {mmr} <small>MMR</small>
+        </p>
+      )}
       {!placed ? (
         <>
           <div className="pips-row" role="img" aria-label={`${played} of ${PLACEMENTS} placement matches played`}>

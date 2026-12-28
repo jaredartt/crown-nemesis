@@ -6,7 +6,7 @@ import { randomDeck, type Difficulty } from '../engine/ai';
 import { DEFAULT_RULES } from '../engine/rules';
 import { DEFAULT_CONFIG, cleanConfig, onBoard, type GameConfig } from '../net/settings';
 import type { CardDef, Ctx, Library, Rules } from '../engine/types';
-import { DATA_VERSION, quieter, refill, upgrade } from './migrate';
+import { DATA_VERSION, quieter, recrowned, refill, upgrade } from './migrate';
 
 export type Screen = 'loading' | 'menu' | 'decks' | 'workshop' | 'shop' | 'season' | 'watch' | 'social' | 'ranked' | 'informal' | 'battle';
 
@@ -21,7 +21,7 @@ export interface SavedDeck {
 const STARTER: SavedDeck = {
   id: 'starter',
   name: 'Ashen Vanguard',
-  kingId: 'dereo',
+  kingId: 'stelaris',
   cards: ['shu', 'mako', 'staccata', 'himanta', 'marin', 'nara', 'keidos', 'dorme', 'eva', 'fey', 'solenne', 'veyl', 'lium', 'cheneus', 'wuzu'],
 };
 
@@ -155,7 +155,7 @@ export const useApp = create<AppState>()(
       migrate: (saved, version) => {
         const data = saved as Partial<AppState>;
         const old = upgrade(version, data.edits ?? {}, data.rules);
-        return { ...data, edits: old.cards, rules: old.rules, decks: data.decks?.map((d) => refill(d)), ...(version < 5 && data.volumes && { volumes: quieter(data.volumes) }) } as AppState;
+        return { ...data, edits: old.cards, rules: old.rules, decks: data.decks?.map((d) => (version < 6 ? recrowned(refill(d), STARTER) : refill(d))), ...(version < 5 && data.volumes && { volumes: quieter(data.volumes) }) } as AppState;
       },
       storage: createJSONStorage(() => ({
         getItem: (k) => localStorage.getItem(k),

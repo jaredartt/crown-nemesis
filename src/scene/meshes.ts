@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import type { CardDef } from '../engine/types';
 import { FRONT_LAYER } from './focus';
 import { GLOW_LAYER } from './glow';
-import { canvasTexture, CORNER, paintBack, paintCard, paintToken, type TokenInfo } from './textures';
+import { canvasTexture, CORNER, paintBack, paintCard, paintToken, roundRect, type TokenInfo } from './textures';
 
 export const TILE = 1.08;
 export const TOKEN = 0.9; // a little smaller than its square, so the board shows between cards
@@ -31,6 +31,21 @@ const paintShadow = (canvas: HTMLCanvasElement) => {
     }
   g.putImageData(image, 0, 0);
 };
+/** The card's shape in plain white, to be tinted with the colour of what it suffers from. */
+const paintTint = (canvas: HTMLCanvasElement) => {
+  const g = canvas.getContext('2d')!;
+  const s = canvas.width;
+  g.fillStyle = '#ffffff';
+  roundRect(g, 0, 0, s, s, s * CORNER);
+  g.fill();
+};
+let tintTex: THREE.Texture | null = null;
+
+/** A card with a status beats twice, rests, and beats twice again. */
+const BEAT = 0.65; // seconds up and down
+const REST = 2;
+const PEAK = 0.3;
+
 const decalGeo = new THREE.PlaneGeometry(0.96, 0.96).rotateX(-Math.PI / 2);
 // highlights fill their whole square, so neighbours touch and read as one area
 const markGeo = new THREE.PlaneGeometry(TILE, TILE).rotateX(-Math.PI / 2);
@@ -94,6 +109,7 @@ export class Token {
   private texture: THREE.CanvasTexture;
   private shadow: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
   face: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
+  private tint: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
 
   constructor(
     public uid: number,
@@ -111,6 +127,11 @@ export class Token {
     const cutout = new THREE.Mesh(faceGeo, new THREE.MeshBasicMaterial({ map: this.texture, color: '#000000', alphaTest: 0.5 }));
     cutout.layers.set(GLOW_LAYER);
     this.face.add(cutout);
+    tintTex ??= canvasTexture(128, 128, paintTint);
+    this.tint = new THREE.Mesh(faceGeo, new THREE.MeshBasicMaterial({ map: tintTex, transparent: true, opacity: 0, depthWrite: false, toneMapped: false }));
+    this.tint.position.y = 0.001;
+    this.tint.visible = false;
+    this.face.add(this.tint);
     shadowTex ??= canvasTexture(128, 128, paintShadow);
     this.shadow = new THREE.Mesh(shadowGeo, new THREE.MeshBasicMaterial({ map: shadowTex, color: '#000000', transparent: true, opacity: 0.55, depthWrite: false, toneMapped: false }));
     // level with the ground though the card leans, and drawn a touch towards the player
@@ -126,14 +147,27 @@ export class Token {
     this.texture.needsUpdate = true;
   }
 
+  /** The beat of its statuses, one colour to each pair of beats. */
+  pulse(time: number) {
+    const { statuses } = this.info;
+    const period = BEAT * 2 + REST;
+    const into = time % period;
+    this.tint.visible = statuses.length > 0 && into < BEAT * 2;
+    if (!this.tint.visible) return;
+    this.tint.material.color.set(statuses[Math.floor(time / period) % statuses.length].color);
+    this.tint.material.opacity = PEAK * Math.sin(((into % BEAT) / BEAT) * Math.PI) ** 2;
+  }
+
   /** Draw the card over the whole picture, or put it back among the scenery. */
   lift(on: boolean) {
+    this.tint.layers.set(on ? FRONT_LAYER : 0);
     this.face.layers.set(on ? FRONT_LAYER : 0);
     this.shadow.layers.set(on ? FRONT_LAYER : 0);
   }
 
   setOrder(order: number) {
     this.face.renderOrder = order;
+    this.tint.renderOrder = order + 0.05;
     this.shadow.renderOrder = order - 0.1;
   }
 
@@ -142,6 +176,7 @@ export class Token {
     this.texture.dispose();
     this.face.material.dispose();
     (this.face.children[0] as THREE.Mesh<THREE.PlaneGeometry, THREE.Material>).material.dispose();
+    this.tint.material.dispose();
     this.shadow.material.dispose();
   }
 }

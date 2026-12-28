@@ -576,7 +576,7 @@ function applyEffect(r: Run, e: Effect, source: Unit | null, side: Side, t: Unit
   }
 }
 
-/** Remove the fallen, fire their triggers, return cards to the deck and check for a winner. */
+/** Remove the fallen, fire their triggers and check for a winner. A card that falls is gone for good. */
 function settle(r: Run) {
   const { s, ctx } = r;
   for (let guard = 0; guard < 10; guard++) {
@@ -585,9 +585,7 @@ function settle(r: Run) {
     s.units = s.units.filter((u) => u.life > 0);
     for (const u of dead) {
       r.events.push({ type: 'death', uid: u.uid, cardId: u.cardId, side: u.owner });
-      const card = cardOf(ctx, u);
-      if (card.type === 'king' && s.winner === null) s.winner = u.owner === 0 ? 1 : 0;
-      else if (!card.token) returnToDeck(s.players[u.owner], u.cardId);
+      if (cardOf(ctx, u).type === 'king' && s.winner === null) s.winner = u.owner === 0 ? 1 : 0;
     }
     for (const u of dead) {
       trigger(r, u, 'onDeath');

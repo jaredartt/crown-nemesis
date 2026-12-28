@@ -1,22 +1,19 @@
 /** Ranked, and Informal, which is the same with nothing riding on it: sign in, pick a deck and wait for a rival. */
-import { IconArrowRight, IconBrandDiscord, IconBrandGoogle, IconChevronLeft, IconChevronRight, IconInfoCircle, IconLogout, IconSwords, IconX } from '@tabler/icons-react';
+import { IconArrowRight, IconChevronLeft, IconChevronRight, IconPencil, IconSwords, IconX } from '@tabler/icons-react';
 import { useEffect, useMemo, useState } from 'react';
-import { connect, findMatch, finishSignIn, signOut, stopSearching, useNet } from '../net/client';
+import { connect, findMatch, finishSignIn, stopSearching, useNet } from '../net/client';
 import { BOT_WAIT_MS } from '../net/mmr';
-import { NAMES, PROVIDERS, startSignIn, type SignInReturn } from '../net/oauth';
+import type { SignInReturn } from '../net/oauth';
 import { ONLINE_CTX, validDeck } from '../net/protocol';
 import { useApp } from '../store/app';
 import { NAME_RULE, SignIn } from './Account';
-import { AvatarButton } from './Avatar';
 import { Art } from './CardFace';
 import { Page } from './Pages';
 import { RankCrest } from './Rank';
-import { Title } from './Title';
 
 export function Ranked({ casual = false }: { casual?: boolean }) {
   const { me, searching, connected, notice, returned } = useNet();
   const { decks, activeDeck, selectDeck, go } = useApp();
-  const [about, setAbout] = useState(false);
   const deck = decks.find((d) => d.id === activeDeck) ?? decks[0];
   const playable = useMemo(() => validDeck(ONLINE_CTX, deck), [deck]);
   const king = ONLINE_CTX.lib[deck.kingId];
@@ -35,46 +32,7 @@ export function Ranked({ casual = false }: { casual?: boolean }) {
         <div className="empty">{returned ? <ChooseName returned={returned} /> : <SignIn why={casual ? 'Playing other people needs an account.' : 'Ranked keeps your name and MMR, so it needs an account.'} />}</div>
       ) : (
         <div className="ranked">
-          <header className="player">
-            <AvatarButton fallback={deck.kingId} />
-            <div className="who">
-              <h3>{me.name}</h3>
-              <Title id={me.title} />
-              <small>
-                {me.wins} won · {me.losses} lost
-              </small>
-            </div>
-            {!casual && (
-              <div className="rating">
-                <b>{me.mmr}</b>
-                <small>MMR</small>
-              </div>
-            )}
-          </header>
-
           {casual ? <p className="stakes">Your MMR and season record stay as they are. XP and Crowns count as usual.</p> : <RankCrest mmr={me.mmr} played={me.record.games} />}
-
-          {/* one deck at a time, turned with the arrows */}
-          <div className="deck-pick">
-            {decks.length > 1 && (
-              <button onClick={() => turn(-1)} disabled={searching} aria-label="Previous deck">
-                <IconChevronLeft />
-              </button>
-            )}
-            <div>
-              {king && <Art card={king} crop={king.art.token} ratio={1} />}
-              <span>
-                <small>Your deck</small>
-                <b>{deck.name}</b>
-                <small>{king?.name}</small>
-              </span>
-            </div>
-            {decks.length > 1 && (
-              <button onClick={() => turn(1)} disabled={searching} aria-label="Next deck">
-                <IconChevronRight />
-              </button>
-            )}
-          </div>
 
           {/* one big button in one place, whatever it is doing */}
           <div className="queue">
@@ -97,26 +55,36 @@ export function Ranked({ casual = false }: { casual?: boolean }) {
                 Finish this deck <IconArrowRight />
               </button>
             )}
-            <button className="about" aria-expanded={about} onClick={() => setAbout(!about)}>
-              <IconInfoCircle /> Rules and account
-            </button>
-            {about && (
-              <div className="about-panel">
-                <p>
-                  Online matches use the published cards. You have 60 seconds a turn. If nobody is found in {BOT_WAIT_MS / 1000} seconds you play a bot{casual ? '' : ', which counts for half'}.
-                </p>
-                {!searching &&
-                  PROVIDERS.filter((p) => !me.linked?.includes(p)).map((p) => (
-                    <button key={p} onClick={() => startSignIn(p, true)}>
-                      {p === 'google' ? <IconBrandGoogle /> : <IconBrandDiscord />} Also sign in with {NAMES[p]}
-                    </button>
-                  ))}
-                <button onClick={signOut}>
-                  <IconLogout /> Sign out
-                </button>
-              </div>
-            )}
           </div>
+
+          {/* the deck you will bring, one at a time, turned with the arrows: its king first, then the rest */}
+          <section className="deck-pick" aria-label="Your deck">
+            <header>
+              {decks.length > 1 && (
+                <button onClick={() => turn(-1)} disabled={searching} aria-label="Previous deck">
+                  <IconChevronLeft />
+                </button>
+              )}
+              <div>
+                <b>{deck.name}</b>
+                <small>{king?.name}</small>
+              </div>
+              {decks.length > 1 && (
+                <button onClick={() => turn(1)} disabled={searching} aria-label="Next deck">
+                  <IconChevronRight />
+                </button>
+              )}
+            </header>
+            <div className="faces">
+              {[deck.kingId, ...deck.cards].map((id) => {
+                const card = ONLINE_CTX.lib[id];
+                return card && <Art key={id} card={card} crop={card.art.token} ratio={1} />;
+              })}
+            </div>
+            <button className="quiet" onClick={() => go('decks')} disabled={searching}>
+              <IconPencil /> Edit deck
+            </button>
+          </section>
         </div>
       )}
     </Page>

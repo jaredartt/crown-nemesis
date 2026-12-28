@@ -223,6 +223,14 @@ export function attackTargets(ctx: Ctx, s: GameState, u: Unit, from: { x: number
   return s.units.filter((t) => t.life > 0 && t.owner !== u.owner && dist(from, t) > 0 && dist(from, t) <= reach && !spent(ctx, s, t));
 }
 
+/** How many of a side's cards are still alive: in the deck, in the hand or on the board, its king included. */
+export function cardsAlive(ctx: Ctx, s: GameState, side: Side): number {
+  const standing = s.units.filter((u) => u.owner === side && u.life > 0 && !cardOf(ctx, u).token);
+  // the king is nowhere else until it has been put down
+  const waiting = s.phase === 'placeKing' && !standing.some((u) => cardOf(ctx, u).type === 'king') ? 1 : 0;
+  return standing.length + s.players[side].hand.length + s.players[side].deck.length + waiting;
+}
+
 /** Allies this unit could stand guard over: the ones right next to it, never itself. */
 export function protectTargets(ctx: Ctx, s: GameState, u: Unit, from: { x: number; y: number } = u): Unit[] {
   if (!ctx.rules.statuses.some((d) => d.id === ctx.rules.guardStatus)) return [];

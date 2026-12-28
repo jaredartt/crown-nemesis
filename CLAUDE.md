@@ -32,14 +32,18 @@ A change the owner asks for is meant to end up live. If this session works on a 
 - Health bars on the board show no numbers.
 - A card face: cost on a rhombus top left, life on a swallow-tailed ribbon under it, then name, power and attack/move/reach along the foot.
 - The tutorial is told by Wuzu in natural, warm American English that cheers the player on. Its bubble stands beside the board (above it on an upright phone), never between board and hand. It starts with only the rival's king in play.
-- One key light that holds still, so shadows are crisp and readable, with contact shade where things meet the ground (`scene/contact.ts`). Depth of field only far off, and light.
+- The sun crosses the sky (sunrise, day, sunset, night) and shadows move with it; by night the floating rhombuses are the stars that light the island. Shadows stay crisp, with contact shade where things meet the ground (`scene/contact.ts`). Depth of field only far off, and light.
 - With a finger, press and hold opens a card in the middle of the screen, where it stays until it is tapped or tapped away from; a tap just selects a card.
 - Clicking a card on the board keeps its move and reach marked; pointing at another shows that card's tiles the same way, as whole squares. No diamonds on tiles, and the tile colours never animate: they appear and vanish at once.
-- A match is paid for in fragments (a rhombus icon); crowns are only the shop's currency. The rival's fragments and card count are never shown.
+- A match is paid for in fragments (a rhombus icon); crowns are only the shop's currency. The rival's fragments are never shown. The top bar counts each side's cards still alive, on the outer side of its picture.
 - The result screen is centred over a dark wash (deep red for defeat, deep blue for victory), no shadow on the word.
 - Announcements go in the middle of the screen. The rival sits along the top, the player along the bottom.
 - The battle log never lists card swaps. It sits at half opacity until pointed at or clicked, and a click keeps it clear until a click elsewhere.
 - The battle's top bar holds only the two players (picture, name, king's health; you on the left) with the pause button between them. Pause has Settings (music included), Offer draw and Forfeit (chat too, online). Under the hand is a bar the colour of the top one, in three equal parts: fragments, End turn, Swap.
+- A fallen card never comes back.
+- A card with a status beats twice in its colour, then rests (never a steady pulse). The last seconds of your turn count down in a strip hanging under the top bar.
+- The game never ends a turn for you (only the clock does); End turn lights up when nothing is left to do.
+- Clicking your own card puts its orders up at once. With a target chosen they are only Confirm and Cancel.
 - No ability is hard-coded: everything about a card is data that the Workshop can edit.
 - Music, sounds, skies and effects are downloaded open-source CC0 assets, credited in the README.
 - The songs are listed in `src/data/music.ts` (menu and battle, in arrow order), with the title and author the player sees. A new one needs a `gain` so it is as loud as the rest.

@@ -292,6 +292,7 @@ export class Stage {
     // crystals bloom more after dark
     const bloom = 0.95 + this.sky.night * 0.55;
     if (this.fancy) this.glow.render(this.renderer, this.scene, this.rig.camera, bloom);
+    for (const token of this.tokens.values()) token.pulse(this.time);
     this.ambientFx();
     this.fx.tick(dt, this.rig.camera);
     this.fx.paint(true);

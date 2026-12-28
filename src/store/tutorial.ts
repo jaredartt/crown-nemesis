@@ -96,7 +96,7 @@ export const LESSONS: Lesson[] = [
     rival: () => [{ type: 'summon', cardId: 'staccata', x: 2, y: 0 }, { type: 'endTurn' }],
   },
   {
-    text: 'Here comes a knight. Let’s shield Mako: tap Marin twice, choose Protect, then tap Mako.',
+    text: 'Here comes a knight. Let’s shield Mako: tap Marin, choose Protect, then tap Mako.',
     wants: (a, s) => a.type === 'defend' && a.uid === uidOf(s, 'marin') && a.target === uidOf(s, 'mako'),
     button: 'defend',
     tile: [0, 2],

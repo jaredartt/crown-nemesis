@@ -1,7 +1,7 @@
 /** Your account: making one or signing in, and afterwards your name and picture. */
-import { IconArrowRight, IconBrandDiscord, IconBrandGoogle, IconX } from '@tabler/icons-react';
+import { IconArrowRight, IconBrandDiscord, IconBrandGoogle, IconLogout, IconX } from '@tabler/icons-react';
 import { useEffect, useState } from 'react';
-import { connect, saveProfile, signIn, useNet } from '../net/client';
+import { connect, saveProfile, signIn, signOut, useNet } from '../net/client';
 import { online } from '../net/config';
 import { BIO_MAX } from '../net/protocol';
 import { NAMES, PROVIDERS, startSignIn } from '../net/oauth';
@@ -98,6 +98,24 @@ function Profile() {
         <button className="btn primary" disabled={!ok}>
           {!player ? 'Start playing' : saving ? 'Saving…' : 'Save'} <IconArrowRight />
         </button>
+        {me &&
+          PROVIDERS.filter((p) => !me.linked?.includes(p)).map((p) => (
+            <button key={p} type="button" className="btn" onClick={() => startSignIn(p, true)}>
+              {p === 'google' ? <IconBrandGoogle /> : <IconBrandDiscord />} Also sign in with {NAMES[p]}
+            </button>
+          ))}
+        {me && (
+          <button
+            type="button"
+            className="quiet"
+            onClick={() => {
+              signOut();
+              openAccount(false);
+            }}
+          >
+            <IconLogout /> Sign out
+          </button>
+        )}
       </form>
     </div>
   );

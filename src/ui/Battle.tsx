@@ -1,13 +1,13 @@
 /** The 2D heads-up display over the 3D battlefield. */
 import {
-  IconCheck, IconEye, IconHourglass, IconPlayerPauseFilled, IconRefresh, IconShield, IconSparkles, IconSwords, IconX, IconZoomIn, IconZoomOut,
+  IconCards, IconCheck, IconEye, IconHourglass, IconPlayerPauseFilled, IconRefresh, IconShield, IconSparkles, IconSwords, IconX, IconZoomIn, IconZoomOut,
   IconCrown, IconArrowRight, IconUserPlus,
 } from '@tabler/icons-react';
 import { LESSONS } from '../store/tutorial';
 import { Title } from './Title';
 import { useEffect, useRef, useState } from 'react';
 import { describeAbility } from '../engine/describe';
-import { cardOf, maxLife, stat, statusesOf, unitById } from '../engine/query';
+import { attackTargets, canAct, cardOf, cardsAlive, maxLife, obstacleTargets, reachable, stat, statusesOf, unitById } from '../engine/query';
 import type { Side } from '../engine/types';
 import type { Stage } from '../scene/stage';
 import { openPlayer, send, useNet } from '../net/client';
@@ -15,7 +15,7 @@ import { useApp } from '../store/app';
 import { useIntro } from '../store/intro';
 import {
   answerDraw, cancel, canSwap, chooseMenu, chosenEnough, clearPinned, clickHand, confirm, endDrag, endTurn, holdCard, hoverHand, keepThrown, leaveBattle, menuOptions, moveDrag, openCard, pause, pressSwap, nextLesson,
-  refresh, releaseHold, rematch, startDrag, TURN_WARNING, useBattle,
+  refresh, releaseHold, rematch, somethingLeft, startDrag, TURN_WARNING, useBattle,
 } from '../store/battle';
 import { Avatar } from './Avatar';
 import { Art, CardFace } from './CardFace';
@@ -107,7 +107,7 @@ function useCardDrag() {
 }
 
 export function Battle({ stage }: { stage: Stage }) {
-  const { state, shown, ctx, busy, selection, banner, duel, swapping, clock, drag, ending, online, coach, replay, paused, offer } = useBattle();
+  const { state, shown, ctx, busy, selection, banner, duel, swapping, clock, drag, online, coach, replay, paused, offer } = useBattle();
   const { duels, danger } = useApp();
   const unread = useUnread();
   const lesson = coach ? LESSONS[coach.step] : null;
@@ -177,7 +177,6 @@ export function Battle({ stage }: { stage: Stage }) {
   if (watching) hint = '';
   else if (online && state.phase === 'placeKing' && !placing) hint = 'Waiting for your rival';
   else if (placing) hint = 'Drag your king onto your front row';
-  else if (ending) hint = 'Nothing left to do. Ending your turn';
   else if (drag?.swap) hint = 'Let go to swap';
   else if (swapping) hint = 'Pick a card to swap';
   else if (selectedCard && selectedCard.cost > me.coins) hint = `${selectedCard.name} needs ${selectedCard.cost} fragments`;
@@ -186,6 +185,8 @@ export function Battle({ stage }: { stage: Stage }) {
   else if (selection?.kind === 'unit' && selection.mode === 'attack' && selection.target === null) hint = 'Choose an enemy';
 
   const swappable = !!drag && !drag.king && canSwap();
+  // the turn is never passed for you; the button shines when that is all there is left to do
+  const spent = myTurn && !coach && state.phase === 'play' && !state.pending && !somethingLeft(ctx, state);
 
   return (
     <>
@@ -203,6 +204,15 @@ export function Battle({ stage }: { stage: Stage }) {
           {unread && <i className="unread" />}
         </button>
         <KingBar side={1} />
+        {/* for the last seconds the black bar reaches down to count them */}
+        {clock !== null && !over && (
+          <div className={`turn-clock ${clock <= 5 ? 'urgent' : ''}`} role="timer" aria-label="Time left in your turn">
+            <div>
+              <i style={{ width: `${(clock / TURN_WARNING) * 100}%` }} />
+            </div>
+            <b>{Math.ceil(clock)}</b>
+          </div>
+        )}
       </header>
       {online && !replay && <Chat />}
       {paused && <PauseMenu />}
@@ -250,19 +260,11 @@ export function Battle({ stage }: { stage: Stage }) {
         </div>
       )}
 
-      {/* one place for what to do next and how long is left */}
+      {/* one place for what to do next */}
       <div className="status">
         {hint && !busy && !coach && <div className="hint">{hint}</div>}
         {!over && <Aiming />}
         {!over && <Thrown />}
-        {clock !== null && !over && (
-          <div className={`turn-clock ${clock <= 5 ? 'urgent' : ''}`} role="timer" aria-label="Time left in your turn">
-            <div>
-              <i style={{ width: `${(clock / TURN_WARNING) * 100}%` }} />
-            </div>
-            <b>{Math.ceil(clock)}</b>
-          </div>
-        )}
       </div>
 
       {/* Wuzu talks you through the training battle from beside the board, two lines a side at a time */}
@@ -341,7 +343,7 @@ export function Battle({ stage }: { stage: Stage }) {
                 </div>
               </div>
               <div>
-                <button className="btn primary end" disabled={!myTurn} onClick={endTurn}>
+                <button className={`btn primary end ${spent ? 'done' : ''}`} disabled={!myTurn} onClick={endTurn}>
                   {state.active === 1 && state.phase === 'play' ? (
                     <>
                       <IconHourglass /> Enemy
@@ -518,8 +520,14 @@ function KingBar({ side }: { side: Side }) {
   const face = online ? online.avatars[side] : side === 0 ? mine : (rival?.avatar ?? '');
   // your own has nothing to show until you have an account
   const open = side === 0 && !online && !player ? undefined : () => openPlayer(name, face || kingCard.id);
+  const left = cardsAlive(ctx, shown, side);
   return (
     <div className={`king-bar side-${side}`} role="button" tabIndex={0} aria-label={`${name}’s profile`} onClick={open} onKeyDown={(e) => e.key === 'Enter' && open?.()}>
+      {/* the cards still alive, on the outer side of each picture */}
+      <div className="alive" title="Cards still alive">
+        <IconCards />
+        <b key={left}>{left}</b>
+      </div>
       {/* the picture each one chose; their king until they have */}
       <Avatar card={ctx.lib[face] ?? kingCard} className="portrait" />
       <div>
@@ -592,39 +600,64 @@ function Thrown() {
 
 /** The orders for the unit that just moved, listed right beside it. */
 function ActionMenu({ stage }: { stage: Stage }) {
-  const { selection, busy, ctx } = useBattle();
+  const { selection, busy, ctx, drag } = useBattle();
   const ref = useRef<HTMLDivElement>(null);
-  // while a target is being chosen the menu gets out of the way, so it never covers one (see Aiming)
-  const sel = selection?.kind === 'unit' && selection.mode !== 'move' && !busy && (!aims(selection) || chosenEnough(selection)) ? selection : null;
+  // It is up as soon as your card is clicked, where it stands or after a move. While a target is being
+  // chosen it gets out of the way, so it never covers one (see Aiming).
+  const sel = selection?.kind === 'unit' && !busy && !drag && (!aims(selection) || chosenEnough(selection)) ? selection : null;
 
   // follow the card as the camera drifts
   useEffect(() => {
     if (!sel) return;
     let frame = 0;
+    // the tiles worth leaving uncovered: the one being taught, its target, anything it could reach,
+    // the other cards, and where it may still move
+    const wanted: [{ x: number; y: number }, number][] = [];
+    const add = (t: { x: number; y: number }, weight: number) => wanted.push([t, weight]);
+    const { shown, ctx: c, coach } = useBattle.getState();
+    const unit = shown && unitById(shown, sel.uid);
+    const taught = coach && LESSONS[coach.step].tile;
+    if (taught) add({ x: taught[0], y: taught[1] }, 1000);
+    if (shown && unit) {
+      const prey = sel.target !== null ? (unitById(shown, sel.target) ?? shown.obstacles.find((o) => o.uid === sel.target)) : sel.tile;
+      if (prey) add(prey, 100);
+      add(sel.to, 100);
+      for (const t of [...attackTargets(c, shown, { ...unit, ...sel.to }), ...obstacleTargets(c, shown, { ...unit, ...sel.to })]) add(t, 10);
+      for (const other of shown.units) if (other.uid !== unit.uid) add(other, 5);
+      if (sel.mode === 'move' && !unit.moved)
+        for (const key of reachable(c, shown, unit).keys()) {
+          const [x, y] = key.split(',').map(Number);
+          add({ x, y }, 1);
+        }
+    }
     const place = () => {
       frame = requestAnimationFrame(place);
       const el = ref.current;
       if (!el) return;
       const tile = stage.tileRect(sel.to.x, sel.to.y);
       const { offsetWidth: w, offsetHeight: h } = el;
-      // beside the card, on the side away from what it is aiming at
-      const { shown } = useBattle.getState();
-      const prey = sel.target !== null && shown ? (unitById(shown, sel.target) ?? shown.obstacles.find((o) => o.uid === sel.target)) : sel.tile;
-      const leftwards = !!prey && stage.tileRect(prey.x, prey.y).left > tile.left + tile.width / 2;
-      const fitsRight = tile.right + 6 + w <= window.innerWidth - 6;
-      const fitsLeft = tile.left - 6 - w >= 6;
-      const right = leftwards ? !fitsLeft && fitsRight : fitsRight;
-      // a narrow screen with the target on the only side that has room: go under the card instead
-      const under = leftwards && !fitsLeft;
-      const x = under ? Math.max(6, Math.min(tile.left + tile.width / 2 - w / 2, window.innerWidth - w - 6)) : right ? tile.right + 6 : Math.max(6, tile.left - 6 - w);
       // on a phone the forecast lies along the bottom; stay above it
       const panel = document.querySelector('.forecast')?.getBoundingClientRect();
       const floor = panel && panel.top > window.innerHeight / 2 ? panel.top : window.innerHeight;
+      // Beside the card, or else under or over it: wherever it hides the fewest tiles you may want to tap.
+      const fit = (x: number, y: number) => ({
+        x: Math.max(6, Math.min(x, window.innerWidth - w - 6)),
+        y: Math.max(58, Math.min(y, floor - h - 8)),
+      });
+      const middle = tile.left + tile.width / 2 - w / 2;
       const beside = tile.top + tile.height / 2 - h / 2;
-      const below = tile.bottom + 6 + h <= floor - 8 ? tile.bottom + 6 : tile.top - 6 - h;
-      const y = Math.max(58, Math.min(under ? below : beside, floor - h - 8));
-      el.dataset.side = right ? 'right' : 'left';
-      el.style.transform = `translate(${x}px, ${y}px)`;
+      const spots = [fit(tile.right + 6, beside), fit(tile.left - 6 - w, beside), fit(middle, tile.bottom + 6), fit(middle, tile.top - 6 - h)];
+      const hides = (at: { x: number; y: number }) =>
+        wanted.reduce((n, [t, weight]) => {
+          const r = stage.tileRect(t.x, t.y);
+          const cx = r.left + r.width / 2;
+          const cy = r.top + r.height / 2;
+          return n + (cx > at.x && cx < at.x + w && cy > at.y && cy < at.y + h ? weight : 0);
+        }, 0);
+      const score = spots.map(hides);
+      const best = spots[score.indexOf(Math.min(...score))];
+      el.dataset.side = best.x + w / 2 > tile.left + tile.width / 2 ? 'right' : 'left';
+      el.style.transform = `translate(${best.x}px, ${best.y}px)`;
     };
     place();
     return () => cancelAnimationFrame(frame);
@@ -639,7 +672,7 @@ function ActionMenu({ stage }: { stage: Stage }) {
     <div className="action-menu" ref={ref}>
       {/* keyed by step, so each new list opens with its own motion */}
       <div className="list" key={`${sel.uid}-${sel.mode}`}>
-        {sel.mode === 'menu' && (
+        {(sel.mode === 'menu' || sel.mode === 'move') && (
           <>
             {options.attack && (
               <button onClick={() => chooseMenu('attack')}>
@@ -662,18 +695,13 @@ function ActionMenu({ stage }: { stage: Stage }) {
           </>
         )}
         {sel.mode === 'ability' && ab && !chosenEnough(sel) && <p>{rich(ctx, describeAbility(ctx, cardOf(ctx, options.unit)))}</p>}
-        {sel.mode === 'attack' && (
-          <button className="go" onClick={confirm}>
-            <IconSwords /> Attack
-          </button>
-        )}
-        {sel.mode === 'ability' && (
+        {(sel.mode === 'attack' || sel.mode === 'ability') && (
           <button className="go" onClick={confirm}>
             <IconCheck /> Confirm
           </button>
         )}
         <button className="back" onClick={cancel}>
-          <IconX /> Back
+          <IconX /> {sel.mode === 'menu' || sel.mode === 'move' ? 'Back' : 'Cancel'}
         </button>
       </div>
     </div>
@@ -742,6 +770,7 @@ function UnitWindow() {
   const card = cardOf(ctx, unit);
   const max = maxLife(ctx, unit);
   const statuses = statusesOf(ctx, unit);
+  const resting = unit.owner === 0 && shown.active === 0 && shown.phase === 'play' && !canAct(ctx, unit);
   const numbers = [
     ['Atk', stat(ctx, shown, unit, 'strength'), card.strength],
     ['Mov', stat(ctx, shown, unit, 'speed'), card.speed],
@@ -754,6 +783,8 @@ function UnitWindow() {
         <h3>{card.name}</h3>
         <small>
           {[KINDS[card.type], ...card.tags].join(' · ')}
+          {/* why no orders come up for this one */}
+          {resting && <em>Resting this turn</em>}
           {statuses.map((d) => (
             <em key={d.id} style={{ color: d.color }}>
               {d.name}

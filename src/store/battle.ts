@@ -126,7 +126,6 @@ interface BattleState {
   swapping: boolean; // "Swap" was pressed and the next hand card is traded
   clock: number | null; // seconds left, only once your turn is nearly out of time
   drag: Drag | null;
-  ending: boolean; // nothing left to do, the turn is about to pass
   touch: boolean; // the last press was a finger, so cards open by holding them
   held: PreviewRef | null; // the card a finger is resting on
   coach: { step: number; miss: number } | null; // in the training battle: the lesson, and wrong tries at it
@@ -159,7 +158,6 @@ const initial = (): BattleState => ({
   swapping: false,
   clock: null,
   drag: null,
-  ending: false,
   touch: window.matchMedia?.('(pointer: coarse)').matches ?? false,
   held: null,
   coach: null,
@@ -391,7 +389,7 @@ function conclude(winner: Side | null) {
   cancelIntro();
   stopClock();
   const state: GameState = { ...get().state!, phase: 'over', winner };
-  set({ state, shown: state, busy: false, selection: null, forecast: null, pinned: null, clock: null, ending: false, swapping: false, paused: false, drag: null, banner: null, duel: null });
+  set({ state, shown: state, busy: false, selection: null, forecast: null, pinned: null, clock: null, swapping: false, paused: false, drag: null, banner: null, duel: null });
   refresh();
 }
 
@@ -558,7 +556,6 @@ function fromServer(msg: Extract<ServerMessage, { t: 'start' | 'watching' | 'act
       }
       set({ busy: false });
       refresh();
-      autoEnd();
     });
   // over
   inLane(async () => {
@@ -574,7 +571,6 @@ function fromServer(msg: Extract<ServerMessage, { t: 'start' | 'watching' | 'act
       busy: false,
       selection: null,
       clock: null,
-      ending: false,
       paused: false,
       offer: null,
       online: { ...now.online, mmr, ended: { reason: msg.reason, delta: mmr[0] - now.online.mmr[0], gain: msg.gain } },
@@ -769,7 +765,6 @@ async function runAction(actions: Action[]) {
     await perform(actions);
     if (mine === session) await enemyTurn();
   }
-  if (mine === session) autoEnd();
 }
 
 async function enemyTurn(pause = BEAT) {
@@ -790,10 +785,17 @@ async function enemyTurn(pause = BEAT) {
   }
 }
 
-/** Is there anything at all you could still do this turn? */
-function somethingLeft(ctx: Ctx, state: GameState) {
+/** Is there anything at all you could still do this turn? End turn lights up when there is not. */
+export function somethingLeft(ctx: Ctx, state: GameState) {
   const me = state.players[0];
-  if (state.units.some((u) => u.owner === 0 && canAct(ctx, u))) return true;
+  const hasOrder = (u: Unit) =>
+    canAct(ctx, u) &&
+    ((!u.moved && reachable(ctx, state, u).size > 1) ||
+      attackTargets(ctx, state, u).length > 0 ||
+      obstacleTargets(ctx, state, u).length > 0 ||
+      protectTargets(ctx, state, u).length > 0 ||
+      !!abilityOptions(ctx, state, u));
+  if (state.units.some((u) => u.owner === 0 && hasOrder(u))) return true;
   const spot = summonTiles(ctx, state, 0).length > 0;
   const playable = (id: string) => {
     const card = ctx.lib[id];
@@ -803,18 +805,6 @@ function somethingLeft(ctx: Ctx, state: GameState) {
   if (me.hand.some(playable)) return true;
   // a swap only counts if it could bring a card you can play now
   return me.cycles < ctx.rules.cyclesPerTurn && me.deck.some((c) => playable(c.id));
-}
-
-function autoEnd() {
-  const { state, ctx, coach } = get();
-  if (coach || !myTurn() || somethingLeft(ctx, state!)) return;
-  const mine = session;
-  set({ ending: true });
-  setTimeout(() => {
-    if (mine !== session || get().state !== state) return;
-    set({ ending: false });
-    endTurn();
-  }, 1100);
 }
 
 // ───────────────────────── selection
@@ -1009,12 +999,16 @@ export function cancel() {
     return refresh();
   }
   if (sel.kind === 'hand') set({ selection: null });
-  else if (sel.mode === 'attack' || sel.mode === 'ability' || sel.mode === 'protect') set({ selection: { ...sel, mode: 'menu', target: null, also: null, tile: null } });
-  else if (sel.mode === 'menu') {
-    const unit = unitById(get().state!, sel.uid)!;
-    void goTo(sel, tileOf(unit));
-    set({ selection: { ...sel, mode: 'move', to: tileOf(unit) } });
-  } else set({ selection: null, tracked: null });
+  else {
+    const unit = unitById(get().state!, sel.uid);
+    // a card still where it began goes back to choosing where to move, with its orders up
+    const home = !!unit && same(sel.to, unit);
+    if (sel.mode === 'attack' || sel.mode === 'ability' || sel.mode === 'protect') set({ selection: { ...sel, mode: home ? 'move' : 'menu', target: null, also: null, tile: null } });
+    else if (sel.mode === 'menu' && unit && !home) {
+      void goTo(sel, tileOf(unit));
+      set({ selection: { ...sel, mode: 'move', to: tileOf(unit) } });
+    } else set({ selection: null, tracked: null });
+  }
   refresh();
 }
 

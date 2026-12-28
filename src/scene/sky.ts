@@ -24,7 +24,7 @@ interface Look {
 const LOOKS: Record<Name, Look> = {
   day: { sky: '#eaf2ff', ground: '#6d5a58', fill: 0.95, sun: '#fff0da', power: 2.7, rim: '#8fb0ff', rimPower: 0.5, stars: 0, env: 0.3 },
   sunset: { sky: '#f3c3b0', ground: '#5e4256', fill: 0.85, sun: '#ff8a3a', power: 2.8, rim: '#9a6cff', rimPower: 0.8, stars: 0.12, env: 0.24 },
-  night: { sky: '#6676c4', ground: '#1c1a34', fill: 0.34, sun: '#b4c4ff', power: 2.2, rim: '#5966f0', rimPower: 0.55, stars: 1, env: 0.09 },
+  night: { sky: '#6676c4', ground: '#1c1a34', fill: 0.3, sun: '#9db2ff', power: 0.55, rim: '#5966f0', rimPower: 0.55, stars: 1, env: 0.09 },
   dawn: { sky: '#f8d6dc', ground: '#5c4356', fill: 0.85, sun: '#ffaf72', power: 2.7, rim: '#938fff', rimPower: 0.7, stars: 0.1, env: 0.28 },
 };
 
@@ -43,11 +43,22 @@ export function skyAt(seconds: number): { a: Name; b: Name; mix: number } {
   return { a, b, mix: k * k * (3 - 2 * k) };
 }
 
+/** When the sun rises and sets; the moon has the rest of the cycle. */
+const SUNRISE = -12;
+const SUNSET = 130;
+
 /**
- * Where the sun and the moon stand: high on the left, a little towards you. One key light that holds
- * still, so every shadow falls the same way and can be read, and none of them crawls.
+ * Where the sun or moon stands: a half circle from one side of the island to the other, so shadows
+ * swing round and stretch as it sinks. `up` falls to 0 at the horizon, where one hands over to the other.
  */
-const SUN = new THREE.Vector3(-7, 8.5, 3);
+export function orbit(seconds: number) {
+  const t = ((((seconds - SUNRISE) % CYCLE) + CYCLE) % CYCLE) + SUNRISE;
+  const day = t < SUNSET;
+  const k = day ? (t - SUNRISE) / (SUNSET - SUNRISE) : (t - SUNSET) / (CYCLE + SUNRISE - SUNSET);
+  const height = Math.sin(Math.PI * k);
+  const edge = Math.min(1, Math.min(k, 1 - k) / 0.09);
+  return { x: Math.cos(Math.PI * k) * 10, y: 2.6 + height * 8.5, z: 3.5 + height * 2, up: edge * edge * (3 - 2 * edge) };
+}
 
 const vertex = /* glsl */ `
 uniform mat4 uInverseProjection;
@@ -242,16 +253,17 @@ export class Sky {
     const to = LOOKS[b];
     const n = (x: number, y: number) => x + (y - x) * mix;
     const colour = (target: THREE.Color, x: string, y: string) => target.set(x).lerp(scratch.set(y), mix);
+    const arc = orbit(time + this.offset);
     const env = this.fancy && this.env ? n(from.env, to.env) : 0;
     u.uStars.value = this.night = n(from.stars, to.stars);
     colour(this.hemi.color, from.sky, to.sky);
     colour(this.hemi.groundColor, from.ground, to.ground);
-    // the sky's own light takes over part of the flat fill
-    this.hemi.intensity = n(from.fill, to.fill) * (env ? 0.72 : 1);
+    // the sky's own light takes over part of the flat fill; a low sun leaves a little more of it
+    this.hemi.intensity = n(from.fill, to.fill) * (env ? 0.72 : 1) + (1 - arc.up) * 0.2;
     this.scene.environmentIntensity = env;
     colour(this.sun.color, from.sun, to.sun);
-    this.sun.intensity = n(from.power, to.power);
-    this.sun.position.copy(SUN).multiplyScalar(this.spread);
+    this.sun.intensity = n(from.power, to.power) * arc.up;
+    this.sun.position.set(arc.x, arc.y, arc.z).multiplyScalar(this.spread);
     this.sunDirection.copy(this.sun.position).normalize();
     this.sunColour.copy(this.sun.color).multiplyScalar(this.sun.intensity);
     colour(this.rim.color, from.rim, to.rim);
