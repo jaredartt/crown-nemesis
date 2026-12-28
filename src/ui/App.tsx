@@ -57,6 +57,10 @@ export function App() {
     startTutorial();
   }, [tutorialOpen, stage, screen, accountOpen, openTutorial]);
 
+  // while you wait for a match the island is filmed behind the screen
+  const showcase = screen === 'ranked' || screen === 'informal';
+  useEffect(() => stage?.setTour(showcase), [stage, showcase]);
+
   // on the menu, slide the diorama to the right of the title
   useEffect(() => {
     if (!stage || screen !== 'menu') return;

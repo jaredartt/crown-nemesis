@@ -41,7 +41,9 @@ svg { width: 1.1em; height: 1.1em; flex: none; }
 .stage canvas { display: block; touch-action: none; }
 /* a soft fall-off towards the corners, to hold the eye on the board */
 .stage::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse 85% 80% at 50% 46%, transparent 60%, rgba(12, 7, 24, 0.4) 100%); }
-.stage.on-decks, .stage.on-workshop, .stage.on-shop, .stage.on-watch, .stage.on-social, .stage.on-ranked, .stage.on-informal { filter: blur(10px) brightness(0.45); pointer-events: none; }
+.stage.on-decks, .stage.on-workshop, .stage.on-shop, .stage.on-watch, .stage.on-social { filter: blur(10px) brightness(0.45); pointer-events: none; }
+.stage.on-ranked, .stage.on-informal { pointer-events: none; }
+.stage canvas.still { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; pointer-events: none; }
 
 /* ───────── rhomboid building blocks */
 .btn {
@@ -1091,7 +1093,9 @@ ul { list-style: none; }
 }
 
 /* ───────── ranked: your badge, your deck, one button */
-.page:has(> .ranked) { background: radial-gradient(120% 60% at 50% 36%, #2a2350, #140f20 70%); }
+/* the island plays behind: darkest where the words are */
+.page.showcase { background: radial-gradient(58% 80% at 50% 52%, rgba(14, 9, 28, 0.7), rgba(14, 9, 28, 0.2) 75%, rgba(14, 9, 28, 0.12)), linear-gradient(180deg, rgba(14, 9, 28, 0.55), transparent 16%); }
+.page.showcase > header h2, .page.showcase .crest, .page.showcase .stakes, .page.showcase .about, .page.showcase .empty > p { text-shadow: 0 1px 10px rgba(8, 5, 18, 0.9); }
 .ranked { flex: 1; min-height: 0; overflow: auto; width: min(420px, 100%); align-self: center; display: flex; flex-direction: column; gap: 14px; padding: 4px 16px max(16px, env(safe-area-inset-bottom)); }
 .ranked .player { display: flex; align-items: center; gap: 12px; padding: 10px 16px 10px 10px; background: var(--panel); }
 .ranked .avatar-button .avatar { width: 52px; height: 52px; }

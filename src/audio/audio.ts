@@ -117,6 +117,8 @@ export function initAudio() {
     else void ac.resume().then(mix);
   };
   for (const type of ['pointerdown', 'touchend', 'keydown']) window.addEventListener(type, unlock, { capture: true });
+  // some browsers let a page you have used before (say, coming back from signing in) play at once
+  unlock();
   useApp.subscribe((now, before) => {
     if (now.screen !== before.screen || now.volumes !== before.volumes) mix();
   });

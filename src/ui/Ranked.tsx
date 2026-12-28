@@ -30,7 +30,7 @@ export function Ranked({ casual = false }: { casual?: boolean }) {
   }, []);
 
   return (
-    <Page title={casual ? 'Informal' : 'Ranked'}>
+    <Page title={casual ? 'Informal' : 'Ranked'} showcase>
       {!me ? (
         <div className="empty">{returned ? <ChooseName returned={returned} /> : <SignIn why={casual ? 'Playing other people needs an account.' : 'Ranked keeps your name and MMR, so it needs an account.'} />}</div>
       ) : (

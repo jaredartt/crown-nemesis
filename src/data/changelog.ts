@@ -10,6 +10,14 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.23',
+    date: '2026-12-28',
+    notes: [
+      'Ranked and Informal now show the island behind them, filmed from low down in slow shots that dissolve into each other.',
+      'Music starts by itself where the browser allows it, for example after coming back from signing in.',
+    ],
+  },
+  {
     version: '0.22',
     date: '2026-12-28',
     notes: [

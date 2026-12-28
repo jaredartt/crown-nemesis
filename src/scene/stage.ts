@@ -105,6 +105,7 @@ export class Stage {
   private finger = false; // was the last press a touch?
   frameCap = 0; // frames per second, 0 = as many as the screen shows
   private handOrigin: DOMRect | null = null;
+  private still = document.createElement('canvas'); // the last frame of a shot, fading over the next
   private width = 4;
   private height = 5;
   ctx!: Ctx;
@@ -121,6 +122,8 @@ export class Stage {
     setGrade(this.renderer, true);
     this.fx = new Effects(this.renderer, this.tweens);
     container.appendChild(this.renderer.domElement);
+    this.still.className = 'still';
+    container.appendChild(this.still);
     this.popups.className = 'popups';
     container.appendChild(this.popups);
 
@@ -328,7 +331,23 @@ export class Stage {
     if (this.fancy) this.glow.render(this.renderer, this.scene, this.rig.camera, bloom * (this.dim.visible ? 1 - this.dim.material.opacity : 1));
     this.ambientFx();
     this.fx.draw(dt, this.rig.camera);
+    if (this.rig.cutting) this.dissolve();
   };
+
+  /** Lay the frame just drawn over the view and let it fade: a cross-dissolve into whatever comes next. */
+  private dissolve() {
+    const { domElement } = this.renderer;
+    this.still.width = Math.round(domElement.width * 0.75);
+    this.still.height = Math.round(domElement.height * 0.75);
+    this.still.getContext('2d')?.drawImage(domElement, 0, 0, this.still.width, this.still.height);
+    this.still.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 1500, easing: 'ease-in-out' });
+  }
+
+  /** The island filmed from low down, behind a screen that waits. */
+  setTour(on: boolean) {
+    if (on) this.rig.setInsets({ top: 0, bottom: 0, left: 0, right: 0 });
+    this.rig.setTour(on);
+  }
 
   /** The picture: the world, its surroundings softened, then whatever must stay sharp on top. */
   private draw() {
@@ -338,7 +357,7 @@ export class Stage {
     camera.layers.disable(FRONT_LAYER);
     renderer.render(scene, camera);
     // a close-up battle has the screen to itself, so the blur eases away with the dimming
-    this.focus.render(renderer, camera, this.dim.visible ? 1 - this.dim.material.opacity / 0.66 : 1, this.rig.closeness);
+    this.focus.render(renderer, camera, this.dim.visible ? 1 - this.dim.material.opacity / 0.66 : this.rig.touring ? 0.6 : 1, this.rig.closeness);
     const mask = camera.layers.mask;
     const { autoClear } = renderer;
     camera.layers.set(FRONT_LAYER);

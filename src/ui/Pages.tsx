@@ -3,10 +3,11 @@ import { IconArrowLeft } from '@tabler/icons-react';
 import type { ReactNode } from 'react';
 import { useApp } from '../store/app';
 
-export function Page({ title, children }: { title: string; children: ReactNode }) {
+/** `showcase` leaves the board in view behind, filmed by the stage. */
+export function Page({ title, children, showcase = false }: { title: string; children: ReactNode; showcase?: boolean }) {
   const go = useApp((s) => s.go);
   return (
-    <div className="page">
+    <div className={`page ${showcase ? 'showcase' : ''}`}>
       <header>
         <button className="btn ghost small" onClick={() => go('menu')}>
           <IconArrowLeft /> Menu

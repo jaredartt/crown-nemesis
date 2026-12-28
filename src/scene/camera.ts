@@ -5,6 +5,19 @@ import { TILE } from './meshes';
 /** Narrower than this, width to height, and a screen counts as standing upright. */
 export const PORTRAIT = 0.85;
 
+/**
+ * The shots shown behind the screens you wait on: low, nearly level views of the island that drift one way,
+ * then the other. Each is [from, to] in degrees round the table (0 is your side) and above it, and how far
+ * out it stands, in board lengths.
+ */
+const SHOTS: { around: [number, number]; above: [number, number]; reach: [number, number] }[] = [
+  { around: [-40, -12], above: [12, 14], reach: [2.5, 2.35] },
+  { around: [72, 44], above: [9, 11], reach: [2.15, 2.15] },
+  { around: [126, 102], above: [13, 15], reach: [2.4, 2.3] },
+  { around: [-70, -98], above: [10, 13], reach: [2.2, 2.35] },
+];
+export const SHOT_SECONDS = 9;
+
 export interface Insets {
   top: number;
   right: number;
@@ -33,6 +46,8 @@ export class CameraRig {
   private pan = new THREE.Vector2(); // where a zoomed view has been dragged to (x, z)
   private nimble = 0; // seconds left of following the fingers closely
   private flight: { from: number; duration: number } | null = null; // a lap of the table, in performance time
+  private tour: { shot: number; time: number; next: boolean } | null = null;
+  private jump = 0; // 2: hold one more frame, 1: then go straight home
 
   resize(width: number, height: number) {
     this.width = width;
@@ -123,9 +138,58 @@ export class CameraRig {
     this.fit();
   }
 
+  /** Film the island in turn, or go back to the ordinary view. */
+  setTour(on: boolean) {
+    if (on === !!this.tour) return;
+    this.tour = on ? { shot: -1, time: 0, next: false } : null;
+    this.jump = 0;
+    if (on) {
+      this.resetView();
+      this.flight = null;
+    } else if (this.mode === 'menu') this.jump = 2; // a match brings its own way in, so leave that alone
+  }
+
+  /** True for the one frame before the view jumps elsewhere: the moment to keep a still to dissolve from. */
+  get cutting() {
+    return !!this.tour?.next || this.jump === 1;
+  }
+
+  get touring() {
+    return !!this.tour;
+  }
+
+  private film(dt: number) {
+    const tour = this.tour!;
+    if (tour.next) {
+      tour.shot = (tour.shot + 1) % SHOTS.length;
+      tour.time = 0;
+      tour.next = false;
+    }
+    if (tour.shot < 0) tour.next = true;
+    else {
+      tour.time += dt;
+      const { around, above, reach } = SHOTS[tour.shot];
+      const k = Math.min(1, tour.time / SHOT_SECONDS);
+      const at = ([from, to]: [number, number]) => THREE.MathUtils.lerp(from, to, k);
+      const azimuth = THREE.MathUtils.degToRad(at(around));
+      const elevation = THREE.MathUtils.degToRad(at(above));
+      const span = Math.max(this.board.width, this.board.height) * TILE;
+      // an upright screen sees a narrower slice, so it stands further off, with the island lower down
+      const upright = this.camera.aspect < 1;
+      const far = at(reach) * span * (upright ? 1.9 : 1);
+      this.target.set(0, upright ? 2 : 0.7, 0);
+      this.position.set(Math.sin(azimuth) * Math.cos(elevation), Math.sin(elevation), Math.cos(azimuth) * Math.cos(elevation)).multiplyScalar(far).add(this.target);
+      if (tour.time >= SHOT_SECONDS) tour.next = true;
+    }
+    this.camera.position.copy(this.position);
+    this.camera.lookAt(this.target);
+    this.camera.updateMatrixWorld();
+  }
+
   /** Start far away so the camera swoops in. */
   intro() {
     this.resetView();
+    this.jump = 0;
     this.position.set(-7, 14, 13);
     this.target.set(0, 0, -1);
   }
@@ -134,6 +198,7 @@ export class CameraRig {
   flyover(delay: number, duration: number) {
     this.resetView();
     this.eased = this.distance = 1;
+    this.jump = 0;
     this.flight = { from: performance.now() + delay, duration };
   }
 
@@ -211,6 +276,7 @@ export class CameraRig {
 
   update(dt: number) {
     this.time += dt;
+    if (this.tour) return this.film(dt);
     const goal = this.home.clone();
     const target = this.homeTarget.clone();
     if (this.mode === 'menu') {
@@ -237,6 +303,12 @@ export class CameraRig {
       const t = THREE.MathUtils.clamp((performance.now() - flight.from) / flight.duration, 0, 1);
       this.fly(t);
       if (t === 1) this.flight = null;
+    } else if (this.jump === 2) {
+      this.jump = 1;
+    } else if (this.jump === 1) {
+      this.jump = 0;
+      this.position.copy(goal);
+      this.target.copy(target);
     } else if (!this.frozen) {
       this.position.lerp(goal, k);
       this.target.lerp(target, k);
