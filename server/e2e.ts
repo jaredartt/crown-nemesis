@@ -9,7 +9,7 @@ import type { GameState, Side } from '../src/engine/types';
 import { CARDS_VERSION, ONLINE_CTX, type ClientMessage, type ServerMessage } from '../src/net/protocol';
 import { randomDeck } from '../src/engine/ai';
 import { onBoard } from '../src/net/settings';
-import { MATCHES_KEPT, flipReplay, stateAt, turnStops, type Replay } from '../src/net/social';
+import { MATCHES_LISTED, flipReplay, recorded, stateAt, turnStops, type Replay } from '../src/net/social';
 
 const URL_ = process.env.SERVER ?? 'http://127.0.0.1:8787';
 const ORIGIN = 'http://localhost:5173';
@@ -85,9 +85,10 @@ async function main() {
   p[0].send({ t: 'queue', deck: randomDeck(ONLINE_CTX), version: 'old' });
   check((await p[0].next('error')).code === 'version', 'an old build is refused');
   p[0].send({ t: 'queue', deck: randomDeck(ONLINE_CTX), version: CARDS_VERSION });
-  await p[0].next('queued');
+  check(!(await p[0].next('queued')).invite, 'a ranked search has no link to send round');
   p[1].send({ t: 'queue', deck: randomDeck(ONLINE_CTX), version: CARDS_VERSION });
   const starts = [await p[0].next('start'), await p[1].next('start')];
+  check(/^[A-Za-z0-9]{16}$/.test(starts[0].match), 'a match has an ID of 16 letters and numbers');
   check(starts[0].match === starts[1].match && starts[0].side === 0 && starts[1].side === 1, 'the two are matched');
 
   const ctx = onBoard(ONLINE_CTX, starts[0].board);
@@ -334,7 +335,7 @@ async function social(p: Client[], aliceToken: string) {
   const tape = (await replay(first.id))!;
   check(tape && tape.frames.length === first.n, `the recording holds all ${first.n} actions`);
   const last = stateAt(tape, tape.frames.length);
-  const strip = (s: GameState) => JSON.stringify({ ...s, players: s.players.map((x) => ({ ...x, deck: [] })) });
+  const strip = (s: GameState) => JSON.stringify(recorded(s));
   check(strip(last) === strip(first.game), 'and ends on the same board as was played');
   // replaying the actions from scratch gives what was recorded, step by step
   const ctx = onBoard(ONLINE_CTX, first.start.board);
@@ -346,16 +347,60 @@ async function social(p: Client[], aliceToken: string) {
   check(flipped.names[0] === bruno && JSON.stringify(flipReplay(flipped).frames) === JSON.stringify(tape.frames), 'and seen from either side');
 
   const ids = [first.id];
-  for (let i = 0; i < MATCHES_KEPT + 1; i++) ids.push((await duel(2)).id);
+  for (let i = 0; i < MATCHES_LISTED + 1; i++) ids.push((await duel(2)).id);
   clear();
   p[0].send({ t: 'profile', name: alice });
   const mine = (await p[0].next('profile')).profile;
-  check(mine.lost >= MATCHES_KEPT && mine.streak === 0 && mine.won + mine.lost > mine.wins + mine.losses, `friendly matches count on the profile (${mine.won} won, ${mine.lost} lost)`);
+  check(mine.lost >= MATCHES_LISTED && mine.streak === 0 && mine.won + mine.lost > mine.wins + mine.losses, `friendly matches count on the profile (${mine.won} won, ${mine.lost} lost)`);
   check(mine.matches.every((m) => m.side === 0 || m.side === 1), 'each recording says which chair was theirs');
-  check(mine.relation === 'self' && mine.matches.length === MATCHES_KEPT && mine.matches[0].id === ids.at(-1), `the last ${MATCHES_KEPT} are kept, newest first`);
-  check((await replay(ids.at(-1)!)) && !(await replay(ids[0])), 'older recordings are thrown away');
+  check(mine.relation === 'self' && mine.matches.length === MATCHES_LISTED && mine.matches[0].id === ids.at(-1), `the last ${MATCHES_LISTED} are listed, newest first`);
+  check((await replay(ids.at(-1)!)) && (await replay(ids[0])), 'and an older one can still be watched by its ID');
   const none = await duel(0);
   check(!(await replay(none.id)), 'a match given up before the kings is not recorded');
+
+  // a match link: the first to take it up plays, everyone after watches, and later it replays
+  clear();
+  p[0].send({ t: 'queue', deck: randomDeck(ONLINE_CTX), version: CARDS_VERSION, casual: true });
+  const link = (await p[0].next('queued')).invite!;
+  check(/^[A-Za-z0-9]{16}$/.test(link), 'an informal search has a link');
+  p[0].send({ t: 'unqueue' });
+  p[0].send({ t: 'queue', deck: randomDeck(ONLINE_CTX), version: CARDS_VERSION, casual: true });
+  check((await p[0].next('queued')).invite === link, 'which stays the same until a match uses it');
+  const passer = new Client();
+  await passer.open;
+  passer.send({ t: 'hello', token: null });
+  passer.send({ t: 'open', match: link, version: CARDS_VERSION });
+  check((await passer.next('invite')).name === alice, 'opening it says who is waiting');
+  p[1].send({ t: 'open', match: link, deck: randomDeck(ONLINE_CTX), version: CARDS_VERSION });
+  const met = [await p[0].next('start'), await p[1].next('start')];
+  check(met[0].match === link && met[1].match === link && met[0].casual, 'the first to take it up plays, under that ID');
+  passer.send({ t: 'open', match: link, version: CARDS_VERSION });
+  check((await passer.next('watching')).match === link, 'anyone after watches');
+  const ground = onBoard(ONLINE_CTX, met[0].board);
+  let board = newGame(ground, met[0].decks, met[0].seed).state;
+  for (let i = 0; i < 6; i++) {
+    const side = board.active;
+    const action = chooseActions(ground, board, 'normal')[0];
+    p[side].send({ t: 'action', match: link, n: i, action });
+    board = apply(ground, board, action).state;
+    await p[side === 0 ? 1 : 0].next('action');
+  }
+  clear();
+  passer.inbox.length = 0;
+  p[0].send({ t: 'look', match: link, trail: [{ at: 0, tile: [1, 2] }, { at: 400, tile: null }] });
+  const seenBy = [await p[1].next('look'), await passer.next('look')];
+  check(seenBy.every((m) => m.side === 0 && m.trail[0].tile!.join() === '1,2' && m.trail[1].tile === null), 'where a player points reaches the other and the watchers');
+  passer.send({ t: 'look', match: link, trail: [{ at: 0, tile: [0, 0] }] });
+  p[0].send({ t: 'look', match: link, trail: [{ at: 0, tile: [99, 0] }] });
+  await new Promise((ok) => setTimeout(ok, 300));
+  check(!p[1].inbox.some((m) => m.t === 'look'), 'a watcher cannot point, and nonsense is dropped');
+  p[0].send({ t: 'resign', match: link });
+  await p[1].next('over');
+  check((await replay(link))?.id === link, 'and once it is over, the link replays it');
+  passer.inbox.length = 0; // (it was also told to sign in before pointing)
+  passer.send({ t: 'open', match: 'nothingAtAll1234', version: CARDS_VERSION });
+  check((await passer.next('error')).code === 'gone', 'a link nobody is waiting on says so');
+  passer.ws.close();
 
   clear();
   p[1].send({ t: 'block', name: alice });
@@ -396,7 +441,7 @@ async function social(p: Client[], aliceToken: string) {
   await until(p[1], 'social', (m) => m.friends.some((f) => f.name === zed));
   p[1].send({ t: 'profile', name: zed });
   const renamed = (await p[1].next('profile')).profile;
-  check(renamed.bio === 'Likes crowns.' && renamed.matches.length === MATCHES_KEPT && renamed.relation === 'friend', 'friends see the new name, bio and the same history');
+  check(renamed.bio === 'Likes crowns.' && renamed.matches.length === MATCHES_LISTED && renamed.relation === 'friend', 'friends see the new name, bio and the same history');
   check((await account('login', zed, 'correct horse')).body.token, 'signing in goes by the new name');
   check((await account('register', alice, 'correct horse')).status === 400, 'the old name stays theirs');
   p[0].send({ t: 'edit', name: alice, bio: '' });

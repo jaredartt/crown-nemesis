@@ -10,6 +10,7 @@ import { AvatarButton } from './Avatar';
 import { Record } from './PlayerWindow';
 
 export const NAME_RULE = /^[A-Za-z0-9_]{3,16}$/;
+export const NAME_HINT = '3 to 16 letters, numbers or _';
 
 export function Account() {
   const player = useApp((s) => s.player);
@@ -77,13 +78,12 @@ function Profile() {
             className="field"
             value={name}
             onChange={(e) => setName(e.target.value.replace(/\s/g, '_'))}
-            placeholder="Player name"
+            placeholder={NAME_HINT}
             maxLength={16}
             autoComplete="username"
             autoCapitalize="off"
             spellCheck={false}
           />
-          <small>3 to 16 letters, numbers or _</small>
         </label>
         {me && (
           <label>

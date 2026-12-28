@@ -1,10 +1,10 @@
 /** Friends, challenges and match recordings, as the server and the game both see them. */
 import { mirrorAction, mirrorEvent, mirrorState } from '../engine/mirror';
-import type { Action, CardDef, GameEvent, GameState, Rules, Side } from '../engine/types';
+import type { Action, CardDef, GameEvent, GameState, PlayerState, Rules, Side } from '../engine/types';
 import type { Board } from './settings';
 import type { OverReason } from './protocol';
 
-export const MATCHES_KEPT = 10; // recordings per player
+export const MATCHES_LISTED = 10; // the latest of a player's matches, on their profile; every recording is kept
 export const CHALLENGE_MS = 60_000; // how long a challenge waits for an answer
 
 export type Relation = 'self' | 'friend' | 'incoming' | 'outgoing' | 'blocked' | 'none';
@@ -78,8 +78,12 @@ export interface Replay extends ReplayMeta {
   frames: Frame[];
 }
 
-/** A board as it is written into a recording: the draw piles are nobody's business and take the most room. */
-export const recorded = (s: GameState): GameState => ({ ...s, players: [{ ...s.players[0], deck: [] }, { ...s.players[1], deck: [] }] });
+/** A board as it is written into a recording: what is in the draw piles is nobody's business and takes the most
+ *  room, but how many are left is on the screen, so the blanks are kept. */
+export const recorded = (s: GameState): GameState => {
+  const blank = (p: PlayerState): PlayerState => ({ ...p, deck: p.deck.map(() => ({ id: '', w: 0 })) });
+  return { ...s, players: [blank(s.players[0]), blank(s.players[1])] };
+};
 
 /**
  * A position is the number of actions played, from 0 to `frames.length`. These are the ones the back and

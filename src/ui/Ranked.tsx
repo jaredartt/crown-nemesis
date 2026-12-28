@@ -1,18 +1,21 @@
 /** Ranked, and Informal, which is the same with nothing riding on it: sign in, pick a deck and wait for a rival. */
 import { IconArrowRight, IconChevronLeft, IconChevronRight, IconPencil, IconSwords, IconX } from '@tabler/icons-react';
-import { useEffect, useMemo, useState } from 'react';
-import { connect, findMatch, finishSignIn, stopSearching, useNet } from '../net/client';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { connect, findMatch, finishSignIn, openInvite, stopSearching, useNet } from '../net/client';
+import { matchLink } from '../net/invite';
 import { BOT_WAIT_MS } from '../net/mmr';
 import type { SignInReturn } from '../net/oauth';
 import { ONLINE_CTX, validDeck } from '../net/protocol';
 import { useApp } from '../store/app';
-import { NAME_RULE, SignIn } from './Account';
+import { NAME_HINT, NAME_RULE, SignIn } from './Account';
 import { Art } from './CardFace';
+import { Copy } from './Copy';
 import { Page } from './Pages';
 import { RankCrest } from './Rank';
 
 export function Ranked({ casual = false }: { casual?: boolean }) {
-  const { me, searching, connected, notice, returned } = useNet();
+  const { me, searching, connected, notice, returned, link } = useNet();
+  const invite = useNet((s) => (casual ? s.invite : null)); // opened from somebody's link
   const { decks, activeDeck, selectDeck, go } = useApp();
   const deck = decks.find((d) => d.id === activeDeck) ?? decks[0];
   const playable = useMemo(() => validDeck(ONLINE_CTX, deck), [deck]);
@@ -26,13 +29,21 @@ export function Ranked({ casual = false }: { casual?: boolean }) {
     };
   }, []);
 
+  // the link was the asking: once you can play, you are in (only tried once, the button is there after that)
+  const joined = useRef('');
+  useEffect(() => {
+    if (!invite || !me || !connected || !playable || joined.current === invite.match) return;
+    joined.current = invite.match;
+    openInvite(invite.match, deck);
+  }, [invite, me, connected, playable, deck]);
+
   return (
     <Page title={casual ? 'Informal' : 'Ranked'} showcase>
       {!me ? (
-        <div className="empty">{returned ? <ChooseName returned={returned} /> : <SignIn why={casual ? 'Playing other people needs an account.' : 'Ranked keeps your name and MMR, so it needs an account.'} />}</div>
+        <div className="empty">{returned ? <ChooseName returned={returned} /> : <SignIn why={invite ? `Sign in to play ${invite.name}.` : casual ? 'Playing other people needs an account.' : 'Ranked keeps your name and MMR, so it needs an account.'} />}</div>
       ) : (
         <div className="ranked">
-          {casual ? <p className="stakes">Your MMR and season record stay as they are. XP and Crowns count as usual.</p> : <RankCrest mmr={me.mmr} played={me.record.games} />}
+          {casual ? <p className="stakes">{invite ? `${invite.name} is waiting for you.` : 'Your MMR and season record stay as they are. XP and Crowns count as usual.'}</p> : <RankCrest mmr={me.mmr} played={me.record.games} />}
 
           {/* one big button in one place, whatever it is doing */}
           <div className="queue">
@@ -43,18 +54,19 @@ export function Ranked({ casual = false }: { casual?: boolean }) {
                   <i />
                   <i />
                 </span>
-                <Looking />
+                <Looking casual={casual} />
                 <IconX aria-label="Cancel" />
               </button>
             ) : playable ? (
-              <button className="find" disabled={!connected} onClick={() => findMatch(deck, casual)}>
-                <IconSwords /> {connected ? 'Find match' : 'Connecting…'}
+              <button className="find" disabled={!connected} onClick={() => (invite ? openInvite(invite.match, deck) : findMatch(deck, casual))}>
+                <IconSwords /> {!connected ? 'Connecting…' : invite ? `Join ${invite.name}` : 'Find match'}
               </button>
             ) : (
               <button className="find" onClick={() => go('decks')}>
                 Finish this deck <IconArrowRight />
               </button>
             )}
+            {casual && searching && link && <Copy className="btn small ghost" text={matchLink(link)} label="Copy match link" />}
           </div>
 
           {/* the deck you will bring, one at a time, turned with the arrows: its king first, then the rest */}
@@ -81,7 +93,7 @@ export function Ranked({ casual = false }: { casual?: boolean }) {
                 return card && <Art key={id} card={card} crop={card.art.token} ratio={1} />;
               })}
             </div>
-            <button className="quiet" onClick={() => go('decks')} disabled={searching}>
+            <button className="btn small ghost" onClick={() => go('decks')} disabled={searching}>
               <IconPencil /> Edit deck
             </button>
           </section>
@@ -91,9 +103,10 @@ export function Ranked({ casual = false }: { casual?: boolean }) {
   );
 }
 
-/** How long you have waited, and how long until the computer steps in. */
-function Looking() {
+/** How long you have waited, and in Ranked how long until the computer steps in. */
+function Looking({ casual }: { casual: boolean }) {
   const since = useNet((s) => s.since);
+  const posted = useNet((s) => s.posted);
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const tick = setInterval(() => setNow(Date.now()), 250);
@@ -104,7 +117,7 @@ function Looking() {
   return (
     <span role="status">
       Searching… {Math.floor(waited / 60)}:{String(waited % 60).padStart(2, '0')}
-      <small>{left > 0 ? `A bot steps in after ${left} s` : 'Bringing in a bot…'}</small>
+      <small>{casual ? (posted ? 'Your link is on Discord' : 'Send a friend your link') : left > 0 ? `A bot steps in after ${left} s` : 'Bringing in a bot…'}</small>
     </span>
   );
 }
@@ -138,7 +151,7 @@ function ChooseName({ returned }: { returned: SignInReturn }) {
         </button>
       </header>
       <p>Choose the name other players will see.</p>
-      <input className="field" value={name} onChange={(e) => setName(e.target.value.replace(/\s/g, '_'))} placeholder="Player name" maxLength={16} autoComplete="username" autoCapitalize="off" spellCheck={false} />
+      <input className="field" value={name} onChange={(e) => setName(e.target.value.replace(/\s/g, '_'))} placeholder={NAME_HINT} maxLength={16} autoComplete="username" autoCapitalize="off" spellCheck={false} />
       {error && <p className="notice">{error}</p>}
       <button className="btn primary" disabled={!ok}>
         Continue <IconArrowRight />

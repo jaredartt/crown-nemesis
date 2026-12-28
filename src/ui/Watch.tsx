@@ -1,9 +1,11 @@
 /** Matches being played right now. Pick one to spectate. */
 import { IconEye } from '@tabler/icons-react';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { online } from '../net/config';
 import { connect, openPlayer, send, useNet } from '../net/client';
+import { readMatchId } from '../net/invite';
 import { ONLINE_CTX } from '../net/protocol';
+import { openMatch } from '../store/battle';
 import { Avatar } from './Avatar';
 import { Page } from './Pages';
 import { Title } from './Title';
@@ -53,8 +55,29 @@ export function Watch() {
           </ul>
         )}
         {notice && <p className="notice">{notice}</p>}
+        {online && <ById />}
       </div>
     </Page>
+  );
+}
+
+/** Any match at all, by the ID or link somebody sent you: on now, or long over. */
+function ById() {
+  const [text, setText] = useState('');
+  const id = readMatchId(text);
+  return (
+    <form
+      className="by-id"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (id) void openMatch(id);
+      }}
+    >
+      <input className="field" value={text} onChange={(e) => setText(e.target.value)} placeholder="Paste a match ID or link" aria-label="Match ID or link" autoCapitalize="off" autoCorrect="off" spellCheck={false} />
+      <button className="btn small primary" disabled={!id}>
+        Open
+      </button>
+    </form>
   );
 }
 

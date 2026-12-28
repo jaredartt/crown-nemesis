@@ -23,9 +23,9 @@ interface Look {
 
 const LOOKS: Record<Name, Look> = {
   day: { sky: '#eaf2ff', ground: '#6d5a58', fill: 0.95, sun: '#fff0da', power: 2.7, rim: '#8fb0ff', rimPower: 0.5, stars: 0, env: 0.3 },
-  sunset: { sky: '#f3c3b0', ground: '#5e4256', fill: 0.85, sun: '#ff8a3a', power: 2.8, rim: '#9a6cff', rimPower: 0.8, stars: 0.12, env: 0.24 },
-  night: { sky: '#6676c4', ground: '#1c1a34', fill: 0.3, sun: '#9db2ff', power: 0.55, rim: '#5966f0', rimPower: 0.55, stars: 1, env: 0.09 },
-  dawn: { sky: '#f8d6dc', ground: '#5c4356', fill: 0.85, sun: '#ffaf72', power: 2.7, rim: '#938fff', rimPower: 0.7, stars: 0.1, env: 0.28 },
+  sunset: { sky: '#ffb07a', ground: '#6a3c40', fill: 0.8, sun: '#ff6a14', power: 2.9, rim: '#9a6cff', rimPower: 0.8, stars: 0.12, env: 0.24 },
+  night: { sky: '#4a58a8', ground: '#0c0b1c', fill: 0.1, sun: '#8fa6ff', power: 0.14, rim: '#4a57e0', rimPower: 0.16, stars: 1, env: 0.015 },
+  dawn: { sky: '#ffc49c', ground: '#66404a', fill: 0.8, sun: '#ff8a30', power: 2.8, rim: '#938fff', rimPower: 0.7, stars: 0.1, env: 0.28 },
 };
 
 export const CYCLE = 240;
@@ -132,6 +132,8 @@ export class Sky {
   private spread = 1; // how much wider than usual the island is
   /** 0 in daylight, 1 in the dead of night: the white of the scenery follows it. */
   night = 0;
+  /** How much of the light is that of a sunrise or a sunset, 0 to 1. */
+  dusk = 0;
   /** The direction and colour of the sun or moon, for materials that light themselves. */
   readonly sunDirection = new THREE.Vector3(0, 1, 0);
   readonly sunColour = new THREE.Color();
@@ -256,6 +258,8 @@ export class Sky {
     const arc = orbit(time + this.offset);
     const env = this.fancy && this.env ? n(from.env, to.env) : 0;
     u.uStars.value = this.night = n(from.stars, to.stars);
+    const low = (name: Name) => (name === 'sunset' || name === 'dawn' ? 1 : 0);
+    this.dusk = n(low(a), low(b));
     colour(this.hemi.color, from.sky, to.sky);
     colour(this.hemi.groundColor, from.ground, to.ground);
     // the sky's own light takes over part of the flat fill; a low sun leaves a little more of it

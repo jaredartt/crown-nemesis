@@ -13,6 +13,7 @@ import { boulder, porcelain, STONE } from './porcelain';
 import { dice, type Dice } from './random';
 import type { Surface } from './surface';
 import { banks, mist, pool, spout, waterfall, waterNight, waterTime } from './water';
+import { trees } from './trees';
 import { dress } from './wind';
 
 const GROUND = -0.3;
@@ -256,7 +257,7 @@ export function buildIsland(renderer: THREE.WebGLRenderer, width: number, height
     for (const s of bed.stones) pebble(s.x, s.z, s.r);
   }
 
-  // ───── still shapes behind and beside the board: rocks, trees drawn as simply as can be, obelisks
+  // ───── still shapes behind and beside the board: rocks, trees and obelisks, all white
 
   const onDais = (x: number, z: number, margin: number) => Math.abs(x) < bw + margin && Math.abs(z) < bh + margin;
   const inside = (x: number, z: number) => Math.abs(x / (hw - (snug ? 0.12 : 0.4))) ** 4.5 + Math.abs(z / (hd - 0.4)) ** 4.5 < 1;
@@ -278,14 +279,15 @@ export function buildIsland(renderer: THREE.WebGLRenderer, width: number, height
     add(new THREE.CylinderGeometry(0.1, 0.17, tall, 4), facet, x, GROUND + tall / 2, z);
     add(new THREE.ConeGeometry(0.1, 0.2, 4), facet, x, GROUND + tall + 0.1, z);
   });
+  const bark = porcelain({ flatShading: true, vertexColors: true }); // the shading baked into the trees
   scatter(Math.round(10 * size), 0.3, behind, (x, z) => {
-    const trunk = rand.range(0.3, 0.6);
-    const r = rand.range(0.2, 0.34);
-    add(new THREE.CylinderGeometry(0.022, 0.03, trunk, 6), white, x, GROUND + trunk / 2, z);
     const kind = rand.next();
-    if (kind < 0.4) add(new THREE.IcosahedronGeometry(r, 3), white, x, GROUND + trunk + r * 0.85, z);
-    else if (kind < 0.75) add(new THREE.ConeGeometry(r, r * 2.8, 40), white, x, GROUND + trunk + r * 1.3, z);
-    else add(rhombus, facet, x, GROUND + trunk + r * 1.3, z).scale.set(r * 0.9, r * 1.5, r * 0.9);
+    const tall = rand.range(0.8, 1.25) + (z < -(bh + 1) ? rand.range(0, 0.45) : 0);
+    const turn = rand.range(0, 6.3);
+    if (!trees.length) return; // still arriving: the land is built again once they are here
+    const tree = add(trees[Math.floor(kind * trees.length)].clone(), bark, x, GROUND - 0.01, z);
+    tree.scale.setScalar(tall);
+    tree.rotation.y = turn;
   });
   scatter(Math.round(9 * size), 0.24, (x, z) => !onDais(x, z, 0.5) && (z < bh || Math.abs(x) > bw + 1.2), (x, z) => {
     pebble(x, z, rand.range(0.1, 0.24));
@@ -348,7 +350,7 @@ export function buildIsland(renderer: THREE.WebGLRenderer, width: number, height
   [[-0.97, 0.9, -0.04, 1], [0.98, 1.3, -0.18, 1.25], [-0.86, 0.35, 0.73, 0.65], [0.9, 0.6, 0.69, 0.8], [0.04, 1.2, -1.14, 1.4]].forEach(([fx, y, fz, s], i) => {
     const c = lamp('#d5e0ff', 0.4, rhombus, fx * (snug ? hw + 0.55 : hw), y, fz * hd);
     c.scale.set(0.15 * s, 0.24 * s, 0.15 * s);
-    const light = new THREE.PointLight('#a9bfff', 0, Math.max(hw, hd) * 2.2, 1.5);
+    const light = new THREE.PointLight('#8ea8ff', 0, Math.max(hw, hd) * 1.35, 1.7);
     light.userData.size = s;
     stars.push(light);
     group.add(light);
@@ -371,7 +373,7 @@ export function buildIsland(renderer: THREE.WebGLRenderer, width: number, height
       waterTime.value = time;
       waterNight.value = night;
       for (const move of moving) move(time);
-      for (const star of stars) star.intensity = (0.5 + night * 10) * star.userData.size;
+      for (const star of stars) star.intensity = (0.5 + night * night * 9) * star.userData.size;
     },
     dispose() {
       group.removeFromParent();
@@ -411,7 +413,7 @@ export function gridLines(width: number, height: number, night: { value: number 
         float big = stroke(middle.x + middle.y - min(uSize.x, uSize.y) * 0.5, px * 1.4);
         float inside = step(-0.02, vAt.x) * step(vAt.x, uSize.x + 0.02) * step(-0.02, vAt.y) * step(vAt.y, uSize.y + 0.02);
         float alpha = max(max(grid * 0.7, stud * 0.62), max(inner * 0.2, big * 0.26)) * inside;
-        gl_FragColor = vec4(mix(vec3(0.24, 0.23, 0.31), vec3(0.13, 0.13, 0.24), uNight), alpha);
+        gl_FragColor = vec4(mix(vec3(0.24, 0.23, 0.31), vec3(0.6, 0.68, 1.0), uNight), alpha);
         #include <colorspace_fragment>
       }`,
     transparent: true,

@@ -14,13 +14,14 @@ import { Birds } from './birds';
 import { CameraRig, PORTRAIT, type Insets } from './camera';
 import { buildIsland, gridLines, type Island } from './island';
 import { Stone } from './stones';
+import { loadTrees } from './trees';
 import { makeDecal, makeFlyingCard, MARKS, TILE, TILT, REST_Y, Token, TOKEN, type MarkKind } from './meshes';
 import { Sky } from './sky';
 import { loadImage, tokenInfo } from './textures';
 import { easeBack, easeIn, easeInOut, easeOut, easeOutSoft, linear, Tweens } from './tween';
 import { Effects } from './vfx';
 import { sunLight, windTime } from './wind';
-import { porcelain, porcelainNight } from './porcelain';
+import { porcelain, porcelainDusk, porcelainNight } from './porcelain';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 
 export interface Tile {
@@ -63,7 +64,7 @@ const AIR = new THREE.Vector3(0, 0.1, 0);
 /** White or near-black, whichever reads on a plate of this colour. */
 const inkOn = (hex: string) => {
   const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
-  return r * 299 + g * 587 + b * 114 > 140000 ? '#14101c' : '#fff';
+  return r * 299 + g * 587 + b * 114 > 140000 ? '#1a1730' : '#fff';
 };
 
 export class Stage {
@@ -78,6 +79,15 @@ export class Stage {
   private focused = new Set<number>(); // those whose health is wanted
   private marks: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>[] = [];
   private cursor = makeDecal('cursor') as THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
+  // where the two players are pointing, online: blue for the bottom of the board, red for the top
+  private looks = ['#1f6bff', '#f5102f'].map((color) => {
+    const mark = makeDecal('cursor') as THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
+    mark.material.color.set(color);
+    mark.material.opacity = 0.55;
+    mark.material.depthTest = false;
+    mark.renderOrder = 8;
+    return mark;
+  });
   private path = new THREE.Group();
   private dim: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
   private island?: Island;
@@ -134,19 +144,19 @@ export class Stage {
 
     this.dim = new THREE.Mesh(
       new THREE.PlaneGeometry(30, 30),
-      new THREE.MeshBasicMaterial({ color: '#120d1c', transparent: true, opacity: 0, depthWrite: false }),
+      new THREE.MeshBasicMaterial({ color: '#1a1730', transparent: true, opacity: 0, depthWrite: false }),
     );
     this.dim.position.z = -4.6;
     this.dim.renderOrder = 10;
     this.dim.layers.set(FRONT_LAYER);
     // the corner marks sit over the card they are round
-    this.cursor.material.color.set('#2b2644');
+    this.cursor.material.color.set('#aaa8bb');
     this.cursor.renderOrder = 9;
     this.cursor.material.depthTest = false;
     this.dim.visible = false;
     this.rig.camera.add(this.dim);
     this.rig.camera.layers.enable(FRONT_LAYER);
-    this.scene.add(this.rig.camera, this.board, this.path, this.cursor, this.birds.group);
+    this.scene.add(this.rig.camera, this.board, this.path, this.cursor, ...this.looks, this.birds.group);
     this.setBoard(4, 5, this.seed);
 
     const el = this.renderer.domElement;
@@ -190,7 +200,8 @@ export class Stage {
     const sky = this.sky.load((k) => onProgress(k * 0.95));
     // effects arrive in their own time; nothing waits for them
     void this.fx.load();
-    await Promise.all([sky, surfacesReady()]);
+    await Promise.all([sky, surfacesReady(), loadTrees()]);
+    this.buildLand(); // now with its trees
     // compile shaders now so the first turn doesn't stutter
     this.renderer.compile(this.scene, this.rig.camera);
     onProgress(1);
@@ -281,6 +292,7 @@ export class Stage {
     this.sky.update(this.time, this.rig.camera);
     windTime.value = this.time;
     porcelainNight.value = this.sky.night;
+    porcelainDusk.value = this.sky.dusk;
     sunLight.direction.value.copy(this.sky.sunDirection);
     sunLight.colour.value.copy(this.sky.sunColour);
     this.birds.update(this.time);
@@ -612,6 +624,12 @@ export class Stage {
     this.picked = uid;
   }
 
+  setLook(side: 0 | 1, tile: Tile | null) {
+    const mark = this.looks[side];
+    mark.visible = !!tile;
+    if (tile) mark.position.set(this.wx(tile.x), 0.014, this.wz(tile.y));
+  }
+
   setCursor(tile: Tile | null) {
     this.cursor.visible = !!tile;
     if (tile) this.cursor.position.set(this.wx(tile.x), 0.012, this.wz(tile.y));
@@ -655,6 +673,8 @@ export class Stage {
     this.setMarks(new Map());
     this.setPath(null);
     this.setCursor(null);
+    this.setLook(0, null);
+    this.setLook(1, null);
     this.popups.replaceChildren();
     this.fx.stop();
     this.hideDim();

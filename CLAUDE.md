@@ -25,18 +25,23 @@ A change the owner asks for is meant to end up live. If this session works on a 
 - Every published change gets a version: add the next 0.x entry at the top of `src/data/changelog.ts`, in plain words. Settings shows it under Updates. No 1.0 until the owner says the game is finished.
 - There is one map, the all-white floating island (`island.ts`). The old green one was deleted in 0.34 at the owner's wish. It has one banner at each corner (yours near, the rival's far); its grass and drifting leaves (`meadow.ts`) are scenery, not particle effects.
 - Minimalist, professional, competitive look. Smooth ease-out motion. 2D cards standing in a 3D world.
-- White and near-black with a blue accent, rhomboid shapes. Titles in Cinzel 500, text in Lexend 400, Tabler icons.
+- White and one dark blue (#1a1730, "Crown Nemesis black"; never a pure black) with a blue accent, rhomboid shapes. Titles in Cinzel 500, text in Lexend 400, Tabler icons. No underlined text.
+- A button darkens under the pointer, whatever its colour; it never turns blue.
+- The main menu's long buttons are white with a drawing clipped in (full strength on phones); the small ones and Quit game are dark. Quit game is half as wide and as tall as the rest. On a computer the logo and buttons keep together half way up.
+- The logo is one piece (`.lockup` in `index.html`), identical on the loading screen and the menu, the version on the same line as "Nemesis".
 - Low-poly scenery, not smoothed high-poly.
 - The camera never moves with the mouse.
 - Cards on the board are a little smaller than their tile, with a soft shadow round the edges and no outline. The drawings keep their true colours: never light or shade the art itself (normal maps were tried in 0.19 and the owner hated it).
 - Health bars on the board show no numbers.
-- A card face: cost on a rhombus top left, life on a swallow-tailed ribbon under it, then name, power and attack/move/reach along the foot.
+- A card face: cost on a rhombus top left, life on a swallow-tailed ribbon under it, then name, power and attack/move/reach along the foot. A white edge, and the words in white on the dark blue; coloured keywords keep their colour.
 - The tutorial is told by Wuzu in natural, warm American English that cheers the player on. Its bubble stands beside the board (above it on an upright phone), never between board and hand. It starts with only the rival's king in play.
-- The sun crosses the sky (sunrise, day, sunset, night) and shadows move with it; by night the floating rhombuses are the stars that light the island. Shadows stay crisp, with contact shade where things meet the ground (`scene/contact.ts`). Depth of field only far off, and light.
+- The sun crosses the sky (sunrise, day, sunset, night) and shadows move with it. Sunrise and sunset light is orange; night is dark, lit only by the floating rhombuses, with no halos round them. Shadows stay crisp, with contact shade where things meet the ground (`scene/contact.ts`). Depth of field only far off, and light.
 - With a finger, press and hold opens a card in the middle of the screen, where it stays until it is tapped or tapped away from; a tap just selects a card.
 - Clicking a card on the board keeps its move and reach marked; pointing at another shows that card's tiles the same way, as whole squares. No diamonds on tiles, and the tile colours never animate: they appear and vanish at once.
 - A match is paid for in fragments (a rhombus icon); crowns are only the shop's currency. The rival's fragments are never shown. The top bar counts each side's cards still alive, on the outer side of its picture.
-- The result screen is centred over a dark wash (deep red for defeat, deep blue for victory), no shadow on the word.
+- The result screen is centred over a dark wash (deep red for defeat, deep blue for victory), no shadow on the word. Its buttons stack one above another, all the same width and height: Menu (exit icon) set a little apart, Copy match ID last.
+- A sound of winning or losing rings out first (`blender/build_stings.py`), then its music.
+- When fragments arrive their button swells, shines and shows how many.
 - Announcements go in the middle of the screen. The rival sits along the top, the player along the bottom.
 - The battle log never lists card swaps. It sits at half opacity until pointed at or clicked, and a click keeps it clear until a click elsewhere.
 - The battle's top bar holds only the two players (picture, name, king's health; you on the left) with the pause button between them. Pause has Settings (music included), Offer draw and Forfeit (chat too, online). Under the hand is a bar the colour of the top one, in three equal parts: fragments, End turn, Swap.
@@ -46,6 +51,10 @@ A change the owner asks for is meant to end up live. If this session works on a 
 - Clicking your own card puts its orders up at once. With a target chosen they are only Confirm and Cancel.
 - No ability is hard-coded: everything about a card is data that the Workshop can edit.
 - Music, sounds, skies and effects are downloaded open-source CC0 assets, credited in the README.
+- A song that ends is followed by the next of its list; only the menu announces it.
+- The first deck is called My Kingdom.
+- Every match has a 16-character ID; `crownnemesis.com/game/<ID>` opens it. Only informal searches are posted to Discord, as that link: the first to open it plays, later ones watch, afterwards it replays. Informal searches get no bot.
+- Online, what a player points at shows to others once a second: your own mark light gray, the rival's red; watchers see blue and red.
 - The songs are listed in `src/data/music.ts` (menu and battle, in arrow order), with the title and author the player sees. A new one needs a `gain` so it is as loud as the rest.
 - The loading screen is plain markup and CSS in `index.html` (so it shows before the game arrives, and again while updating): the crest tiled into a lattice that fills from the bottom. It is the only loading bar; only transforms and opacity move.
 - Particle effects are only ever the Effekseer samples in `public/effects` (no home-made or other particles). The owner picks which plays when in Workshop → Effects, and per card ability, passive and status. Healing and each status look the same whoever causes them; a card's own move plays first. They are loaded ahead, during the versus screen. The picker's moving previews are `public/effects/strips` (30 frames each).

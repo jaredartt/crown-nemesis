@@ -10,6 +10,18 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.40',
+    date: '2026-12-28',
+    notes: [
+      'Every match has an ID. Copy it, paste it under Watch, or send an informal link: the first to open it plays, the rest watch, and afterwards it replays.',
+      'Online, you see where your rival is pointing, and watchers see both players.',
+      'White edges on the cards, with their words on dark blue. All the black in the game is that dark blue now.',
+      'A sound for winning and losing, fragments that light up when they arrive, and buttons that darken under the pointer.',
+      'The old trees are back, in white. Sunset is orange, night is dark and lit by the stars, and songs play one after another.',
+      'A bigger logo, a Quit game button, a tidier result screen, and your first deck is now called My Kingdom.',
+    ],
+  },
+  {
     version: '0.39',
     date: '2026-12-28',
     notes: [

@@ -3,8 +3,9 @@ import { boot } from '../boot';
 import { preloadIcons, loadImage } from '../scene/textures';
 import { Stage } from '../scene/stage';
 import { currentCtx, useApp } from '../store/app';
-import { attachStage, startTutorial } from '../store/battle';
+import { attachStage, openMatch, startTutorial } from '../store/battle';
 import { connect, finishSignIn, hasSession } from '../net/client';
+import { arrivedBy } from '../net/arrival';
 import { takeReturn } from '../net/oauth';
 import { Account } from './Account';
 import { PlayerWindow } from './PlayerWindow';
@@ -109,15 +110,17 @@ export function App() {
       });
       if (!live || failed) return;
       setStage(created);
-      void boot.done().then(() => {
+      void boot.done().then(async () => {
         if (!live) return;
         const back = takeReturn(); // sent back by Google or Discord
+        const match = arrivedBy(); // opened from a match link
         const { player, welcomed } = useApp.getState();
         // someone new goes straight into the tutorial; the account comes after it
-        if (!back && !player && !welcomed && !hasSession()) return startTutorial();
-        useApp.getState().go(back ? 'ranked' : 'menu');
-        if (back) void finishSignIn(back);
+        if (!back && !match && !player && !welcomed && !hasSession()) return startTutorial();
+        useApp.getState().go(back && !match ? 'ranked' : 'menu');
+        if (back) await finishSignIn(back);
         else if (hasSession()) connect(); // a match left running is picked up again
+        if (match) await openMatch(match);
       });
     })();
     return () => {

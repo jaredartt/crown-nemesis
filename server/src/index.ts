@@ -15,12 +15,13 @@ import { CARD_BACKS } from '../../src/net/backs';
 import { award, current, seasonOf, type Gain, type Purse } from '../../src/net/season';
 import { DEFAULT_CONFIG, cleanConfig, onBoard, type GameConfig } from '../../src/net/settings';
 import {
-  CHALLENGE_MS, MATCHES_KEPT, recorded, type Frame, type PlayerCard, type Profile, type Relation, type Replay, type ReplayMeta,
+  CHALLENGE_MS, MATCHES_LISTED, recorded, type Frame, type PlayerCard, type Profile, type Relation, type Replay, type ReplayMeta,
 } from '../../src/net/social';
+import { matchLink } from '../../src/net/invite';
 import { identify, type ProviderIds } from './signin';
 import {
-  BIO_MAX, CARDS_VERSION, CHAT_MAX, ONLINE_CTX, validDeck,
-  type Account, type ChatLine, type ClientMessage, type Deck, type LiveMatch, type MatchSetup, type OverReason, type Provider, type ServerMessage,
+  BIO_MAX, CARDS_VERSION, CHAT_MAX, LOOK_MAX, ONLINE_CTX, validDeck,
+  type Account, type ChatLine, type ClientMessage, type Deck, type LiveMatch, type Look, type MatchSetup, type OverReason, type Provider, type ServerMessage,
 } from '../../src/net/protocol';
 
 interface Env extends ProviderIds {
@@ -35,7 +36,7 @@ interface Env extends ProviderIds {
 const TURN_MS = 75_000; // the client gives 60 s; the rest covers animations and slow networks
 const AWAY_MS = 45_000; // how long a player may be disconnected
 const NAME = /^[A-Za-z0-9_]{3,16}$/;
-const SEEKING_EVERY = 10 * 60_000; // how often one player's search is announced
+const SEEKING_EVERY = 10 * 60_000; // how often the same match link is announced
 const ADMIN = 'jaredartt'; // the one account that may change the board and the season for everyone
 const CHAT_KEPT = 40; // lines shown to someone who joins late
 
@@ -99,6 +100,7 @@ interface Seat {
   queued?: Deck;
   since?: number; // when the search began
   casual?: boolean; // looking for an informal match
+  invite?: string; // and the ID that match will have, on the link to it
   match?: string;
   room?: string; // the match whose chat this socket hears, which outlives the match itself
   was?: Side; // the chair you had in a match that has ended
@@ -155,6 +157,13 @@ const tidy = (raw: string, max: number) => [...raw.replace(/[\p{Cc}\p{Cf}\s]+/gu
 
 const hex = (b: ArrayBuffer | Uint8Array) => [...new Uint8Array(b as ArrayBuffer)].map((x) => x.toString(16).padStart(2, '0')).join('');
 const random = (n: number) => hex(crypto.getRandomValues(new Uint8Array(n)));
+const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+/** 16 letters and numbers, every one as likely as the next: the top bytes would favour the first few. */
+function matchId() {
+  let id = '';
+  while (id.length < 16) for (const byte of crypto.getRandomValues(new Uint8Array(24))) if (byte < 248 && id.length < 16) id += LETTERS[byte % 62];
+  return id;
+}
 const sha = async (s: string) => hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)));
 
 async function derive(password: string, salt: string) {
@@ -165,7 +174,6 @@ async function derive(password: string, salt: string) {
 export class Hub extends DurableObject<Env> {
   private games = new Map<string, GameState>(); // rebuilt from the actions after a nap
   private tries = new Map<string, { n: number; until: number }>();
-  private seeking = new Map<string, number>(); // when each search was last announced
   private talk = new Map<string, { n: number; until: number }>(); // chat messages lately, per player
   private looks = new Map<string, { n: number; until: number }>(); // searches and profiles lately, per player
 
@@ -181,6 +189,8 @@ export class Hub extends DurableObject<Env> {
     sql.exec(`CREATE TABLE IF NOT EXISTS friends (key TEXT, other TEXT, PRIMARY KEY (key, other))`);
     sql.exec(`CREATE TABLE IF NOT EXISTS requests (key TEXT, other TEXT, PRIMARY KEY (key, other))`);
     sql.exec(`CREATE TABLE IF NOT EXISTS blocks (key TEXT, other TEXT, PRIMARY KEY (key, other))`);
+    // the ID an informal search will give its match, and when its link was last announced
+    sql.exec(`CREATE TABLE IF NOT EXISTS invites (key TEXT PRIMARY KEY, id TEXT, at INTEGER)`);
     // recordings: a row per match, and a row per action so no match is ever too long to keep
     sql.exec(`CREATE TABLE IF NOT EXISTS replays (id TEXT PRIMARY KEY, a TEXT, b TEXT, at INTEGER, meta TEXT, head TEXT)`);
     sql.exec(`CREATE TABLE IF NOT EXISTS frames (match TEXT, n INTEGER, data TEXT, PRIMARY KEY (match, n))`);
@@ -515,10 +525,9 @@ export class Hub extends DurableObject<Env> {
     if (msg.t === 'watch') {
       const match = this.match(String(msg.match));
       if (!match) return this.send(ws, { t: 'error', code: 'gone', message: 'That match has ended.' });
-      this.sit(ws, { name: seat.name, match: match.id, room: match.id, challenge: seat.challenge });
-      this.send(ws, { t: 'watching', ...match.setup, chat: match.chat });
-      return this.publish();
+      return this.watch(ws, seat, match);
     }
+    if (msg.t === 'open') return this.openLink(ws, seat, String(msg.match), msg.deck, String(msg.version));
     if (msg.t === 'leave') {
       this.turnDown(seat);
       if (seat.side === undefined) this.sit(ws, { name: seat.name, challenge: seat.challenge });
@@ -571,6 +580,7 @@ export class Hub extends DurableObject<Env> {
     if (msg.t === 'accept') return this.accept(ws, seat.name, this.keyOf(String(msg.name)), msg.deck, String(msg.version));
     if (msg.t === 'decline') return this.decline(seat.name, this.keyOf(String(msg.name)));
     if (msg.t === 'chat') return this.say(seat, String(msg.match), String(msg.text));
+    if (msg.t === 'look') return this.pointed(ws, seat, String(msg.match), msg.trail);
     if (msg.t === 'rematch') return this.rematch(ws, seat, String(msg.match), msg.deck, String(msg.version));
 
     if (msg.t === 'draw') {
@@ -647,27 +657,64 @@ export class Hub extends DurableObject<Env> {
     const clean = this.ownDeck(name, deck);
     // informal and ranked players are kept apart
     const rival = this.sockets((s) => !!s.queued && s.name !== name && !!s.casual === casual)[0];
-    if (!rival) {
-      this.sit(ws, { name, queued: clean, since: Date.now(), casual });
-      if (Date.now() - (this.seeking.get(name) ?? 0) > SEEKING_EVERY) {
-        this.seeking.set(name, Date.now());
-        this.tell(`⚔️ **${this.shown(name)}** is looking for ${casual ? 'an informal' : 'a'} match: https://crownnemesis.com`);
-      }
-      this.send(ws, { t: 'queued' });
-      return this.schedule(); // for the computer to step in
+    if (rival) return this.meet(rival, ws, name, clean, casual);
+    // only an informal search is announced, with a link anyone can take it up by
+    const link = casual ? this.invite(name) : undefined;
+    this.sit(ws, { name, queued: clean, since: Date.now(), casual, invite: link?.id });
+    if (link?.announce) this.tell(`⚔️ **${this.shown(name)}** wants to play. First to click joins, the rest watch: ${matchLink(link.id)}`);
+    this.send(ws, { t: 'queued', invite: link?.id, posted: !!link && !!this.env.DISCORD_WEBHOOK });
+    return this.schedule(); // in Ranked, for the computer to step in
+  }
+
+  /** The ID a player's informal search will give its match: theirs until a match uses it. */
+  private invite(key: string) {
+    const sql = this.ctx.storage.sql;
+    const row = sql.exec<{ id: string; at: number }>('SELECT id, at FROM invites WHERE key = ?', key).toArray()[0];
+    if (row && Date.now() - row.at < SEEKING_EVERY) return { id: row.id, announce: false };
+    const id = row?.id ?? matchId();
+    sql.exec('INSERT OR REPLACE INTO invites VALUES (?, ?, ?)', key, id, Date.now());
+    return { id, announce: true };
+  }
+
+  private watch(ws: WebSocket, seat: Seat, match: Match) {
+    this.sit(ws, { name: seat.name, match: match.id, room: match.id, challenge: seat.challenge });
+    this.send(ws, { t: 'watching', ...match.setup, chat: match.chat });
+    this.publish();
+  }
+
+  /** A match link: watch the match if it has begun, or take the seat opposite whoever is waiting on it. */
+  private async openLink(ws: WebSocket, seat: Seat, id: string, deck: Deck | undefined, version: string) {
+    const match = this.match(id);
+    const me = seat.name;
+    if (match) {
+      if (!me || !match.players.includes(me)) this.watch(ws, seat, match); // your own was handed back with the hello
+      return;
     }
+    const host = this.sockets((s) => !!s.queued && s.invite === id)[0];
+    if (!host) return this.send(ws, { t: 'error', code: 'gone', message: 'Nobody is waiting on that link any more.' });
+    const them = this.seat(host).name!;
+    if (them === me) return this.send(ws, { t: 'notice', message: 'That is your own link.' });
+    if (!me || !deck) return this.send(ws, { t: 'invite', match: id, name: this.player(them).name });
+    if (version !== CARDS_VERSION) return this.send(ws, { t: 'error', code: 'version', message: 'The game and its server are on different versions. Reload, or try again soon.' });
+    if (!validDeck(ONLINE_CTX, deck)) return this.send(ws, { t: 'error', code: 'deck', message: 'This deck cannot be played online.' });
+    if (this.matches().some((m) => m.players.includes(me))) return this.send(ws, { t: 'error', code: 'gone', message: 'You are already in a match.' });
+    this.withdraw(me);
+    await this.meet(host, ws, me, this.ownDeck(me, deck), true);
+  }
+
+  /** Seat whoever has been waiting and the one who has just come. */
+  private async meet(rival: WebSocket, ws: WebSocket, name: string, deck: Deck, casual: boolean) {
     const theirs = this.seat(rival);
     const people = [theirs.name!, name] as [string, string];
     const [a, b] = people.map((k) => this.profile(k)!);
     await this.start([rival, ws], people, {
-      decks: [theirs.queued!, clean],
+      decks: [theirs.queued!, deck],
       names: [a.name, b.name],
       mmr: [a.mmr, b.mmr],
       avatars: [a.avatar ?? '', b.avatar ?? ''],
       titles: [a.title ?? '', b.title ?? ''],
       casual,
-    });
-    this.tell(`🔵 **${this.shown(people[0])}** (${a.mmr}) vs 🔴 **${this.shown(people[1])}** (${b.mmr}) has started. Watch at https://crownnemesis.com`);
+    }, undefined, undefined, theirs.invite);
   }
 
   /** A deck as it is played: a card back that was never bought is left behind. */
@@ -676,8 +723,8 @@ export class Hub extends DurableObject<Env> {
     return { kingId: deck.kingId, cards: [...deck.cards], back };
   }
 
-  /** Nobody came: a computer with about the same MMR takes the other chair. */
-  private async startBot(ws: WebSocket, name: string, deck: Deck, casual: boolean) {
+  /** Nobody came to Ranked: a computer with about the same MMR takes the other chair. */
+  private async startBot(ws: WebSocket, name: string, deck: Deck) {
     // already playing, from another tab
     if (this.matches().some((m) => m.players.includes(name))) return this.sit(ws, { name });
     const me = this.profile(name)!;
@@ -693,7 +740,6 @@ export class Hub extends DurableObject<Env> {
       avatars: [me.avatar ?? '', ''],
       titles: [me.title ?? '', ''],
       bot: 1,
-      casual,
     }, { side: 1, skill, at: 0 });
   }
 
@@ -704,8 +750,9 @@ export class Hub extends DurableObject<Env> {
     setup: Pick<MatchSetup, 'decks' | 'names' | 'mmr' | 'avatars' | 'titles' | 'bot' | 'casual' | 'again'>,
     bot?: Match['bot'],
     friendly?: boolean,
+    id = matchId(),
   ) {
-    const id = random(6);
+    this.ctx.storage.sql.exec('DELETE FROM invites WHERE id = ?', id); // used
     const { width, height, obstacles } = this.config();
     const match: Match = {
       id,
@@ -776,6 +823,15 @@ export class Hub extends DurableObject<Env> {
       this.save(match);
     }
     for (const ws of this.sockets((s) => s.room === id)) this.send(ws, { t: 'chat', match: id, line });
+  }
+
+  /** Where a player has been pointing goes on to the other one and the watchers. Nothing is kept. */
+  private pointed(ws: WebSocket, seat: Seat, id: string, trail: Look[]) {
+    if (seat.match !== id || seat.side === undefined) return;
+    const tile = (t: unknown) => t === null || (Array.isArray(t) && t.length === 2 && t.every((n) => Number.isInteger(n) && n >= 0 && n < 16));
+    if (!Array.isArray(trail) || trail.length > LOOK_MAX || !trail.every((l) => l && l.at >= 0 && l.at <= 2000 && tile(l.tile))) return;
+    const clean = trail.map((l) => ({ at: l.at, tile: l.tile }));
+    for (const other of this.sockets((s) => s.match === id)) if (other !== ws) this.send(other, { t: 'look', match: id, side: seat.side, trail: clean });
   }
 
   /** Apply one action if the rules allow it, and tell everyone but the sender. Returns what happened. */
@@ -960,10 +1016,9 @@ export class Hub extends DurableObject<Env> {
 
   private forget(id: string) {
     this.ctx.storage.sql.exec('DELETE FROM frames WHERE match = ?', id);
-    this.ctx.storage.sql.exec('DELETE FROM replays WHERE id = ?', id);
   }
 
-  /** Keep a finished match for both players' histories, and drop what is now too old for either. */
+  /** File a finished match away for good: its ID leads to it from now on. */
   private file(m: Match, winner: Side | null, reason: OverReason) {
     const sql = this.ctx.storage.sql;
     const game = this.game(m);
@@ -982,19 +1037,12 @@ export class Hub extends DurableObject<Env> {
       start: (JSON.parse(opening.data) as Pick<Frame, 'state'>).state,
     };
     sql.exec('INSERT OR REPLACE INTO replays VALUES (?, ?, ?, ?, ?, ?)', m.id, m.players[0], m.players[1], meta.at, JSON.stringify(meta), JSON.stringify(head));
-    for (const key of m.players) {
-      if (!key) continue;
-      for (const old of sql.exec<{ id: string; a: string; b: string }>('SELECT id, a, b FROM replays WHERE a = ?1 OR b = ?1 ORDER BY at DESC, rowid DESC LIMIT -1 OFFSET ?2', key, MATCHES_KEPT).toArray()) {
-        const other = old.a === key ? old.b : old.a;
-        if (!other || !this.history(other).some((r) => r.id === old.id)) this.forget(old.id);
-      }
-    }
   }
 
   /** A player's latest matches, newest first. */
   private history(key: string): ReplayMeta[] {
     return this.ctx.storage.sql
-      .exec<{ meta: string; a: string }>('SELECT meta, a FROM replays WHERE a = ?1 OR b = ?1 ORDER BY at DESC, rowid DESC LIMIT ?2', key, MATCHES_KEPT)
+      .exec<{ meta: string; a: string }>('SELECT meta, a FROM replays WHERE a = ?1 OR b = ?1 ORDER BY at DESC, rowid DESC LIMIT ?2', key, MATCHES_LISTED)
       .toArray()
       .map((r) => ({ ...(JSON.parse(r.meta) as ReplayMeta), side: (r.a === key ? 0 : 1) as Side }));
   }
@@ -1201,16 +1249,17 @@ export class Hub extends DurableObject<Env> {
 
   private async schedule() {
     const times = this.matches().flatMap((m) => [m.deadline, ...m.away.filter(Boolean).map((t) => t + AWAY_MS), ...(m.bot?.at ? [m.bot.at] : [])]);
-    for (const ws of this.sockets((s) => !!s.queued)) times.push((this.seat(ws).since ?? 0) + BOT_WAIT_MS);
+    for (const ws of this.sockets((s) => !!s.queued && !s.casual)) times.push((this.seat(ws).since ?? 0) + BOT_WAIT_MS);
     if (times.length) await this.ctx.storage.setAlarm(Math.min(...times));
     else await this.ctx.storage.deleteAlarm();
   }
 
   async alarm() {
     const now = Date.now();
-    for (const ws of this.sockets((s) => !!s.queued)) {
+    // an informal search waits for a person, who may take a while to see the link
+    for (const ws of this.sockets((s) => !!s.queued && !s.casual)) {
       const seat = this.seat(ws);
-      if (now - (seat.since ?? 0) >= BOT_WAIT_MS) await this.startBot(ws, seat.name!, seat.queued!, !!seat.casual);
+      if (now - (seat.since ?? 0) >= BOT_WAIT_MS) await this.startBot(ws, seat.name!, seat.queued!);
     }
     for (const m of this.matches()) {
       const left = m.away.findIndex((t) => t && now - t >= AWAY_MS);

@@ -158,7 +158,7 @@ export function paintToken(canvas: HTMLCanvasElement, card: CardDef, info: Token
     g.fill();
   };
   // its own dark seat, so it reads over any picture without shading the card
-  g.fillStyle = '#0c0912';
+  g.fillStyle = '#1a1730';
   g.beginPath();
   g.moveTo(x0 + skew + 2 * u - 8 * u, y - 7 * u);
   g.lineTo(x0 + width + skew + 14 * u, y - 7 * u);
@@ -172,7 +172,7 @@ export function paintToken(canvas: HTMLCanvasElement, card: CardDef, info: Token
 
   // a king wears its crown in the top left corner; statuses stack down the top right
   const mark = (cx: number, cy: number, color: string, name: string) => {
-    g.fillStyle = '#0c0912';
+    g.fillStyle = '#1a1730';
     rhombusPath(g, cx, cy, BADGE * u, BADGE * u);
     g.fill();
     g.fillStyle = color;
@@ -188,11 +188,11 @@ export function paintToken(canvas: HTMLCanvasElement, card: CardDef, info: Token
   statuses.forEach((s, i) => mark(S - edge, edge + i * step * u, s.color, s.icon));
 }
 
-/** The thin black edge every card has. */
+/** The thin white edge every card has. */
 function outline(g: CanvasRenderingContext2D, w: number, h: number) {
   const line = w * 0.012;
   g.lineWidth = line;
-  g.strokeStyle = '#0c0912';
+  g.strokeStyle = '#ffffff';
   roundRect(g, line / 2, line / 2, w - line, h - line, w * CORNER);
   g.stroke();
 }
@@ -208,7 +208,7 @@ export function paintCard(canvas: HTMLCanvasElement, card: CardDef, owner: 0 | 1
   g.clip();
   const plate = H * 0.745; // the picture stops here
   drawArt(g, card.art, card.art.card, 0, 0, W, plate);
-  g.fillStyle = '#ffffff';
+  g.fillStyle = '#1a1730';
   g.beginPath();
   g.moveTo(0, plate);
   g.lineTo(W, plate - H * 0.022);
@@ -217,7 +217,7 @@ export function paintCard(canvas: HTMLCanvasElement, card: CardDef, owner: 0 | 1
   g.fill();
   g.restore();
   outline(g, W, H);
-  g.fillStyle = '#17131f';
+  g.fillStyle = '#ffffff';
   g.textAlign = 'center';
   g.textBaseline = 'middle';
   let size = W * 0.1;

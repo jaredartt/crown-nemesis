@@ -8,6 +8,7 @@ import { flipReplay, type Profile, type ReplayMeta } from '../net/social';
 import { useApp } from '../store/app';
 import { startReplay } from '../store/battle';
 import { Avatar } from './Avatar';
+import { Copy } from './Copy';
 import { Face, Play, STATUS } from './Social';
 import { Title } from './Title';
 
@@ -16,11 +17,11 @@ export function Record({ won, streak, mmr }: { won: number; streak: number; mmr:
   return (
     <dl className="record">
       <div>
-        <dt>Matches won</dt>
+        <dt>Wins</dt>
         <dd>{won}</dd>
       </div>
       <div>
-        <dt>Win streak</dt>
+        <dt>Streak</dt>
         <dd>{streak}</dd>
       </div>
       <div>
@@ -214,9 +215,11 @@ export function Matches({ name }: { name: string }) {
                   {m.casual && ' · informal'}
                   {m.bot !== undefined && ' · bot'}
                 </small>
+                <small className="id">ID {m.id}</small>
               </span>
               {loading === m.id ? <small>Loading…</small> : <IconPlayerPlayFilled className="more" />}
             </button>
+            <Copy className="copy" text={m.id} bare />
           </li>
         );
       })}

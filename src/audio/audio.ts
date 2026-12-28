@@ -4,7 +4,7 @@
  */
 import { SONGS } from '../data/music';
 import { useApp } from '../store/app';
-import { announce, songOf, useMusic } from '../store/music';
+import { announce, songOf, stepSong, useMusic } from '../store/music';
 
 export type Sfx =
   | 'click' | 'back' | 'select' | 'draw' | 'swap' | 'summon' | 'step' | 'swing' | 'hit' | 'defend'
@@ -13,7 +13,7 @@ export type Sfx =
 /** How loud each effect is next to the others. */
 const LEVEL: Record<Sfx, number> = {
   click: 0.45, back: 0.5, select: 0.5, draw: 0.8, swap: 0.8, summon: 1, step: 0.55, swing: 0.7, hit: 1, defend: 0.8,
-  magic: 0.55, heal: 0.55, status: 0.5, coins: 0.6, death: 0.9, turn: 0.45, tick: 0.6, win: 0.8, lose: 0.6,
+  magic: 0.55, heal: 0.55, status: 0.5, coins: 0.6, death: 0.9, turn: 0.45, tick: 0.6, win: 0.95, lose: 0.95,
 };
 
 type Track = 'menu' | 'battle' | 'victory' | 'defeat';
@@ -25,6 +25,10 @@ let effects: GainNode;
 /** Each playing track has a volume of its own, so one can fade out under the next, even under itself. */
 const music = {} as Record<Track, { source: AudioBufferSourceNode | null; gain: GainNode | null; wanted: boolean; level: number }>;
 let ending: 'victory' | 'defeat' | null = null;
+let hushed = false; // the goodbye screen: nothing wakes the sound
+/** How long the sound of winning or losing has the air before its music comes in. */
+const STING_MS = 1500;
+let ringing: ReturnType<typeof setTimeout> | undefined;
 const buffers = new Map<string, Promise<AudioBuffer | null>>();
 
 function buffer(path: string) {
@@ -67,6 +71,12 @@ export function sfx(name: Sfx) {
   });
 }
 
+/** All sound off, and on again. */
+export function hush(on: boolean) {
+  hushed = on;
+  void (on ? ac?.suspend() : ac?.resume());
+}
+
 /** The menu and the battle each have a list to choose from; the two endings have one song each. */
 const fileOf = (track: Track) => `audio/${track === 'menu' || track === 'battle' ? songOf(track).file : `${track}.mp3`}`;
 
@@ -78,8 +88,10 @@ function play(track: Track) {
     if (!b || !ac || !slot.wanted || slot.source || file !== fileOf(track)) return;
     const source = ac.createBufferSource();
     source.buffer = b;
-    source.loop = true;
     [source.loopStart, source.loopEnd] = loopPoints(b);
+    // the menu and the battle go through their lists, one song after the other; an ending repeats
+    if (track === 'menu' || track === 'battle') source.onended = () => slot.source === source && stepSong(track, 1);
+    else source.loop = true;
     const gain = ac.createGain();
     gain.gain.value = 0;
     gain.gain.setTargetAtTime(slot.level, ac.currentTime, ease(track));
@@ -103,10 +115,20 @@ function drop(track: Track, slow: number) {
 /** How gently a track comes and goes, in seconds. */
 const ease = (track: Track) => (track === 'victory' || track === 'defeat' ? 0.9 : 0.35);
 
-/** The king has fallen, or a new board is up: change the music to suit. */
+/** The king has fallen, or a new board is up: the battle music stops, the sound of winning or losing rings
+ *  out, and then the music for it. */
 export function setEnding(next: typeof ending) {
   if (next === ending) return;
   ending = next;
+  clearTimeout(ringing);
+  ringing = undefined;
+  if (next) {
+    sfx(next === 'victory' ? 'win' : 'lose');
+    ringing = setTimeout(() => {
+      ringing = undefined;
+      mix();
+    }, STING_MS);
+  }
   mix();
 }
 
@@ -115,11 +137,11 @@ export function setEnding(next: typeof ending) {
 function mix(quick = false) {
   if (!ac) return;
   const { screen, volumes } = useApp.getState();
-  const current: Track = screen === 'battle' ? (ending ?? 'battle') : 'menu';
+  const current: Track | null = screen === 'battle' ? (ending ? (ringing ? null : ending) : 'battle') : 'menu';
   const curve = (v: number) => v * v; // ears hear loudness roughly this way
   effects.gain.value = curve(volumes.sfx);
   // the two endings are fetched as a match begins, so there is no wait when the king falls
-  if (screen === 'battle') for (const name of ['victory', 'defeat']) void buffer(`audio/${name}.mp3`);
+  if (screen === 'battle') for (const name of ['victory', 'defeat', 'sfx/win', 'sfx/lose']) void buffer(`audio/${name}.mp3`);
   for (const track of TRACKS) {
     const slot = music[track];
     const wanted = track === current && screen !== 'loading';
@@ -147,6 +169,7 @@ export function initAudio() {
       for (const track of TRACKS) music[track] = { source: null, gain: null, wanted: false, level: 0 };
       for (const name of Object.keys(LEVEL)) void buffer(`audio/sfx/${name}.mp3`);
     }
+    if (hushed) return;
     if (ac.state === 'running') mix();
     else void ac.resume().then(() => mix());
   };
@@ -156,7 +179,7 @@ export function initAudio() {
   useApp.subscribe((now, before) => {
     if (now.screen !== before.screen || now.volumes !== before.volumes) mix(now.screen === before.screen);
   });
-  document.addEventListener('visibilitychange', () => void (document.hidden ? ac?.suspend() : ac?.resume()));
+  document.addEventListener('visibilitychange', () => void (document.hidden || hushed ? ac?.suspend() : ac?.resume()));
   // the arrows were pressed: the old song goes, the chosen one comes
   useMusic.subscribe((now, before) => {
     for (const list of ['menu', 'battle'] as const) {

@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { useApp } from '../store/app';
 import { canDraw, forfeit, leaveBattle, offerDraw, pause, useBattle } from '../store/battle';
 import { openChat, useUnread } from './Chat';
+import { Copy } from './Copy';
 
 export function PauseMenu() {
   const { online, coach, replay, offer, shown } = useBattle();
@@ -43,6 +44,7 @@ export function PauseMenu() {
             <IconMessage /> Chat {unread && <i className="unread" />}
           </button>
         )}
+        {online && <Copy className="btn" text={online.match} />}
         {!watching && !coach && !over && (
           <button className="btn" disabled={!canDraw()} onClick={offerDraw}>
             <IconHeartHandshake /> {offer === 'mine' ? 'Draw offered' : 'Offer draw'}

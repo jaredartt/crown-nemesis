@@ -2,9 +2,9 @@
 import { DEFAULT_LIBRARY } from '../data/cards';
 import type { CardDef, Effect, Rules } from '../engine/types';
 
-export const DATA_VERSION = 6; // 1: life and strength grew tenfold. 2: they go in fives. 3: structures and items left.
+export const DATA_VERSION = 7; // 1: life and strength grew tenfold. 2: they go in fives. 3: structures and items left.
 // 4: fire and poison take a share of a card's life, as in the first game. 5: battle music and effects start at half.
-// 6: the starter deck is led by King Stelaris.
+// 6: the starter deck is led by King Stelaris. 7: and is called My Kingdom.
 export const STEP = 5;
 
 /** Whether an effect's amount is counted in life and strength, not tiles, coins or cards. */
@@ -81,6 +81,10 @@ export const quieter = <V extends { battle: number; sfx: number }>(v: V): V => (
 /** The starter deck, as long as nobody has changed it, takes its new king. */
 export const recrowned = <D extends { id: string; kingId: string; cards: string[] }>(deck: D, starter: D): D =>
   deck.id === starter.id && deck.kingId === 'dereo' && deck.cards.join() === starter.cards.join() ? { ...deck, kingId: starter.kingId } : deck;
+
+/** The starter deck takes its new name, unless its owner gave it one of their own. */
+export const renamed = <D extends { id: string; name: string }>(deck: D, starter: D): D =>
+  deck.id === starter.id && deck.name === 'Ashen Vanguard' ? { ...deck, name: starter.name } : deck;
 
 /** Saved card edits and rules from the given version, made current. */
 export function upgrade(version: number, cards: Record<string, CardDef>, rules?: Rules) {

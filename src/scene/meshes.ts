@@ -133,7 +133,7 @@ export class Token {
     this.tint.visible = false;
     this.face.add(this.tint);
     shadowTex ??= canvasTexture(128, 128, paintShadow);
-    this.shadow = new THREE.Mesh(shadowGeo, new THREE.MeshBasicMaterial({ map: shadowTex, color: '#000000', transparent: true, opacity: 0.55, depthWrite: false, toneMapped: false }));
+    this.shadow = new THREE.Mesh(shadowGeo, new THREE.MeshBasicMaterial({ map: shadowTex, color: '#1a1730', transparent: true, opacity: 0.55, depthWrite: false, toneMapped: false }));
     // level with the ground though the card leans, and drawn a touch towards the player
     this.shadow.rotation.x = -TILT;
     this.shadow.position.set(0, -0.03, 0.012);

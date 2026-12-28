@@ -1,0 +1,8 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Crown Nemesis</title>
+<!-- the host has no page for a match link (/game/ID), so it lands here and is handed to the game -->
+<script>
+  var match = location.pathname.match(/^\/game\/([A-Za-z0-9]{12,16})\/?$/);
+  location.replace(match ? '/?game=' + match[1] : '/');
+</script>

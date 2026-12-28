@@ -24,7 +24,7 @@ npm run build    # static site in dist/
 - Each turn you gain 2 fragments (unspent ones carry over) and your hand refills.
 - Summon next to one of your own cards. A summoned card usually waits a turn.
 - Every card can move, then attack, use its ability or protect an ally next to it, once per turn.
-- You have one minute per turn, and may swap one card from your hand each turn (drag it onto Swap). A turn with nothing left to do ends by itself.
+- You have one minute per turn, and may swap one card from your hand each turn (drag it onto Swap). Your turn is never ended for you before the clock runs out.
 - An attack deals the attacker's strength. The target strikes back with half, rounded up, if its reach allows.
 - Life and strength go in fives. Every hit and heal lands up to 2 above or below its number.
 - Any blow has a 5% chance to be a critical hit (+50% strength), and any attack a 5% chance to be parried: it does nothing, and the target strikes back if its reach allows.
@@ -54,7 +54,9 @@ npx vite-node server/bot.ts        # from the root: an opponent to try the scree
 
 **MMR** (`src/net/mmr.ts`) follows the system Rocket League is understood to use: a TrueSkill-style skill and uncertainty per player, shown as `mu × 20 + 100`. Everyone starts at 600, the first 10 matches are placements, and settled equals win or lose 10. Psyonix has never published its formula, so this is a close copy, not the original. After 10 seconds without a player, a bot with a similar MMR steps in, and that match counts for half.
 
-**Replays** (`src/net/social.ts`) record what happened, not how to work it out again: the starting board, then each action with its events and the board it left, plus the cards and rules of that day. The browser downloads it as one JSON file and only draws it, so a replay always shows the same match, even after cards change. Each player keeps their last 10. Friend challenges and informal matches move no MMR; friend challenges also give no XP or Crowns.
+**Replays** (`src/net/social.ts`) record what happened, not how to work it out again: the starting board, then each action with its events and the board it left, plus the cards and rules of that day. The browser downloads it as one JSON file and only draws it, so a replay always shows the same match, even after cards change. A profile lists its last 10; every recording is kept, for whoever has its ID. Friend challenges and informal matches move no MMR; friend challenges also give no XP or Crowns.
+
+**Match IDs** are 16 letters and numbers, and `crownnemesis.com/game/<ID>` opens one (`public/404.html` hands it to the game). An informal search has its ID from the start: the first to open the link plays, everyone after watches, and once it is over the link replays it. The same ID can be pasted under **Watch**. During a match each player's pointer is sent to the other and to watchers once a second, as the path it took (`src/store/looks.ts`).
 
 **Seasons** (`src/net/season.ts`) last three months. A ranked win gives 100 XP and a loss 40, 200 XP is a level, and the top level is 50. Levels start again each season; Crowns are kept. A ranked win, bot included, also gives 1 Crown, up to 10 a day. Crowns buy card backs (`src/net/backs.ts`). Practice against the computer gives neither.
 
@@ -72,7 +74,7 @@ The buttons appear once their public ids are set in both `.env.production` (`VIT
 ### Your Discord server
 
 - Set `VITE_DISCORD_INVITE` to an invite link to show a Discord button in the menu.
-- To have matches announced in a channel, create a webhook there and add it as a secret named `DISCORD_WEBHOOK` to the Worker (Cloudflare dashboard → the worker → Settings → Variables and Secrets). Keep the address out of this repository.
+- To have informal links posted in a channel (and ranked results), create a webhook there and add it as a secret named `DISCORD_WEBHOOK` to the Worker (Cloudflare dashboard → the worker → Settings → Variables and Secrets). Keep the address out of this repository.
 
 ## Project layout
 
@@ -85,7 +87,7 @@ The buttons appear once their public ids are set in both `.env.production` (`VIT
 | `src/scene/` | three.js board, cards, camera, sky and animations |
 | `src/audio/` | Music and sound effects |
 | `src/ui/` | React screens and HUD |
-| `blender/` | Python scripts that render art for summoned cards |
+| `blender/` | Python scripts that render art for summoned cards, build the trees and mix the win and lose sounds |
 | `scripts/` | Image processing for card art |
 
 ## Art pipeline
@@ -110,7 +112,8 @@ node scripts/compose-renders.mjs
 - Menu music, all by RandomMind, CC0: [The Old Tower Inn](https://opengameart.org/content/medieval-the-old-tower-inn), [The Bard's Tale](https://opengameart.org/content/medieval-the-bards-tale), [Minstrel Dance](https://opengameart.org/content/medieval-minstrel-dance), [Market Day](https://opengameart.org/content/medieval-market-day), [King's Feast](https://opengameart.org/content/medieval-kings-feast)
 - Battle music, all CC0: [Heartfelt Battle](https://opengameart.org/content/heartfelt-battle-loopable-fantasy-stringspianohorn) by request, [Medieval: Battle](https://opengameart.org/content/medieval-battle) by RandomMind, [Battle Theme A](https://opengameart.org/content/battle-theme-a) by cynicmusic, [A Knight's Challenge](https://opengameart.org/content/a-knights-challenge) by Umplix, [Determined Pursuit](https://opengameart.org/content/determined-pursuit-epic-orchestra-loop) by Emma_MA
 - Victory and defeat music: [Medieval: Victory Theme](https://opengameart.org/content/medieval-victory-theme) and [Medieval: Defeat Theme](https://opengameart.org/content/medieval-defeat-theme) by RandomMind, CC0
-- Sound effects: [50 RPG sound effects](https://opengameart.org/content/50-rpg-sound-effects) and [Interface Sounds](https://opengameart.org/content/interface-sounds) by Kenney, CC0
+- Sound effects: [50 RPG sound effects](https://opengameart.org/content/50-rpg-sound-effects) and [Interface Sounds](https://opengameart.org/content/interface-sounds) by Kenney, CC0. The sounds of winning and losing are mixed from the former by `blender/build_stings.py`
+- Trees: [Kenney's Nature Kit](https://kenney.nl/assets/nature-kit), CC0, painted white (`blender/build_trees.py`)
 - Battle effects: the CC0 sample effects from the [Effekseer](https://effekseer.github.io/en/contribute.html) project, by the Effekseer team, tktk, MAGICALxSPIRAL, AndrewFM, NextSoft, Pierre, Suzuki and HATO, most of them via [effekseer-sample-effects](https://github.com/mrxz/effekseer-sample-effects) (`public/effects/`, listed in `src/data/effects.ts`)
 - Effect player: [EffekseerForWebGL](https://github.com/effekseer/EffekseerForWebGL), MIT (`public/effekseer/LICENSE.txt`)
 - Waterfalls are coloured after [Kenney's Nature Kit](https://kenney.nl/assets/nature-kit) and moved by a shader

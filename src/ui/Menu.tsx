@@ -1,6 +1,6 @@
-/** The front door. The line under the title says what the thing under your pointer does. */
+/** The front door. The line above the buttons says what the thing under your pointer does. */
 import {
-  IconArrowLeft, IconAward, IconBrandDiscord, IconBuildingStore, IconCards, IconEye, IconHammer, IconMusic, IconPlayerPlayFilled, IconRobot, IconSettings, IconSwords, IconTrophy, IconUsers,
+  IconArrowLeft, IconAward, IconBrandDiscord, IconBuildingStore, IconCards, IconEye, IconHammer, IconMusic, IconPlayerPlayFilled, IconPower, IconRobot, IconSettings, IconSwords, IconTrophy, IconUsers,
 } from '@tabler/icons-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { VERSION } from '../data/changelog';
@@ -15,6 +15,7 @@ import { startBattle } from '../store/battle';
 import { Avatar } from './Avatar';
 import { Art } from './CardFace';
 import { Mark } from './Mark';
+import { Quit } from './Quit';
 import { announce } from '../store/music';
 
 type Panel = 'root' | 'play' | 'bots';
@@ -35,6 +36,7 @@ export function Menu() {
   const { go, decks, activeDeck, openSettings, openAccount, difficulty, setDifficulty, player, avatar } = useApp();
   const [panel, setPanel] = useState<Panel>('root');
   const [hint, setHint] = useState('');
+  const [quitting, setQuitting] = useState(false);
   const deck = decks.find((d) => d.id === activeDeck) ?? decks[0];
   const ctx = currentCtx();
   const problem = deckProblem(ctx, deck);
@@ -84,22 +86,28 @@ export function Menu() {
   const into = level >= MAX_LEVEL ? XP_PER_LEVEL : xp % XP_PER_LEVEL;
 
   return (
+    <>
     <div className="menu">
       <div className="title">
-        <div className="brand">
-          <div className="name">
-            <Mark className="crest-mark" />
-            <h1>
-              Crown <span>Nemesis</span>
-            </h1>
-          </div>
-          <button className="version" onClick={() => openSettings(true, 'updates')} aria-label={`Version ${VERSION}: see what changed`}>
-            v{VERSION}
-          </button>
+        {/* the same logo as the loading screen's: index.html has its looks */}
+        <div className="lockup">
+          <Mark className="crest-mark" />
+          <h1>
+            <span>Crown</span>
+            <span>
+              Nemesis
+              <span className="after">
+                <button className="version" onClick={() => openSettings(true, 'updates')} aria-label={`Version ${VERSION}: see what changed`}>
+                  v{VERSION}
+                </button>
+              </span>
+            </span>
+          </h1>
         </div>
-        <p aria-live="polite">{hint || INTRO[panel]}</p>
       </div>
-      <nav key={panel}>
+      <div className="front">
+        <p className="tip" aria-live="polite">{hint || INTRO[panel]}</p>
+        <nav key={panel}>
         {panel === 'root' && (
           <>
             {front('play', <IconPlayerPlayFilled />, 'Play', () => open('play'), 'Face another player or a bot.')}
@@ -107,6 +115,9 @@ export function Menu() {
             {front('shop', <IconBuildingStore />, 'Shop', () => go('shop'), 'Card backs, and what other players are selling.')}
             {front('social', <IconUsers />, <>Social {waiting > 0 && <i className="count">{waiting}</i>}</>, () => go('social'), 'Friends, challenges and past matches.')}
             {front('watch', <IconEye />, 'Watch', () => go('watch'), 'Follow matches being played right now.')}
+            <button className="btn big quit" onClick={() => setQuitting(true)} {...tip('Leave Crown Nemesis.')}>
+              <IconPower /> Quit game
+            </button>
           </>
         )}
         {panel === 'play' && (
@@ -148,7 +159,8 @@ export function Menu() {
             </button>
           </>
         )}
-      </nav>
+        </nav>
+      </div>
 
       <button className="me-card" onClick={() => openAccount(true)} aria-label="Your profile" {...tip('Your profile: picture, name and bio.')}>
         {picture && <Avatar card={picture} />}
@@ -188,5 +200,7 @@ export function Menu() {
         )}
       </div>
     </div>
+    {quitting && <Quit onStay={() => setQuitting(false)} />}
+    </>
   );
 }

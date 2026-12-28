@@ -1,7 +1,21 @@
 /** The 2D heads-up display over the 3D battlefield. */
 import {
-  IconCards, IconCheck, IconEye, IconHourglass, IconPlayerPauseFilled, IconRefresh, IconShield, IconSparkles, IconSwords, IconX, IconZoomIn, IconZoomOut,
-  IconCrown, IconArrowRight, IconUserPlus,
+  IconArrowRight,
+  IconCards,
+  IconCheck,
+  IconCrown,
+  IconEye,
+  IconHourglass,
+  IconLogout,
+  IconPlayerPauseFilled,
+  IconRefresh,
+  IconShield,
+  IconSparkles,
+  IconSwords,
+  IconUserPlus,
+  IconX,
+  IconZoomIn,
+  IconZoomOut,
 } from '@tabler/icons-react';
 import { LESSONS } from '../store/tutorial';
 import { Title } from './Title';
@@ -22,6 +36,7 @@ import { Art, CardFace } from './CardFace';
 
 // head and shoulders, for the guide's rhombus
 const WUZU_FACE = { x: 0.48, y: 0.29, zoom: 1.8 };
+import { Copy } from './Copy';
 import { Chat, useUnread } from './Chat';
 import { PauseMenu } from './Pause';
 import { rich } from './marks';
@@ -336,12 +351,7 @@ export function Battle({ stage }: { stage: Stage }) {
             </p>
           ) : (
             <>
-              <div>
-                <div className="coins" title="Your fragments">
-                  <Fragment />
-                  <b key={me.coins}>{me.coins}</b>
-                </div>
-              </div>
+              <Wallet coins={me.coins} />
               <div>
                 <button className={`btn primary end ${spent ? 'done' : ''}`} disabled={!myTurn} onClick={endTurn}>
                   {state.active === 1 && state.phase === 'play' ? (
@@ -393,6 +403,31 @@ function Change({ mmr, delta, bot }: { mmr: number; delta: number; bot: boolean 
 const ENDINGS = { resign: 'resigned', left: 'left the match', timeout: 'ran out of time', draw: 'agreed to a draw' };
 
 /** The end of a match, laid over the board as the last blow left it. */
+/** Your fragments. When more come in, as they do at the start of your turn, the whole piece swells, a light
+ *  crosses it and the number gained floats up, so it is not missed. */
+function Wallet({ coins }: { coins: number }) {
+  const before = useRef(coins);
+  const [gain, setGain] = useState({ n: 0, times: 0 });
+  useEffect(() => {
+    const n = coins - before.current;
+    before.current = coins;
+    if (n > 0) setGain((g) => ({ n, times: g.times + 1 }));
+  }, [coins]);
+  return (
+    <div className="wallet">
+      <div key={gain.times} className={`coins ${gain.times ? 'gained' : ''}`} title="Your fragments">
+        <Fragment />
+        <b key={coins}>{coins}</b>
+      </div>
+      {gain.times > 0 && (
+        <em key={gain.times} className="got" aria-hidden>
+          +{gain.n}
+        </em>
+      )}
+    </div>
+  );
+}
+
 function Result() {
   const { shown, online, coach, gaveUp, again } = useBattle();
   if (coach)
@@ -455,9 +490,12 @@ function Result() {
         {(answer === 'offered' || answer === 'gone') && <p className="note">{answer === 'offered' ? `${rival} wants a rematch.` : `${rival} has left.`}</p>}
         <div className="row">
           {watching ? (
-            <button className="btn primary" onClick={leaveBattle}>
-              More matches
-            </button>
+            <>
+              <button className="btn primary" onClick={leaveBattle}>
+                More matches
+              </button>
+              {online && <Copy className="btn ghost" text={online.match} />}
+            </>
           ) : (
             <>
               {/* a computer is met once more, and no more */}
@@ -468,14 +506,15 @@ function Result() {
               )}
               {online && !online.bot && <AddFriend name={rival} />}
               <button
-                className="btn"
+                className="btn to-menu"
                 onClick={() => {
                   leaveBattle();
                   useApp.getState().go('menu');
                 }}
               >
-                Menu
+                <IconLogout /> Menu
               </button>
+              {online && <Copy className="btn ghost" text={online.match} />}
             </>
           )}
         </div>
