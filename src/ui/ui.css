@@ -1151,7 +1151,9 @@ ul { list-style: none; }
 .fx-field > span { font-size: 0.72rem; opacity: 0.65; }
 .fx-field > button { display: flex; align-items: center; gap: 10px; padding: 5px 12px 5px 5px; background: var(--control); border: 0; color: inherit; font: inherit; font-size: 0.82rem; text-align: left; cursor: pointer; transition: background 0.25s var(--ease); }
 .fx-field > button:hover { background: #463e63; }
-.fx-field img, .fx-field i { width: 40px; height: 40px; flex: none; background: #2a2538; }
+.fx-field .fx-anim { width: 56px; height: 56px; flex: none; }
+.fx-anim { display: block; background: #2a2538 no-repeat; }
+@keyframes fx-strip { from { background-position: 0 0; } to { background-position: 100% 0; } }
 .fx-picker { position: fixed; inset: 0; z-index: 90; display: grid; grid-template-columns: minmax(0, 1fr) clamp(260px, 30vw, 380px); grid-template-rows: auto minmax(0, 1fr); grid-template-areas: 'head head' 'list side'; gap: 12px 16px; padding: max(14px, env(safe-area-inset-top)) 16px max(14px, env(safe-area-inset-bottom)); background: var(--bar); animation: fade 0.3s var(--ease); }
 .fx-picker > header { grid-area: head; display: flex; align-items: center; gap: 14px; }
 .fx-picker h3 { font-family: var(--title); font-weight: 500; text-transform: uppercase; letter-spacing: 0.08em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -1165,7 +1167,7 @@ ul { list-style: none; }
 .fx-picker nav .pill { flex: none; }
 .fx-picker ul { flex: 1; min-height: 0; overflow: auto; list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 6px; align-content: start; }
 .fx-tile { display: flex; flex-direction: column; width: 100%; height: 100%; padding: 0; border: 0; background: var(--panel); color: inherit; font: inherit; cursor: pointer; transition: background 0.2s var(--ease); }
-.fx-tile img { width: 100%; aspect-ratio: 1; min-height: 0; object-fit: cover; background: #2a2538; }
+.fx-tile .fx-anim { width: 100%; aspect-ratio: 1; flex: none; }
 .fx-tile span { display: grid; place-items: center; min-height: 34px; font-size: 0.66rem; line-height: 1.25; padding: 3px 4px; overflow-wrap: anywhere; }
 .fx-tile.words { align-items: center; justify-content: center; font-size: 0.78rem; padding: 6px; }
 .fx-tile:hover { background: var(--control); }

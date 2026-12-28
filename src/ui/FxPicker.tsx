@@ -1,9 +1,27 @@
-/** Choosing a battle effect: the whole library as pictures, with the one in hand playing live. */
+/** Choosing a battle effect: the whole library as moving pictures, with the one in hand playing live. */
 import { IconCheck, IconX } from '@tabler/icons-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { FX, FX_GROUPS, NONE, resolveFx, thumb, type FxInfo } from '../data/fx';
+import { FX, FX_GROUPS, NONE, STRIP_FRAMES, resolveFx, strip, stripSeconds, type FxInfo } from '../data/fx';
 import { loadFx, loadRuntime, speedOf } from '../scene/vfx';
+
+/** A small picture of an effect playing over and over. Only the ones on screen are loaded. */
+function Moving({ info }: { info: FxInfo }) {
+  const box = useRef<HTMLElement>(null);
+  const [seen, setSeen] = useState(false);
+  useEffect(() => {
+    const watch = new IntersectionObserver(([entry]) => setSeen(entry.isIntersecting), { rootMargin: '80px' });
+    watch.observe(box.current!);
+    return () => watch.disconnect();
+  }, []);
+  return (
+    <i
+      ref={box}
+      className="fx-anim"
+      style={seen ? { backgroundImage: `url(${strip(info.id)})`, backgroundSize: `${STRIP_FRAMES * 100}% 100%`, animation: `fx-strip ${stripSeconds(info)}s steps(${STRIP_FRAMES}, jump-none) infinite` } : undefined}
+    />
+  );
+}
 
 /** One effect playing over and over, seen from about where the board camera stands. */
 function Preview({ info, light }: { info?: FxInfo; light: boolean }) {
@@ -139,8 +157,9 @@ function Picker({ title, value, auto, onChange, onClose }: PickerProps) {
         </nav>
         <ul>
           <li>
-            <button className={`fx-tile words ${pick === '' ? 'on' : ''}`} onClick={() => setPick('')} onDoubleClick={() => use('')}>
-              {auto.label}
+            <button className={`fx-tile ${pick === '' ? 'on' : ''}`} onClick={() => setPick('')} onDoubleClick={() => use('')}>
+              {FX[auto.id ?? ''] ? <Moving key={auto.id} info={FX[auto.id!]} /> : <i className="fx-anim" />}
+              <span>{auto.label}</span>
             </button>
           </li>
           <li>
@@ -151,7 +170,7 @@ function Picker({ title, value, auto, onChange, onClose }: PickerProps) {
           {found.map((f) => (
             <li key={f.id}>
               <button className={`fx-tile ${pick === f.id ? 'on' : ''}`} onClick={() => setPick(f.id)} onDoubleClick={() => use(f.id)} title={`${f.name} · ${f.pack}`}>
-                <img src={thumb(f.id)} alt="" loading="lazy" />
+                <Moving info={f} />
                 <span>{f.name}</span>
               </button>
             </li>
@@ -172,7 +191,7 @@ export function FxField({ label, value, auto, onChange }: Omit<PickerProps, 'tit
     <div className="fx-field">
       <span>{label}</span>
       <button type="button" onClick={() => setOpen(true)}>
-        {info ? <img src={thumb(info.id)} alt="" /> : <i />}
+        {info ? <Moving key={info.id} info={info} /> : <i className="fx-anim" />}
         {chosen}
       </button>
       {open && <Picker title={label} value={value} auto={auto} onChange={onChange} onClose={() => setOpen(false)} />}

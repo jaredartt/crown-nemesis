@@ -59,8 +59,8 @@ export function cleanConfig(raw: unknown): GameConfig {
     map: c.map === 'white' ? 'white' : 'classic',
     fx: Object.fromEntries(
       Object.entries(c.fx ?? {})
-        .filter(([k, v]) => /^[a-zA-Z]{1,20}$/.test(k) && typeof v === 'string' && /^[A-Za-z0-9_]{1,60}$/.test(v))
-        .slice(0, 40),
+        .filter(([k, v]) => /^[A-Za-z0-9:_-]{1,48}$/.test(k) && typeof v === 'string' && /^[A-Za-z0-9_]{1,60}$/.test(v))
+        .slice(0, 120),
     ),
     rewards: Array.isArray(c.rewards) ? [...byLevel].sort((a, b) => a[0] - b[0]).map(([level, crowns]) => ({ level, crowns })) : DEFAULT_CONFIG.rewards,
   };

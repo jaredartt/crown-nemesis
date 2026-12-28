@@ -2,11 +2,10 @@
 import * as THREE from 'three';
 import { sfx } from '../audio/audio';
 import { statusDef } from '../engine/query';
-import { DEFAULT_RULES } from '../engine/rules';
-import type { Ctx, GameEvent, GameState, Side, VfxName } from '../engine/types';
+import type { CardDef, Ctx, GameEvent, GameState, Side, VfxName } from '../engine/types';
 import { arrowGeometry } from './arrow';
 import { Torches } from './atmosphere';
-import { SLOTS, slotFx, type SlotKey } from '../data/fx';
+import { SLOTS, cardFx, slotFx, statusFx, type SlotKey } from '../data/fx';
 import { useApp } from '../store/app';
 import { Focus, FRONT_LAYER } from './focus';
 import { Glow } from './glow';
@@ -89,7 +88,7 @@ export class Stage {
   private map: MapStyle = 'classic';
   private sky: Sky;
   private fx!: Effects;
-  private casting?: VfxName; // the look chosen for the ability being played
+  private fallen = new Map<number, { card: CardDef; at: THREE.Vector3 }>(); // who just died, and where
   private flying = new Set<ReturnType<typeof makeFlyingCard>>(); // cards still in the air
   private observer: ResizeObserver;
   private frame = 0;
@@ -643,8 +642,8 @@ export class Stage {
     const choices = useApp.getState().config.fx;
     void this.fx.preload([
       ...SLOTS.map((s) => slotFx(choices, s.key)),
-      ...Object.values(this.ctx.lib).map((c) => c.ability?.vfx),
-      ...this.ctx.rules.statuses.map((s) => this.statusEffect(s.id)),
+      ...Object.values(this.ctx.lib).map((c) => cardFx(choices, c)),
+      ...this.ctx.rules.statuses.map((s) => statusFx(choices, s)),
     ]);
     return Promise.all(Object.values(this.ctx.lib).map((c) => loadImage(c.art.src)));
   }
@@ -878,8 +877,7 @@ export class Stage {
     sfx('summon');
     void this.fx.play(this.slot(e.side === 0 ? 'summon' : 'summonRival'), rest.clone().setY(0.06), { size: 1.7 });
     // a card whose passive is always on shows its own look as it arrives
-    const passive = token.card.ability;
-    if (passive?.when === 'aura' && passive.vfx) void this.fx.play(passive.vfx, this.over(token), { size: 1.45 });
+    if (token.card.ability?.when === 'aura') void this.fx.play(this.moveFx(token.card), this.over(token), { size: 1.45 });
     await this.tweens.run(0.22, (k) => token.group.scale.setScalar(1 + 0.12 * (1 - k)), easeBack);
   }
 
@@ -949,7 +947,7 @@ export class Stage {
     await this.fly(flying.mesh, { p: target.group.position.clone().setY(0.3), q: over.q, s: 0.1 }, 0.22, 0, easeIn);
     flying.dispose();
     sfx('magic');
-    void this.fx.play(card.ability?.vfx || this.slot('item'), this.over(target), { size: 1.8 });
+    void this.fx.play(this.moveFx(card) || this.slot('item'), this.over(target), { size: 1.8 });
   }
 
   private async move(uid: number, path: [number, number][]) {
@@ -986,25 +984,42 @@ export class Stage {
     return token.group.position.clone().add(new V(0, 0.25, 0)).lerp(this.rig.camera.position, 0.05);
   }
 
-  /** A status's own effect; saves made before effects existed fall back to the standard one. */
+  /** A card's own move: what its ability or passive looks like. */
+  private moveFx(card: CardDef) {
+    return cardFx(useApp.getState().config.fx, card);
+  }
+
+  /** How a status looks, the same whoever gave it. */
   private statusEffect(id: string): VfxName {
     const def = statusDef(this.ctx, id);
-    return def?.vfx ?? DEFAULT_RULES.statuses.find((s) => s.id === id)?.vfx ?? (def?.negative ? 'venom' : 'ring');
+    return def ? statusFx(useApp.getState().config.fx, def) : '';
   }
 
   private strikeEffect(token: Token, e: Extract<GameEvent, { type: 'hit' }>) {
-    const blow = e.kind === 'attack' || e.kind === 'counter';
-    const name = blow ? this.slot(e.kind === 'counter' ? 'counter' : 'attack') : e.status ? this.statusEffect(e.status) : (this.casting ?? this.slot('attack'));
+    const name = e.status ? this.statusEffect(e.status) : this.slot(e.kind === 'counter' ? 'counter' : 'attack');
     void this.fx.play(name, this.over(token), { size: 1.5 });
+    if (e.status || !e.amount) return;
+    // a status that changes what a blow does shows itself as the blow lands
+    for (const def of this.ctx.rules.statuses)
+      if ((def.bonusDamageTaken || def.damageTakenMultiplier !== 1) && token.info.statuses.some((s) => s.icon === def.icon))
+        void this.fx.play(this.statusEffect(def.id), this.over(token), { size: 1.2 });
   }
 
   private async ability(e: Extract<GameEvent, { type: 'ability' }>) {
     const source = this.tokens.get(e.uid);
-    if (!source) return;
-    const side = source.info.owner;
-    this.casting = source.card.ability?.vfx;
+    // a passive that answers its own death plays where the card stood
+    const gone = source ? undefined : this.fallen.get(e.uid);
+    const card = source?.card ?? gone?.card;
+    if (!card) return;
+    const side = source?.info.owner ?? this.tokens.get(e.targets[0])?.info.owner ?? 0;
     this.on.banner({ text: e.name, side, kind: 'ability' });
     sfx('magic');
+    const own = this.moveFx(card);
+    if (!source) {
+      void this.fx.play(own, gone!.at, { size: 1.9 });
+      await this.tweens.wait(0.5);
+      return;
+    }
     const at = source.group.position.clone();
     void this.fx.play(this.slot('ability'), at.clone().setY(0.06), { size: 1.6 });
     await this.tweens.run(0.34, (k) => {
@@ -1013,8 +1028,10 @@ export class Stage {
     });
     const others = e.targets.filter((t) => t !== e.uid).map((t) => this.tokens.get(t)).filter(Boolean) as Token[];
     await Promise.all(others.map((t) => this.fx.play(this.slot('link'), this.over(source), { to: this.over(t), size: 0.8, duration: 0.42 })));
-    // a chosen look plays on everything touched, even when the ability only moves or boosts it
-    if (this.casting) for (const t of others.length ? others : [source]) void this.fx.play(this.casting, this.over(t), { size: 1.5 });
+    if (!own) return;
+    // the card's own move first, then whatever it does to them (healing, poison and so on)
+    for (const t of others.length ? others : [source]) void this.fx.play(own, this.over(t), { size: 1.5 });
+    await this.tweens.wait(0.55);
   }
 
   /** The word and fireworks of a critical hit, over whoever took it. */
@@ -1058,7 +1075,7 @@ export class Stage {
     token.update({ life: e.life });
     this.popup(token.group.position, `+${e.amount}`, 'heal');
     sfx('heal');
-    void this.fx.play(this.casting ?? this.slot('heal'), this.over(token), { size: 1.25 });
+    void this.fx.play(this.slot('heal'), this.over(token), { size: 1.35 });
     await this.tweens.wait(0.22);
   }
 
@@ -1071,7 +1088,7 @@ export class Stage {
     if (!e.on) return;
     sfx(e.status === this.ctx.rules.guardStatus ? 'defend' : 'status');
     this.popup(token.group.position, def.name, 'word', def.color);
-    void this.fx.play(this.casting ?? this.statusEffect(e.status), this.over(token), { size: 1.45 });
+    void this.fx.play(this.statusEffect(e.status), this.over(token), { size: 1.45 });
     await this.tweens.wait(0.26);
   }
 
@@ -1081,6 +1098,7 @@ export class Stage {
     sfx('death');
     this.tokens.delete(uid);
     const at = token.group.position.clone();
+    this.fallen.set(uid, { card: token.card, at: this.over(token) });
     void this.fx.play(this.slot('death'), this.over(token), { size: 1.8, duration: 0.6 });
     const s = token.group.scale.x;
     await this.tweens.run(0.38, (k) => {
@@ -1265,7 +1283,7 @@ export class Stage {
 
   async play(events: GameEvent[], after: GameState) {
     const generation = this.generation;
-    this.casting = undefined;
+    this.fallen.clear();
     for (let i = 0; i < events.length && generation === this.generation; ) {
       const e = events[i];
       if (e.type === 'attack') {
@@ -1299,7 +1317,7 @@ export class Stage {
           const token = this.tokens.get(e.to);
           if (token) {
             this.popup(token.group.position, `${e.amount > 0 ? '+' : ''}${e.amount} ${e.stat}`, 'word', '#ffd874');
-            void this.fx.play(this.casting ?? this.slot(e.amount > 0 ? 'buff' : 'debuff'), this.over(token), { size: 1.2 });
+            void this.fx.play(this.slot(e.amount > 0 ? 'buff' : 'debuff'), this.over(token), { size: 1.2 });
           }
           await this.tweens.wait(0.25);
           break;

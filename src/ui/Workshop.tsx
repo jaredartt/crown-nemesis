@@ -7,7 +7,7 @@ import { DEFAULT_RULES } from '../engine/rules';
 import {
   type AbilityDef, type CardDef, type CardType, type Condition, type Crop, type Ctx, type Effect, type Keyword, type Rules, type StatusDef, type Trigger, type Who,
 } from '../engine/types';
-import { FX, NONE, SLOTS, type Slot } from '../data/fx';
+import { FX, NONE, SLOTS, cardDefault, cardKey, statusDefault, statusKey, type Slot } from '../data/fx';
 import { saveConfig, useNet } from '../net/client';
 import { DEFAULT_CONFIG, LIMITS, MAX_LEVEL, cleanConfig, type GameConfig, type Reward } from '../net/settings';
 import { isAdmin, libraryWith, useApp } from '../store/app';
@@ -392,7 +392,11 @@ function CardEditor({ card, ctx, onChange }: { card: CardDef; ctx: Ctx; onChange
                 <Stepper label="Range (0 = reach)" value={ab.radius} min={0} max={9} onChange={(radius) => setAb({ radius })} />
               )}
               {card.type !== 'item' && <Stepper label="Rest turns" value={ab.cooldown} min={0} max={9} onChange={(cooldown) => setAb({ cooldown })} />}
-              <FxField label="Effect" value={ab.vfx} auto={{ label: 'Automatic' }} onChange={(vfx) => setAb({ vfx })} />
+              <CardFx
+                label="Animation"
+                card={card}
+                onPicked={() => ab.vfx && setAb({ vfx: undefined })}
+              />
             </div>
             <Conditions ctx={ctx} list={ab.conditions} onChange={(conditions) => setAb({ conditions })} />
             <Effects ctx={ctx} list={ab.effects} item={card.type === 'item'} onChange={(effects) => setAb({ effects })} />
@@ -604,31 +608,81 @@ function BoardEditor() {
   );
 }
 
-/** What each moment of a match plays, for everyone. */
-function EffectsEditor() {
-  const config = useApp((s) => s.config);
-  const set = (key: string, value: string | undefined) => {
+/** One shared choice of animation, saved for everyone. */
+function useFxChoice(key: string) {
+  const value = useApp((s) => s.config.fx?.[key]);
+  const set = (next: string | undefined) => {
+    const config = useApp.getState().config;
     const fx = { ...config.fx };
-    if (value) fx[key] = value;
+    if (next) fx[key] = next;
     else delete fx[key];
     saveConfig(cleanConfig({ ...config, fx }));
   };
+  return [value, set] as const;
+}
+
+const usual = (id: string) => ({ label: FX[id] ? `Usual: ${FX[id].name}` : 'Nothing (usual)', id: id || undefined });
+
+/** "No effect" where nothing is the usual anyway is not a choice worth keeping. */
+const keep = (value: string | undefined, def: string) => (value === NONE && !def ? undefined : value);
+
+function SlotFx({ slot }: { slot: Slot }) {
+  const [value, set] = useFxChoice(slot.key);
+  return <FxField label={slot.label} value={value} auto={usual(slot.def)} onChange={(v) => set(keep(v, slot.def))} />;
+}
+
+function StatusFx({ label, status }: { label: string; status: StatusDef }) {
+  const [value, set] = useFxChoice(statusKey(status.id));
+  const def = statusDefault(status);
+  return <FxField label={label} value={value} auto={usual(def)} onChange={(v) => set(keep(v, def))} />;
+}
+
+function CardFx({ label, card, onPicked }: { label: string; card: CardDef; onPicked?: () => void }) {
+  const [value, set] = useFxChoice(cardKey(card.id));
+  const def = cardDefault(card);
+  return (
+    <FxField
+      label={label}
+      value={value}
+      auto={usual(def)}
+      onChange={(v) => {
+        set(keep(v, def));
+        onPicked?.();
+      }}
+    />
+  );
+}
+
+/** What everything in a match plays, for everyone. */
+function EffectsEditor() {
+  const config = useApp((s) => s.config);
+  const edits = useApp((s) => s.edits);
+  const rules = useApp((s) => s.rules);
+  const cards = Object.values(libraryWith(edits)).filter((c) => c.ability);
+  const group = (name: Slot['group']) => SLOTS.filter((s: Slot) => s.group === name).map((s: Slot) => <SlotFx key={s.key} slot={s} />);
   return (
     <div className="editor rules">
-      {[...new Set(SLOTS.map((s) => s.group))].map((group, i) => (
-        <Block key={group} title={group}>
-          {i === 0 && <Shared />}
-          <div className="fx-slots">
-            {SLOTS.filter((s: Slot) => s.group === group).map((s: Slot) => (
-              <FxField
-                key={s.key}
-                label={s.label}
-                value={config.fx?.[s.key]}
-                auto={{ label: s.def ? `Usual: ${FX[s.def].name}` : 'Nothing (usual)', id: s.def || undefined }}
-                onChange={(v) => set(s.key, v === NONE && !s.def ? undefined : v)}
-              />
-            ))}
-          </div>
+      <Block title="Healing and statuses">
+        <Shared />
+        <p className="shared">The same for everyone on the field, whoever causes it.</p>
+        <div className="fx-slots">
+          {group('Healing and stats')}
+          {rules.statuses.map((s) => (
+            <StatusFx key={s.id} label={s.name} status={s} />
+          ))}
+        </div>
+      </Block>
+      <Block title="Abilities and passives">
+        <p className="shared">Each card's own move. It plays first, then any healing or status it causes.</p>
+        <div className="fx-slots">
+          {cards.map((c) => (
+            <CardFx key={c.id} card={c} label={`${c.name} · ${c.ability!.name}`} />
+          ))}
+        </div>
+      </Block>
+      {(['Fighting', 'Arriving and moving', 'Every ability', 'The island'] as const).map((name) => (
+        <Block key={name} title={name}>
+          <div className="fx-slots">{group(name)}</div>
         </Block>
       ))}
       <div className="row">
@@ -723,7 +777,7 @@ function RulesEditor({ rules, onChange }: { rules: Rules; onChange: (r: Rules) =
               options={[['never', 'when cured'], ['ownerTurnStart', "at its owner's next turn"], ['ownerTurnEnd', "after its owner's turn"]]}
               onChange={(expires) => status(i, { expires })}
             />
-            <FxField label="Effect" value={s.vfx} auto={{ label: 'Automatic' }} onChange={(vfx) => status(i, { vfx })} />
+            <StatusFx label="Animation" status={s} />
           </div>
           <div className="steppers">
             <Stepper label="Damage each turn" value={s.turnStartDamage} min={0} max={995} step={STEP} onChange={(turnStartDamage) => status(i, { turnStartDamage })} />

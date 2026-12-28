@@ -10,6 +10,17 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.22',
+    date: '2026-12-28',
+    notes: [
+      'Every ability and passive has its own animation.',
+      'Healing and each status, such as poison, burn, broken, protected and stunned, always look the same, whoever causes them.',
+      'A card that is protected or broken shows it again when it is struck.',
+      'The animation picker now shows every animation moving.',
+      'Workshop → Effects holds all the choices in one place, and they apply to everyone.',
+    ],
+  },
+  {
     version: '0.21',
     date: '2026-12-28',
     notes: [

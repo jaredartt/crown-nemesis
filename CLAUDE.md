@@ -36,7 +36,7 @@ A change the owner asks for is meant to end up live. If this session works on a 
 - The battle log never lists card swaps.
 - No ability is hard-coded: everything about a card is data that the Workshop can edit.
 - Music, sounds, skies and effects are downloaded open-source CC0 assets, credited in the README.
-- Particle effects are only ever the Effekseer samples in `public/effects` (no home-made or other particles). The owner picks which plays when in Workshop → Effects, and per card ability, passive and status. They are loaded ahead, during the versus screen.
+- Particle effects are only ever the Effekseer samples in `public/effects` (no home-made or other particles). The owner picks which plays when in Workshop → Effects, and per card ability, passive and status. Healing and each status look the same whoever causes them; a card's own move plays first. They are loaded ahead, during the versus screen. The picker's moving previews are `public/effects/strips` (30 frames each).
 - Everything must work on an iPhone. Check layouts at 375×812 with touch in mind.
 
 ## Things to know

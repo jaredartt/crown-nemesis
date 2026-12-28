@@ -398,13 +398,15 @@ export class Hub extends DurableObject<Env> {
   }
 
   async webSocketMessage(ws: WebSocket, data: string | ArrayBuffer) {
-    if (typeof data !== 'string' || data.length > 4000) return;
+    if (typeof data !== 'string' || data.length > 16000) return;
     let msg: ClientMessage;
     try {
       msg = JSON.parse(data);
     } catch {
       return;
     }
+    // only the shared settings, with their list of animations, are ever this long
+    if (data.length > 4000 && msg.t !== 'config') return;
     const seat = this.seat(ws);
 
     if (msg.t === 'hello') {
