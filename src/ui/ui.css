@@ -95,7 +95,7 @@ svg { width: 1.1em; height: 1.1em; flex: none; }
 
 /* ───────── menu: the logo and your profile along the top, the buttons along the bottom */
 .menu {
-  --pad: clamp(18px, 5vmin, 56px); --side: clamp(20px, 5.5vw, 96px); --row: 46px;
+  --pad: clamp(18px, 5vmin, 56px); --side: clamp(20px, 5.5vw, 96px); --row: 46px; --logo: clamp(2.3rem, min(7vw, 9vh), 5rem);
   position: fixed; inset: 0; background: linear-gradient(90deg, rgba(14, 10, 24, 0.82) 0%, rgba(14, 10, 24, 0.45) 36%, transparent 62%);
   pointer-events: none; animation: fade 0.9s var(--ease);
 }
@@ -134,9 +134,10 @@ svg { width: 1.1em; height: 1.1em; flex: none; }
 /* their slanted sides stand as far apart as the long buttons do: the lean is taken back out */
 .menu .corner .btn + .btn { margin-left: calc(9.5px - var(--rhomb-x)); }
 .menu .corner svg { width: 24px; height: 24px; }
-/* you, top right, on the same line as the top of the logo */
+/* you, top right: its top edge level with the top of the capitals in the logo's name (0.98em of margin
+   above the name, and the letters start a little below their line) */
 .me-card {
-  right: var(--side); top: var(--pad); display: flex; align-items: center; gap: 14px; width: min(340px, calc(100vw - 40px)); padding: 12px 28px 12px 22px;
+  right: var(--side); top: calc(var(--pad) + var(--logo) * 1.075); display: flex; align-items: center; gap: 14px; width: min(340px, calc(100vw - 40px)); padding: 12px 28px 12px 22px;
   text-align: left; color: var(--white); background: var(--bar);
   clip-path: polygon(18px 0, 100% 0, calc(100% - 18px) 100%, 0 100%); transition: transform 0.35s var(--ease), filter 0.25s;
 }
@@ -151,7 +152,7 @@ svg { width: 1.1em; height: 1.1em; flex: none; }
 .me-card .xp i { display: block; height: 100%; background: var(--blue); transition: width 0.5s var(--ease); }
 .me-card small.lv { display: flex; justify-content: space-between; gap: 8px; }
 /* the logo: the crest stands behind the name at twice its height, and needs that much room above it */
-.menu .brand { position: relative; isolation: isolate; display: flex; align-items: flex-end; gap: 4px; margin-top: 0.98em; font-size: clamp(2.3rem, min(7vw, 9vh), 5rem); }
+.menu .brand { position: relative; isolation: isolate; display: flex; align-items: flex-end; gap: 4px; margin-top: 0.98em; font-size: var(--logo); }
 .menu .name { position: relative; }
 /* centred on the two words (the blue stroke under them, 16px with its gap, is left out of the sum) */
 .menu .crest-mark { position: absolute; z-index: -1; width: 4em; height: 4em; left: 50%; top: calc(50% - 8px); translate: -50% -50%; color: var(--white); opacity: 0.2; pointer-events: none; }
@@ -1138,8 +1139,8 @@ ul { list-style: none; }
 
 /* short screens (small phones with the browser bars showing): everything closer together */
 @media (max-height: 640px) {
-  .menu { --row: 41px; --pad: 14px; }
-  .menu h1, .menu .brand { font-size: 2rem; }
+  .menu { --row: 41px; --pad: 14px; --logo: 2rem; }
+  .menu h1 { font-size: 1em; }
   .menu h1 span::after { height: 4px; margin-top: 6px; }
   .menu .version { margin-bottom: 7px; }
   .menu .title p { margin-top: 6px; min-height: 1.45em; }
