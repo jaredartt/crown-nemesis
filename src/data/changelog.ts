@@ -10,6 +10,17 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.25',
+    date: '2026-12-28',
+    notes: [
+      'A new loading screen: lines of the crest climb the screen as the game arrives, and it stays on while updating.',
+      'The crest stands in white behind the name on the menu.',
+      'Five songs for the menu and five for battle, a different one each visit, with arrows to choose and the name of each.',
+      'Board colours are softer, plain whole squares that appear and vanish at once, and pointing at a card shows the same as clicking it.',
+      'The white board has a banner at each corner, grass in the wind and a few drifting leaves.',
+    ],
+  },
+  {
     version: '0.24',
     date: '2026-12-28',
     notes: [

@@ -15,9 +15,208 @@
     <!-- for browsers that will not take an SVG icon -->
     <link rel="alternate icon" href="favicon-48.png" sizes="48x48" type="image/png" />
     <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+    <!-- the loading screen is plain markup, so it is up and moving before the game itself has arrived -->
+    <link rel="preload" href="fonts/cinzel-500.woff2" as="font" type="font/woff2" crossorigin />
+    <style>
+      @font-face { font-family: 'BootTitle'; src: url('fonts/cinzel-500.woff2') format('woff2'); font-display: block; }
+      @font-face { font-family: 'BootText'; src: url('fonts/lexend-400.woff2') format('woff2'); font-display: swap; }
+      html, body { background: #0f0b1a; }
+      #boot { position: fixed; inset: 0; z-index: 100; overflow: hidden; background: #0f0b1a; color: #fff; transition: opacity 0.55s cubic-bezier(0.22, 0.7, 0.25, 1); --dur: 0.9s; }
+      #boot.gone { opacity: 0; pointer-events: none; }
+      #boot[hidden] { display: none; }
+      #boot i { font-style: normal; }
+      /* the crest repeated edge to edge makes one continuous lattice; every layer is cut from the same one */
+      #boot .lit { position: absolute; inset: 0; -webkit-mask-image: var(--lattice); mask-image: var(--lattice); -webkit-mask-size: var(--tile) var(--tile); mask-size: var(--tile) var(--tile); -webkit-mask-position: var(--at); mask-position: var(--at); }
+      #boot .ghost { background: rgba(255, 255, 255, 0.055); }
+      #boot .still { background: rgba(206, 214, 255, 0.27); }
+      /* the colours of the crest itself, met in order on the way up */
+      #boot .hot { background: linear-gradient(#3e6af5 4%, #5e46e0 30%, #a43597 46%, #d7345f 60%, #eb434a 74%, #f4583d 92%); }
+      #boot .lane { position: absolute; top: 0; bottom: 0; overflow: hidden; }
+      #boot .rise, #boot .keep, #boot .head { position: absolute; left: 0; right: 0; top: 0; }
+      /* each line thins out towards its tip */
+      #boot .rise { height: calc(100% + 170px); overflow: hidden; -webkit-mask-image: linear-gradient(transparent, rgba(0, 0, 0, 0.75) 60px, #000 170px); mask-image: linear-gradient(transparent, rgba(0, 0, 0, 0.75) 60px, #000 170px); }
+      #boot .keep { height: var(--h); }
+      #boot .rise, #boot .keep { transition: transform var(--dur) cubic-bezier(0.22, 0.7, 0.25, 1); will-change: transform; }
+      #boot .head { height: 34%; overflow: hidden; -webkit-mask-image: linear-gradient(#000 26%, rgba(0, 0, 0, 0.55) 55%, transparent); mask-image: linear-gradient(#000 26%, rgba(0, 0, 0, 0.55) 55%, transparent); animation: boot-breathe 1.5s ease-in-out infinite alternate; }
+      @keyframes boot-breathe { from { opacity: 0.7; } to { opacity: 1; } }
+      #boot .flash { opacity: 0; transition: opacity 0.45s cubic-bezier(0.22, 0.7, 0.25, 1); }
+      #boot.full .flash { opacity: 0.75; }
+      #boot .veil { position: absolute; left: 50%; top: 50%; translate: -50% -50%; width: min(820px, 150vw); height: min(520px, 90vh); background: radial-gradient(closest-side, rgba(15, 11, 26, 0.96) 30%, rgba(15, 11, 26, 0.78) 58%, transparent); }
+      #boot .words { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; text-align: center; }
+      #boot .words svg { position: absolute; left: 50%; top: 50%; translate: -50% -50%; width: min(78vw, 360px); height: auto; fill: #fff; opacity: 0.2; }
+      #boot h1 { position: relative; margin: 0; padding-left: 0.16em; font: 500 clamp(1.7rem, 7vw, 3.4rem) / 1.1 'BootTitle', serif; letter-spacing: 0.16em; text-transform: uppercase; white-space: nowrap; }
+      #boot p { position: relative; margin: 0; padding: 0 20px; font: 400 0.76rem / 1.5 'BootText', system-ui, sans-serif; letter-spacing: 0.34em; text-transform: uppercase; color: rgba(255, 255, 255, 0.66); }
+      #boot p i { animation: boot-dot 1.2s ease-in-out infinite; }
+      #boot p i:nth-child(2) { animation-delay: 0.18s; }
+      #boot p i:nth-child(3) { animation-delay: 0.36s; }
+      @keyframes boot-dot { 0%, 70%, 100% { opacity: 0.2; } 35% { opacity: 1; } }
+      #boot.failed p { letter-spacing: 0.02em; text-transform: none; font-size: 0.9rem; }
+    </style>
   </head>
   <body>
     <div id="root"></div>
+    <div id="boot" role="status">
+      <div class="weave"></div>
+      <div class="veil"></div>
+      <div class="words">
+        <svg viewBox="3 3 94 94" aria-hidden="true"><path d="M26.5 73.5 50 50l11.75 11.75L73.5 50 50 26.5 14.75 61.75 3 50 50 3l47 47-47 47Z" /></svg>
+        <h1>Crown Nemesis</h1>
+        <p></p>
+      </div>
+    </div>
+    <script>
+      // Lines of the crest climb the screen as the game arrives. Only transforms move, so it stays
+      // smooth while the game is being read; the app reports how far along it is through __boot.
+      (function () {
+        var el = document.getElementById('boot');
+        var weave = el.querySelector('.weave');
+        var text = el.querySelector('p');
+        var SPREAD = 0.26; // how far apart, in screens, the quickest and slowest line may be
+        var CREST = 'M26.5 73.5 50 50l11.75 11.75L73.5 50 50 26.5 14.75 61.75 3 50 50 3l47 47-47 47Z';
+        var lanes = [];
+        var shown = 0;
+        var height = 0;
+
+        function lattice(tile) {
+          var copies = [[0, 0], [-47, -47], [47, -47], [-47, 47], [47, 47]].map(function (c) {
+            return '<path transform="translate(' + c + ')" d="' + CREST + '"/>';
+          }).join('');
+          var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + tile + '" height="' + tile + '" viewBox="3 3 94 94"><g fill="#000" fill-opacity=".12" stroke="#000" stroke-width="' + (1.25 * 94) / tile + '">' + copies + '</g></svg>';
+          return 'url("data:image/svg+xml,' + encodeURIComponent(svg) + '")';
+        }
+
+        function box(parent, name) {
+          var node = parent.appendChild(document.createElement('div'));
+          node.className = name;
+          return node;
+        }
+        function lit(parent, name, at) {
+          var node = parent.appendChild(document.createElement('i'));
+          node.className = 'lit ' + name;
+          if (at) node.style.setProperty('--at', at);
+          return node;
+        }
+
+        function build() {
+          var width = window.innerWidth;
+          height = el.clientHeight || window.innerHeight;
+          var tile = width < 600 ? 96 : 128;
+          var wide = tile / 4; // a quarter of the crest to each line
+          var x0 = width / 2 - tile / 2;
+          var y0 = height / 2 - tile / 2;
+          el.style.setProperty('--lattice', lattice(tile));
+          el.style.setProperty('--tile', tile + 'px');
+          el.style.setProperty('--h', height + 'px');
+          el.style.setProperty('--at', x0 + 'px ' + y0 + 'px');
+          weave.textContent = '';
+          lanes = [];
+          lit(weave, 'ghost');
+          var first = (width / 2) % wide - wide;
+          for (var i = 0, x = first; x < width; x += wide, i++) {
+            var lane = box(weave, 'lane');
+            lane.style.left = x + 'px';
+            lane.style.width = wide + 0.5 + 'px';
+            var at = x0 - x + 'px ' + y0 + 'px';
+            var rise = box(lane, 'rise');
+            var keep = box(rise, 'keep');
+            lit(keep, 'still', at);
+            var head = box(box(rise, 'head'), 'keep');
+            lit(head, 'hot', at);
+            var n = Math.sin((i + 1) * 12.9898) * 43758.5453;
+            lanes.push({ rise: rise, keeps: [keep, head], lag: n - Math.floor(n) });
+          }
+          lit(weave, 'hot flash');
+          place();
+        }
+
+        function place() {
+          lanes.forEach(function (l) {
+            var k = Math.max(0, Math.min(1, shown * (1 + SPREAD) - l.lag * SPREAD));
+            var off = (1 - k) * (height + 170) - 170;
+            l.rise.style.transform = 'translate3d(0,' + off + 'px,0)';
+            l.keeps.forEach(function (keep) {
+              keep.style.transform = 'translate3d(0,' + -off + 'px,0)';
+            });
+          });
+        }
+
+        function move(to, seconds) {
+          el.style.setProperty('--dur', seconds + 's');
+          void el.offsetWidth; // so that the change is animated from where the lines are now
+          shown = to;
+          place();
+        }
+
+        function say(word) {
+          text.textContent = word;
+          for (var i = 0; i < 3; i++) text.appendChild(document.createElement('i')).textContent = '.';
+        }
+
+        var timer = 0;
+        var updating = 0;
+        try {
+          updating = Number(sessionStorage.getItem('cn-updating')) || 0;
+        } catch (e) {}
+        say(updating ? 'Updating' : 'Loading');
+        build();
+        if (updating) move(updating, 0); // carry on from where the old page left the lines
+        move(updating ? 0.45 : 0.36, 9);
+        window.addEventListener('resize', function () {
+          if (!el.hidden && (window.innerWidth !== weave.clientWidth || el.clientHeight !== height)) {
+            el.style.setProperty('--dur', '0s');
+            build();
+          }
+        });
+
+        window.__boot = {
+          /** How much of the game is here, 0 to 1. The lines never go back down. */
+          progress: function (p) {
+            var to = 0.1 + 0.88 * Math.max(0, Math.min(1, p));
+            if (to > shown + 0.005) move(to, 0.9);
+          },
+          /** Fills the screen; resolves when it is full, then fades away by itself. */
+          done: function () {
+            try {
+              sessionStorage.removeItem('cn-updating');
+            } catch (e) {}
+            move(1.0, 0.85);
+            return new Promise(function (resolve) {
+              setTimeout(function () {
+                el.classList.add('full');
+              }, 750);
+              setTimeout(function () {
+                resolve();
+                setTimeout(function () {
+                  el.classList.add('gone');
+                }, 120);
+                timer = setTimeout(function () {
+                  el.hidden = true;
+                  weave.textContent = '';
+                }, 800);
+              }, 1150);
+            });
+          },
+          /** Brings the screen back while the newer game is fetched. */
+          update: function () {
+            clearTimeout(timer);
+            el.hidden = false;
+            el.classList.remove('full', 'gone', 'failed');
+            say('Updating');
+            shown = 0;
+            el.style.setProperty('--dur', '0s');
+            build();
+            move(0.22, 0.8);
+            try {
+              sessionStorage.setItem('cn-updating', '0.22');
+            } catch (e) {}
+          },
+          fail: function (message) {
+            el.classList.add('failed');
+            text.textContent = message;
+          },
+        };
+      })();
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

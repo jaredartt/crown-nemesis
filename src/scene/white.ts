@@ -1,12 +1,13 @@
 /**
  * The white map: the same floating island and the same falling water, carved down to plain white
- * shapes. Rhombuses everywhere the other map has wood, leaves and banners.
+ * shapes. Rhombuses where the other map has wood; its banners, grass and drifting leaves are here too.
  */
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { glowTexture } from './atmosphere';
 import { glowing, shading } from './glow';
-import { falls, outline, rim, slab, type Island } from './island';
+import { banner, falls, outline, rim, slab, type Island } from './island';
+import { grass, leaves } from './meadow';
 import { TILE } from './meshes';
 import { boulder, porcelain, STONE } from './porcelain';
 import { dice } from './random';
@@ -94,24 +95,16 @@ export function buildWhiteIsland(width: number, height: number, seed: number, sn
       moving.push((t) => (gem.position.y = 0.16 + Math.sin(t * 1.3 + sx + sz * 2) * 0.025));
     }
 
-  // ───── a slim post at each corner of the field, in the colour of its side
+  // ───── a banner at each corner, where the other map has its own: yours at the near end, the
+  // rival's at the far one, so that every side of the board shows one of each
 
   const poles: THREE.Vector3[] = [];
   for (const sx of [-1, 1])
     for (const sz of [-1, 1]) {
       const x = sx * (bw + flank);
       const z = sz * (snug ? bh + 0.5 : bh);
+      group.add(banner(x, z, sz > 0 ? '#3f6fc4' : '#a94f5c', false));
       poles.push(new THREE.Vector3(x, 1.39, z));
-      add(new THREE.CylinderGeometry(0.16, 0.2, 0.1, 4), facet, x, GROUND + 0.05, z);
-      add(new THREE.CylinderGeometry(0.028, 0.085, 1.25, 4), facet, x, GROUND + 0.72, z);
-      const gem = lamp(sz > 0 ? NEAR : FAR, 0.95, rhombus, x, 1.33, z);
-      gem.scale.set(0.12, 0.2, 0.12);
-      const halo = add(new THREE.TorusGeometry(0.21, 0.008, 6, 48), white, x, 1.33, z);
-      moving.push((t) => {
-        gem.position.y = halo.position.y = 1.33 + Math.sin(t * 0.9 + sx * 2 + sz) * 0.05;
-        gem.rotation.y = t * 0.5;
-        halo.rotation.set(Math.PI / 2 + Math.sin(t * 0.7 + sx) * 0.35, Math.cos(t * 0.5 + sz) * 0.35, 0);
-      });
     }
 
   // ───── water, falling exactly where it does on the other map
@@ -178,6 +171,25 @@ export function buildWhiteIsland(width: number, height: number, seed: number, sn
     pebble(x, z, rand.range(0.1, 0.24));
     for (let i = 0; i < 2; i++) pebble(x + rand.range(-0.25, 0.25), z + rand.range(-0.05, 0.25), rand.range(0.04, 0.09));
   });
+
+  // ───── grass in clumps wherever there is room, and leaves on the wind
+
+  const tufts: Parameters<typeof grass>[0] = [];
+  const clumps = Math.round(95 * size);
+  for (let tries = 0, done = 0; done < clumps && tries < clumps * 30; tries++) {
+    const x = rand.range(-hw, hw);
+    const z = rand.range(-hd, hd);
+    if (!inside(x, z) || onDais(x, z, 0.34) || stay.some((s) => Math.hypot(x - s.x, z - s.z) < s.r * 0.75)) continue;
+    done++;
+    for (let i = Math.floor(rand.range(3, 7)); i > 0; i--) {
+      const at = { x: x + rand.range(-0.16, 0.16), z: z + rand.range(-0.13, 0.13) };
+      if (inside(at.x, at.z) && !onDais(at.x, at.z, 0.26)) tufts.push({ ...at, y: GROUND - 0.01, tall: rand.range(0.15, 0.3), turn: rand.range(0, 6.3) });
+    }
+  }
+  group.add(grass(tufts, rand));
+  const drift = leaves(snug ? 22 : 34, hw, hd, GROUND + 0.05, { w: bw, h: bh }, rand);
+  group.add(drift.mesh);
+  moving.push(drift.update);
 
   // ───── two islets adrift behind, each pouring its own stream away
 

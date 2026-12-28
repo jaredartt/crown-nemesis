@@ -92,22 +92,21 @@ const paintCursor = (canvas: HTMLCanvasElement) => {
 export type MarkKind = 'move' | 'foe' | 'attack' | 'reach' | 'heal' | 'summon' | 'danger' | 'selected';
 export const MARKS: Record<MarkKind, { color: string; opacity: number }> = {
   // as in Fire Emblem: blue where a card can walk, red where it can strike, for either side
-  move: { color: '#1f6bff', opacity: 0.98 },
-  foe: { color: '#1f6bff', opacity: 0.82 },
-  attack: { color: '#f5102f', opacity: 1 },
-  reach: { color: '#ff1f40', opacity: 0.9 },
-  heal: { color: '#3ee0a0', opacity: 0.66 },
-  summon: { color: '#ffffff', opacity: 0.6 },
-  danger: { color: '#a1348f', opacity: 0.42 },
-  selected: { color: '#ffd874', opacity: 0.62 },
+  move: { color: '#1f6bff', opacity: 0.56 },
+  foe: { color: '#1f6bff', opacity: 0.46 },
+  attack: { color: '#f5102f', opacity: 0.62 },
+  reach: { color: '#ff1f40', opacity: 0.46 },
+  heal: { color: '#3ee0a0', opacity: 0.56 },
+  summon: { color: '#ffffff', opacity: 0.55 },
+  danger: { color: '#a1348f', opacity: 0.38 },
+  selected: { color: '#ffd874', opacity: 0.55 },
 };
 /** On the white board, white and pale marks would vanish, so these are deeper. */
 export const WHITE_MARKS: typeof MARKS = {
   ...MARKS,
-  reach: { color: '#ff1f40', opacity: 0.9 },
-  summon: { color: '#4a5da8', opacity: 0.6 },
-  heal: { color: '#12b877', opacity: 0.66 },
-  selected: { color: '#f2ae1c', opacity: 0.66 },
+  summon: { color: '#4a5da8', opacity: 0.5 },
+  heal: { color: '#12b877', opacity: 0.56 },
+  selected: { color: '#f2ae1c', opacity: 0.56 },
 };
 
 let markTex: THREE.Texture | null = null;

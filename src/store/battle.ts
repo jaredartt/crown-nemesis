@@ -1293,12 +1293,9 @@ export function refresh() {
     }
     stage.focusOn(fight);
   }
-  // squares: the card you clicked, or the order you are giving. Diamonds: the card you are pointing at.
+  // the squares of the card you are pointing at; otherwise of the one you clicked, or of the order you are giving
   const marks = new Map<string, MarkKind>();
-  const pointed = new Map<string, MarkKind>();
   let path: [number, number][] | null = null;
-  let from: Tile | null = null; // the card the squares spread out from
-  let pointedFrom: Tile | null = null;
   const mark = (x: number, y: number, kind: MarkKind) => marks.set(`${x},${y}`, kind);
   const tileMarks = (tiles: [number, number][], kind: MarkKind) => tiles.forEach(([x, y]) => mark(x, y, kind));
 
@@ -1315,7 +1312,6 @@ export function refresh() {
     } else if (state.phase === 'play' && sel?.kind === 'unit' && unitById(state, sel.uid)) {
       const real = unitById(state, sel.uid)!;
       const { state: s, unit } = standing(sel);
-      from = sel.mode === 'move' ? real : sel.to;
       if (sel.mode === 'move') {
         const moves = real.moved ? [`${real.x},${real.y}`] : [...reachable(ctx, state, real).keys()];
         const reach = stat(ctx, state, real, 'reach');
@@ -1355,32 +1351,25 @@ export function refresh() {
         }
       }
     } else if (state.phase === 'play' && kept) {
-      from = kept;
       for (const [key, kind] of area(ctx, state, kept)) marks.set(key, kind);
     } else if (state.phase === 'play' && useApp.getState().danger) {
       for (const key of threatTiles(ctx, state, 1)) marks.set(key, 'danger');
     }
 
-    // pointing at another card adds its tiles to whatever is already marked
+    // pointing at another card shows its squares just as clicking it would. A card you are about to
+    // act on keeps your own squares up, so the order in hand never vanishes under your finger.
     const under = !drag && hover ? unitAt(state, hover.x, hover.y) : undefined;
-    if (under && under.uid !== (sel?.kind === 'unit' ? sel.uid : kept?.uid)) {
-      const alone = !marks.size;
-      if (alone) from = under;
-      else pointedFrom = under;
-      const own = sel?.kind === 'unit' ? sel.to : kept;
-      for (const [key, kind] of area(ctx, state, under)) {
-        const [x, y] = key.split(',').map(Number);
-        if (alone) marks.set(key, kind);
-        else if (!unitAt(state, x, y)) pointed.set(key, kind);
-        // a diamond would hide under a card, so those tiles change colour instead
-        else if ((x === under.x && y === under.y) || (kind === 'attack' && !(own && own.x === x && own.y === y))) marks.set(key, kind);
-      }
+    const aimedAt = under && ['attack', 'heal', 'selected'].includes(marks.get(`${under.x},${under.y}`) ?? '');
+    if (under && !aimedAt && under.uid !== (sel?.kind === 'unit' ? sel.uid : kept?.uid)) {
+      marks.clear();
+      path = null;
+      for (const [key, kind] of area(ctx, state, under)) marks.set(key, kind);
     }
   }
   const { coach } = get();
   const point = coach && !busy ? LESSONS[coach.step].tile : undefined;
-  if (point) pointed.set(`${point[0]},${point[1]}`, 'summon');
-  stage.setMarks(marks, pointed, from, pointedFrom);
+  if (point) marks.set(`${point[0]},${point[1]}`, 'summon');
+  stage.setMarks(marks);
   stage.setPath(path);
   // the cursor rests on the chosen target, or else on the card you are commanding, until you point somewhere else
   const commanded = !busy && sel?.kind === 'unit' ? sel : null;

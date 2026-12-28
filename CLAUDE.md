@@ -23,7 +23,7 @@ A change the owner asks for is meant to end up live. If this session works on a 
 ## What the owner wants
 
 - Every published change gets a version: add the next 0.x entry at the top of `src/data/changelog.ts`, in plain words. Settings shows it under Updates. No 1.0 until the owner says the game is finished.
-- There are two maps, the island (`island.ts`) and the all-white one (`white.ts`), chosen in Workshop → Board for everyone. A change to the board or the scenery has to work on both.
+- There are two maps, the island (`island.ts`) and the all-white one (`white.ts`), chosen in Workshop → Board for everyone. A change to the board or the scenery has to work on both. Both have one banner at each corner (yours near, the rival's far); only the island's carry torches. The white map's grass and drifting leaves (`meadow.ts`) are scenery, not particle effects.
 - Minimalist, professional, competitive look. Smooth ease-out motion. 2D cards standing in a 3D world.
 - White and near-black with a blue accent, rhomboid shapes. Titles in Cinzel 500, text in Lexend 400, Tabler icons.
 - Low-poly scenery, not smoothed high-poly.
@@ -31,11 +31,13 @@ A change the owner asks for is meant to end up live. If this session works on a 
 - Cards on the board are a little smaller than their tile, with a soft shadow round the edges and no outline. The drawings keep their true colours: never light or shade the art itself (normal maps were tried in 0.19 and the owner hated it).
 - Health bars on the board show no numbers.
 - With a finger, a card opens only while it is pressed and held; a tap just selects it.
-- Clicking a card on the board keeps its move and reach marked; pointing at another adds its tiles as diamonds on top.
+- Clicking a card on the board keeps its move and reach marked; pointing at another shows that card's tiles the same way, as whole squares. No diamonds on tiles, and the tile colours never animate: they appear and vanish at once.
 - Announcements go in the middle of the screen. The rival sits along the top, the player along the bottom.
 - The battle log never lists card swaps.
 - No ability is hard-coded: everything about a card is data that the Workshop can edit.
 - Music, sounds, skies and effects are downloaded open-source CC0 assets, credited in the README.
+- The songs are listed in `src/data/music.ts` (menu and battle, in arrow order), with the title and author the player sees. A new one needs a `gain` so it is as loud as the rest.
+- The loading screen is plain markup and CSS in `index.html` (so it shows before the game arrives, and again while updating): the crest tiled into a lattice that fills from the bottom. It is the only loading bar; only transforms and opacity move.
 - Particle effects are only ever the Effekseer samples in `public/effects` (no home-made or other particles). The owner picks which plays when in Workshop → Effects, and per card ability, passive and status. Healing and each status look the same whoever causes them; a card's own move plays first. They are loaded ahead, during the versus screen. The picker's moving previews are `public/effects/strips` (30 frames each).
 - Everything must work on an iPhone. Check layouts at 375×812 with touch in mind.
 

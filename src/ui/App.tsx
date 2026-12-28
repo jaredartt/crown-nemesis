@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { boot } from '../boot';
 import { preloadIcons, loadImage } from '../scene/textures';
 import { Stage } from '../scene/stage';
 import { currentCtx, useApp } from '../store/app';
@@ -11,6 +12,7 @@ import { Battle } from './Battle';
 import { DeckBuilder } from './DeckBuilder';
 import { STATUS_ICONS } from './icons';
 import { Menu } from './Menu';
+import { MusicToast } from './Music';
 import { Notices } from './Notices';
 import { Season } from './Season';
 import { Shop } from './Shop';
@@ -26,8 +28,6 @@ export function App() {
   const { settingsOpen, tutorialOpen, accountOpen, avatarOpen } = useApp();
   const host = useRef<HTMLDivElement>(null);
   const [stage, setStage] = useState<Stage | null>(null);
-  const [progress, setProgress] = useState(0);
-  const [failed, setFailed] = useState<string | null>(null);
 
   const fancy = useApp((s) => s.fancy);
   useEffect(() => stage?.setFancy(fancy), [stage, fancy]);
@@ -77,7 +77,7 @@ export function App() {
       try {
         created = new Stage(host.current!);
       } catch {
-        return setFailed('This game needs WebGL, and your browser could not start it.');
+        return boot.fail('This game needs WebGL, and your browser could not start it.');
       }
       const ctx = currentCtx();
       created.ctx = ctx;
@@ -87,7 +87,8 @@ export function App() {
       let model = 0;
       let images = 0;
       let rest = 0;
-      const report = () => live && setProgress(model * 0.4 + (images / art.length) * 0.55 + rest);
+      let failed = false;
+      const report = () => live && boot.progress(model * 0.4 + (images / art.length) * 0.55 + rest);
       await Promise.all([
         created.load((k) => {
           model = k;
@@ -107,11 +108,13 @@ export function App() {
           rest = 0.05;
           report();
         }),
-      ]).catch(() => live && setFailed('Something did not load. Reload the page to try again.'));
-      if (!live) return;
+      ]).catch(() => {
+        failed = true;
+        if (live) boot.fail('Something did not load. Reload the page to try again.');
+      });
+      if (!live || failed) return;
       setStage(created);
-      setProgress(1);
-      setTimeout(() => {
+      void boot.done().then(() => {
         if (!live) return;
         const back = takeReturn(); // sent back by Google or Discord
         const { player, welcomed } = useApp.getState();
@@ -120,7 +123,7 @@ export function App() {
         useApp.getState().go(back ? 'ranked' : 'menu');
         if (back) void finishSignIn(back);
         else if (hasSession()) connect(); // a match left running is picked up again
-      }, 350);
+      });
     })();
     return () => {
       live = false;
@@ -131,7 +134,6 @@ export function App() {
   return (
     <>
       <div ref={host} className={`stage on-${screen}`} />
-      {screen === 'loading' && <Loading progress={progress} failed={failed} />}
       {screen === 'menu' && <Menu />}
       {screen === 'battle' && stage && <Battle stage={stage} />}
       {screen === 'decks' && <DeckBuilder />}
@@ -145,25 +147,9 @@ export function App() {
       {settingsOpen && <Settings />}
       {screen === 'menu' && accountOpen && <Account />}
       {avatarOpen && <AvatarPicker />}
+      <MusicToast />
       <Notices />
       <Update />
     </>
-  );
-}
-
-function Loading({ progress, failed }: { progress: number; failed: string | null }) {
-  const percent = Math.round(Math.min(1, progress) * 100);
-  return (
-    <div className="loading">
-      <div className="emblem">
-        <i />
-        <i />
-      </div>
-      <h1>Crown Nemesis</h1>
-      <div className="progress" role="progressbar" aria-valuenow={percent}>
-        <div style={{ width: `${percent}%` }} />
-      </div>
-      <p>{failed ?? `${percent}%`}</p>
-    </div>
   );
 }

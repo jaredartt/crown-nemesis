@@ -95,15 +95,17 @@ export function rim(edge: THREE.Vector2[], angle: number) {
   return { point: edge[i].clone(), out };
 }
 
-function banner(x: number, z: number, colour: string) {
+/** A pole with its cloth. `bowl` is the dish on top that the fire burns in. */
+export function banner(x: number, z: number, colour: string, bowl = true) {
   const group = new THREE.Group();
   const wood = solid('#4a3c48', 'bark');
   group.add(
     mesh(new THREE.CylinderGeometry(0.045, 0.045, 1.55, 10), wood, x, 0.46, z),
     mesh(new THREE.BoxGeometry(0.62, 0.05, 0.07), wood, x, 1.18, z + 0.07),
-    mesh(new THREE.CylinderGeometry(0.115, 0.055, 0.13, 8), wood, x, 1.3, z),
-    mesh(new THREE.CylinderGeometry(0.135, 0.135, 0.035, 8), solid('#e3c171', undefined, { metalness: 0.4, roughness: 0.35, emissive: '#3a2a08' }), x, 1.375, z),
   );
+  const gilt = solid('#e3c171', undefined, { metalness: 0.4, roughness: 0.35, emissive: '#3a2a08' });
+  if (bowl) group.add(mesh(new THREE.CylinderGeometry(0.115, 0.055, 0.13, 8), wood, x, 1.3, z), mesh(new THREE.CylinderGeometry(0.135, 0.135, 0.035, 8), gilt, x, 1.375, z));
+  else group.add(mesh(new THREE.OctahedronGeometry(0.075), gilt, x, 1.29, z));
   // the cloth is built where it hangs, so no two ripple alike
   const cloth = new THREE.PlaneGeometry(0.52, 1, 8, 14);
   const crest = new THREE.PlaneGeometry(0.14, 0.14, 4, 4).rotateZ(Math.PI / 4);

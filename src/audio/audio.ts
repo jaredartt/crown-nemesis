@@ -2,7 +2,9 @@
  * Music and sound effects, played with Web Audio. Browsers stay silent until the first tap,
  * so everything is set up then.
  */
+import { SONGS } from '../data/music';
 import { useApp } from '../store/app';
+import { announce, songOf, useMusic } from '../store/music';
 
 export type Sfx =
   | 'click' | 'back' | 'select' | 'draw' | 'swap' | 'summon' | 'step' | 'swing' | 'hit' | 'defend'
@@ -65,10 +67,15 @@ export function sfx(name: Sfx) {
   });
 }
 
+/** The menu and the battle each have a list to choose from; the two endings have one song each. */
+const fileOf = (track: Track) => `audio/${track === 'menu' || track === 'battle' ? songOf(track).file : `${track}.mp3`}`;
+
 function play(track: Track) {
   const slot = music[track];
-  void buffer(`audio/${track}.mp3`).then((b) => {
-    if (!b || !ac || !slot.wanted || slot.source) return;
+  const file = fileOf(track);
+  void buffer(file).then((b) => {
+    // the arrows may have moved on while this one was still arriving
+    if (!b || !ac || !slot.wanted || slot.source || file !== fileOf(track)) return;
     const source = ac.createBufferSource();
     source.buffer = b;
     source.loop = true;
@@ -80,7 +87,17 @@ function play(track: Track) {
     source.start(0, source.loopStart);
     slot.source = source;
     slot.gain = gain;
+    if (track === 'menu') announce();
   });
+}
+
+/** Fades a track's song out and forgets it, so that whatever is chosen next can start. */
+function drop(track: Track, slow: number) {
+  const slot = music[track];
+  slot.gain?.gain.setTargetAtTime(0, ac!.currentTime, slow);
+  slot.source?.stop(ac!.currentTime + slow * 4.5); // once it has faded
+  slot.source = null;
+  slot.gain = null;
 }
 
 /** How gently a track comes and goes, in seconds. */
@@ -105,7 +122,8 @@ function mix() {
   for (const track of TRACKS) {
     const slot = music[track];
     const wanted = track === current && screen !== 'loading';
-    slot.level = wanted ? curve(track === 'menu' ? volumes.menu : volumes.battle) * MUSIC_LEVEL : 0;
+    const own = track === 'menu' || track === 'battle' ? songOf(track).gain : 1;
+    slot.level = wanted ? curve(track === 'menu' ? volumes.menu : volumes.battle) * MUSIC_LEVEL * own : 0;
     // an ending takes its time coming in, and the battle its time going out
     const slow = !!ending && screen === 'battle' ? 0.9 : ease(track);
     slot.gain?.gain.setTargetAtTime(slot.level, ac.currentTime, slow);
@@ -114,9 +132,7 @@ function mix() {
       if (!slot.source) play(track);
     } else if (slot.wanted) {
       slot.wanted = false;
-      slot.source?.stop(ac.currentTime + slow * 4.5); // once it has faded
-      slot.source = null;
-      slot.gain = null;
+      drop(track, slow);
     }
   }
 }
@@ -140,6 +156,15 @@ export function initAudio() {
     if (now.screen !== before.screen || now.volumes !== before.volumes) mix();
   });
   document.addEventListener('visibilitychange', () => void (document.hidden ? ac?.suspend() : ac?.resume()));
+  // the arrows were pressed: the old song goes, the chosen one comes
+  useMusic.subscribe((now, before) => {
+    for (const list of ['menu', 'battle'] as const) {
+      if (now[list] === before[list] || !ac) continue;
+      buffers.delete(`audio/${SONGS[list][before[list]].file}`); // a whole song is a lot to keep
+      drop(list, 0.2);
+      mix();
+    }
+  });
   // every button answers a press; cards in hand have their own sound
   document.addEventListener(
     'click',

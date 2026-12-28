@@ -1,6 +1,6 @@
 /** The front door. The line under the title says what the thing under your pointer does. */
 import {
-  IconArrowLeft, IconAward, IconBrandDiscord, IconBuildingStore, IconCards, IconEye, IconHammer, IconPlayerPlayFilled, IconRobot, IconSettings, IconSwords, IconTrophy, IconUsers,
+  IconArrowLeft, IconAward, IconBrandDiscord, IconBuildingStore, IconCards, IconEye, IconHammer, IconMusic, IconPlayerPlayFilled, IconRobot, IconSettings, IconSwords, IconTrophy, IconUsers,
 } from '@tabler/icons-react';
 import { useEffect, useState } from 'react';
 import { VERSION } from '../data/changelog';
@@ -12,6 +12,8 @@ import { DISCORD_INVITE } from '../net/oauth';
 import { currentCtx, deckProblem, isAdmin, useApp } from '../store/app';
 import { startBattle } from '../store/battle';
 import { Avatar } from './Avatar';
+import { Mark } from './Mark';
+import { announce } from '../store/music';
 
 type Panel = 'root' | 'play' | 'bots';
 
@@ -65,6 +67,7 @@ export function Menu() {
     <div className="menu">
       <div className="title">
         <div className="brand">
+          <Mark className="crest-mark" />
           <h1>
             Crown <span>Nemesis</span>
           </h1>
@@ -95,6 +98,9 @@ export function Menu() {
             <div className="tiles">
               <button className="btn big" onClick={() => openSettings(true)} aria-label="Settings" {...tip('Settings: sound, graphics and the tutorial.')}>
                 <IconSettings />
+              </button>
+              <button className="btn big" onClick={announce} aria-label="Music" {...tip('Music: see what is playing and pick another song.')}>
+                <IconMusic />
               </button>
               <button className="btn big" onClick={() => go('season')} aria-label="Season pass" {...tip('Season pass: your level and Crowns.')}>
                 <IconAward />

@@ -76,7 +76,6 @@ export class Stage {
   private stones = new Map<number, Stone>(); // the obstacles standing on the board
   private focused = new Set<number>(); // those whose health is wanted
   private marks: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>[] = [];
-  private diamonds: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>[] = [];
   private cursor = makeDecal('cursor') as THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
   private path = new THREE.Group();
   private dim: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
@@ -239,7 +238,6 @@ export class Stage {
     this.board.clear();
     const rand = dice(this.seed + 1);
     this.marks = [];
-    this.diamonds = [];
     if (this.map === 'white') {
       // one plain slab for the whole field, with the grid drawn on it
       const slab = new THREE.Mesh(new RoundedBoxGeometry(width * TILE + 0.06, 0.1, height * TILE + 0.06, 2, 0.012), porcelain({ roughness: 0.5 }));
@@ -254,11 +252,7 @@ export class Stage {
         const mark = makeDecal('mark') as THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
         mark.position.set(this.wx(x), 0.006, this.wz(y));
         this.marks.push(mark);
-        const diamond = makeDecal('mark') as THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
-        diamond.position.set(this.wx(x), 0.009, this.wz(y));
-        diamond.rotation.y = Math.PI / 4;
-        this.diamonds.push(diamond);
-        this.board.add(mark, diamond);
+        this.board.add(mark);
         if (this.map === 'white') continue;
         const tile = makeTile((x + y) % 2 === 0 ? '#e4dcd2' : '#c9bfbd', rand);
         tile.userData.tile = true;
@@ -315,18 +309,6 @@ export class Stage {
     this.torches.update(this.time, this.sky.night);
     this.birds.update(this.time);
     this.island?.update(this.time, this.sky.night);
-    const pulse = 0.86 + Math.sin(this.time * 3.4) * 0.14;
-    this.marks.forEach((mark, i) => {
-      if (!mark.visible) return;
-      // tiles you may summon onto breathe white, one after the next
-      const wave = 0.5 + 0.5 * Math.sin(this.time * 2.7 - ((i % this.width) + Math.floor(i / this.width)) * 0.55);
-      this.spread(mark, i, 1, mark.userData.kind === 'summon' ? 0.16 + 0.62 * wave * wave : mark.userData.opacity * pulse);
-    });
-    this.diamonds.forEach((d, i) => {
-      if (!d.visible) return;
-      this.spread(d, i, 0.42, d.userData.opacity * pulse);
-    });
-    this.cursor.scale.setScalar(1.02 + Math.sin(this.time * 4) * 0.035);
     for (const [uid, token] of this.tokens) {
       const on = uid === this.picked;
       token.face.scale.setScalar(on ? 1.07 + Math.sin(this.time * 5) * 0.035 : 1);
@@ -631,45 +613,16 @@ export class Stage {
     return { x: ((v.x + 1) / 2) * this.container.clientWidth, y: ((1 - v.y) / 2) * this.container.clientHeight };
   }
 
-  /** A highlight on its way out from the card: it leaves late the further it has to go. */
-  private spread(mesh: Stage['marks'][number], i: number, size: number, opacity: number) {
-    const k = THREE.MathUtils.clamp((this.time - mesh.userData.born) / 0.26, 0, 1);
-    const out = 1 - (1 - k) ** 3;
-    const x = i % this.width;
-    const y = Math.floor(i / this.width);
-    const from: Tile = mesh.userData.from ?? { x, y };
-    mesh.position.x = this.wx(x + (from.x - x) * (1 - out) * 0.55);
-    mesh.position.z = this.wz(y + (from.y - y) * (1 - out) * 0.55);
-    mesh.scale.setScalar(size * (0.35 + 0.65 * out));
-    mesh.material.opacity = opacity * out;
-  }
-
-  /**
-   * Whole squares, plus smaller diamonds that can sit on top of them. Each set grows outward from
-   * the card it belongs to (`from`), and grows again when that card or its place changes.
-   */
-  setMarks(marks: Map<string, MarkKind>, diamonds = new Map<string, MarkKind>(), from: Tile | null = null, pointedFrom: Tile | null = null) {
-    const paint = (meshes: Stage['marks'], kinds: Map<string, MarkKind>, boost: number, origin: Tile | null) =>
-      meshes.forEach((mesh, i) => {
-        const x = i % this.width;
-        const y = Math.floor(i / this.width);
-        const kind = kinds.get(`${x},${y}`);
-        const was = mesh.visible;
-        mesh.visible = !!kind;
-        if (!kind) return;
-        const look = (this.map === 'white' ? WHITE_MARKS : MARKS)[kind];
-        mesh.material.color.set(look.color);
-        mesh.userData.opacity = Math.min(1, look.opacity + boost);
-        mesh.userData.kind = kind;
-        const source = origin ? `${origin.x},${origin.y}` : '';
-        if (was && mesh.userData.source === source) return;
-        mesh.userData.source = source;
-        mesh.userData.from = origin && { x: origin.x, y: origin.y };
-        mesh.userData.born = this.time + (origin ? (Math.abs(x - origin.x) + Math.abs(y - origin.y)) * 0.055 : 0);
-        mesh.material.opacity = 0;
-      });
-    paint(this.marks, marks, 0, from);
-    paint(this.diamonds, diamonds, 0.4, pointedFrom); // small shapes need to be stronger to read
+  /** Whole squares that are simply there or not: nothing grows, breathes or fades. */
+  setMarks(marks: Map<string, MarkKind>) {
+    this.marks.forEach((mesh, i) => {
+      const kind = marks.get(`${i % this.width},${Math.floor(i / this.width)}`);
+      mesh.visible = !!kind;
+      if (!kind) return;
+      const look = (this.map === 'white' ? WHITE_MARKS : MARKS)[kind];
+      mesh.material.color.set(look.color);
+      mesh.material.opacity = look.opacity;
+    });
   }
 
   /** Obstacles keep their health to themselves until one of these asks for it. */

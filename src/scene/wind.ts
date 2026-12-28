@@ -10,7 +10,7 @@ export const windTime = { value: 0 };
 // banner cloth hangs from y = 1.16 and is 0.82 long (see island.ts)
 const FLAG = `
   float hang = clamp((1.16 - position.y) / 0.82, 0.0, 1.0);
-  float phase = uWindTime * 3.0 - hang * 4.2 + position.x * 5.5;`;
+  float phase = uWindTime * 3.0 - hang * 4.2 + position.x * 5.5 + position.z * 2.3;`;
 
 // trees and grass are kit models, 1 unit tall on the origin; each copy sways by where it stands
 const AT = `

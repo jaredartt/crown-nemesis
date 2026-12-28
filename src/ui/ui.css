@@ -85,13 +85,7 @@ svg { width: 1.1em; height: 1.1em; flex: none; }
 .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .row.end { margin-left: auto; }
 
-/* ───────── loading */
-.loading {
-  position: fixed; inset: 0; z-index: 20; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px;
-  background: radial-gradient(90% 70% at 50% 40%, #2c2546 0%, #120e1d 100%);
-}
-.loading h1 { font-size: clamp(1.6rem, 6vw, 2.8rem); letter-spacing: 0.14em; text-transform: uppercase; }
-.loading p { font-size: 0.8rem; color: var(--mute); }
+/* ───────── progress and waiting marks (the loading screen is in index.html) */
 .progress { width: min(360px, 70vw); height: 8px; background: rgba(255, 255, 255, 0.14); transform: skewX(-15deg); overflow: hidden; }
 .progress div { height: 100%; background: var(--blue); transition: width 0.4s var(--ease); }
 .emblem { position: relative; width: 74px; height: 74px; }
@@ -123,7 +117,10 @@ svg { width: 1.1em; height: 1.1em; flex: none; }
 .menu nav .btn em { margin-left: auto; font-style: normal; font-size: 0.7rem; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.75; }
 .menu nav .btn.soon { opacity: 0.7; }
 /* beside the name, sitting on the same line as its last word (the margin clears the blue rule) */
-.menu .brand { display: flex; align-items: flex-end; gap: 4px; }
+.menu .brand { position: relative; isolation: isolate; display: flex; align-items: flex-end; gap: 4px; }
+/* the crest stands behind the name, twice its height; its size follows the name's */
+.menu .brand { font-size: clamp(2.4rem, 7vw, 5rem); }
+.menu .crest-mark { position: absolute; z-index: -1; width: 4em; height: 4em; left: 0.55em; top: 50%; translate: 0 -38%; color: var(--white); opacity: 0.2; pointer-events: none; }
 .menu .version { margin-bottom: 14px; padding: 6px 8px; color: var(--white); font-size: 0.85rem; opacity: 0.75; text-shadow: 0 1px 4px rgba(14, 10, 24, 0.8); }
 .pips { display: inline-flex; gap: 3px; }
 .pips i { width: 7px; height: 16px; background: currentColor; opacity: 0.22; transform: skewX(-15deg); }
@@ -1081,7 +1078,7 @@ ul { list-style: none; }
 /* short screens (small phones with the browser bars showing): everything closer together */
 @media (max-height: 640px) {
   .menu { gap: 14px; padding-block: 12px; }
-  .menu h1 { font-size: 2rem; }
+  .menu h1, .menu .brand { font-size: 2rem; }
   .menu h1 span::after { height: 4px; margin-top: 6px; }
   .menu .version { margin-bottom: 7px; }
   .menu .title p { margin-top: 6px; min-height: 1.45em; }
@@ -1191,3 +1188,31 @@ ul { list-style: none; }
 .battle.ended .dock .hand, .battle.ended .dock .commands, .battle.ended .dock .bank, .battle.ended .status, .battle.ended .zoom-buttons, .battle.ended .unit-window { visibility: hidden; }
 /* on a narrow screen the log lies under the top bar, where the verdict goes */
 @media (max-width: 899px) { .battle.ended .history { visibility: hidden; } }
+
+/* ───────── now playing */
+.now-playing { display: flex; align-items: center; gap: 4px; padding: 10px 6px; color: var(--white); background: var(--bar); border-radius: 12px; box-shadow: 0 14px 34px rgba(6, 3, 12, 0.45); }
+.now-playing .step { display: grid; place-items: center; align-self: stretch; width: 38px; color: var(--white); opacity: 0.75; }
+.now-playing .step:hover { opacity: 1; color: var(--blue); }
+.now-playing .song { display: flex; flex-direction: column; align-items: center; min-width: 168px; text-align: center; }
+.now-playing small { display: flex; align-items: center; gap: 5px; font-size: 0.62rem; letter-spacing: 0.2em; text-transform: uppercase; opacity: 0.65; }
+.now-playing small svg { width: 12px; height: 12px; color: var(--blue); }
+.now-playing b { margin-top: 5px; font-family: var(--title); font-weight: 500; font-size: 1.02rem; white-space: nowrap; }
+.now-playing span { font-size: 0.72rem; opacity: 0.7; }
+.now-playing p { display: flex; gap: 7px; margin-top: 8px; }
+.now-playing p i { width: 5px; height: 5px; background: rgba(255, 255, 255, 0.28); transform: rotate(45deg); }
+.now-playing p i.on { background: var(--blue); }
+/* comes from beyond the right edge, fading up; leaves the same way */
+.now-playing.toast { position: fixed; z-index: 30; right: max(12px, env(safe-area-inset-right)); bottom: max(14px, env(safe-area-inset-bottom)); translate: calc(100% + 28px) 0; opacity: 0; visibility: hidden; transition: translate 0.55s cubic-bezier(0.22, 0.8, 0.25, 1), opacity 0.55s cubic-bezier(0.22, 0.8, 0.25, 1), visibility 0s 0.55s; }
+.now-playing.toast.in { translate: 0 0; opacity: 1; visibility: visible; pointer-events: auto; transition-delay: 0s; }
+.music-window { position: fixed; inset: 0; z-index: 15; display: grid; place-items: center; padding: 20px; pointer-events: auto; animation: fade 0.25s var(--ease); }
+.music-window .now-playing { position: relative; padding: 34px 12px 26px; animation: sheet-in 0.4s var(--ease); }
+.music-window .song { min-width: min(230px, 56vw); }
+.music-window b { font-size: 1.3rem; }
+.music-window span { font-size: 0.82rem; }
+.music-window .shut { position: absolute; top: 6px; right: 6px; display: grid; place-items: center; width: 32px; height: 32px; color: var(--white); opacity: 0.6; }
+.music-window .shut:hover { opacity: 1; }
+.music-window .shut svg { width: 17px; height: 17px; }
+.music-btn { display: flex; align-items: center; gap: 6px; height: 36px; padding: 0 10px; color: var(--white); font-size: 0.82rem; opacity: 0.85; }
+.music-btn:hover { opacity: 1; color: var(--blue); }
+.music-btn svg { width: 17px; height: 17px; }
+@media (max-width: 720px) { .music-btn { width: 30px; padding: 0; justify-content: center; } .music-btn span { display: none; } }

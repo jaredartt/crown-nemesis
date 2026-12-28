@@ -1,6 +1,7 @@
 /** "A new version is ready": asked between matches, never during one. */
 import { IconRefresh, IconX } from '@tabler/icons-react';
 import { useEffect, useState } from 'react';
+import { boot } from '../boot';
 import { useNet } from '../net/client';
 import { useApp } from '../store/app';
 import { useBattle } from '../store/battle';
@@ -41,8 +42,16 @@ export function Update() {
   return (
     <div className="update" role="status">
       <span>A new version is ready</span>
-      {/* a new address, so a cached page is not served again */}
-      <button className="btn primary small" onClick={() => location.replace(`${location.pathname}?v=${next}`)}>
+      <button
+        className="btn primary small"
+        onClick={() => {
+          // the loading screen goes up at once, so the wait for the new page never looks frozen
+          boot.update();
+          setNext('');
+          // a new address, so a cached page is not served again
+          setTimeout(() => location.replace(`${location.pathname}?v=${next}`), 850);
+        }}
+      >
         <IconRefresh /> Update
       </button>
       <button className="icon-btn" onClick={() => setLater(next)} title="Later">

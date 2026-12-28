@@ -1,6 +1,6 @@
 /** The 2D heads-up display over the 3D battlefield. */
 import {
-  IconArrowBackUp, IconCards, IconCheck, IconCrownFilled, IconEye, IconFlag, IconHourglass, IconRefresh, IconSettings, IconShield, IconSparkles, IconSwords, IconX, IconZoomIn, IconZoomOut,
+  IconArrowBackUp, IconCards, IconCheck, IconCrownFilled, IconEye, IconFlag, IconHourglass, IconMusic, IconRefresh, IconSettings, IconShield, IconSparkles, IconSwords, IconX, IconZoomIn, IconZoomOut,
   IconCrown, IconArrowRight, IconUserPlus,
 } from '@tabler/icons-react';
 import { LESSONS } from '../store/tutorial';
@@ -26,6 +26,7 @@ import { RankLine } from './Rank';
 import { ReplayBar } from './ReplayBar';
 import { Versus } from './Versus';
 import { Zooms } from './Zoom';
+import { MusicWindow } from './Music';
 
 function useWindowSize() {
   const [size, setSize] = useState([window.innerWidth, window.innerHeight]);
@@ -105,6 +106,7 @@ function useCardDrag() {
 export function Battle({ stage }: { stage: Stage }) {
   const { state, shown, ctx, busy, selection, banner, duel, swapping, clock, drag, ending, online, coach, replay } = useBattle();
   const { duels, danger, openSettings } = useApp();
+  const [musicOpen, setMusicOpen] = useState(false);
   const lesson = coach ? LESSONS[coach.step] : null;
   const presenting = useIntro((s) => !!s.intro);
   const teaching = !!coach;
@@ -211,12 +213,16 @@ export function Battle({ stage }: { stage: Stage }) {
         </div>
         <div className="corner">
           {online && !replay && <ChatButton />}
+          <button className="music-btn" onClick={() => setMusicOpen(true)}>
+            <IconMusic /> <span>Music</span>
+          </button>
           <button className="icon-btn" onClick={() => openSettings(true)} title="Settings">
             <IconSettings />
           </button>
         </div>
       </header>
       {online && !replay && <Chat />}
+      {musicOpen && <MusicWindow close={() => setMusicOpen(false)} />}
 
       {/* the wheel and a pinch do the same; these are for finding it */}
       <div className="zoom-buttons">
