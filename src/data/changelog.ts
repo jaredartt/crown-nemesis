@@ -10,6 +10,14 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.47',
+    date: '2026-12-28',
+    notes: [
+      'In the deck builder the glow on your chosen cards is blue.',
+      'Each portrait’s fragment rhombus is bigger and sits at its bottom: white, turning blue when the card is in your deck.',
+    ],
+  },
+  {
     version: '0.46',
     date: '2026-12-28',
     notes: [
