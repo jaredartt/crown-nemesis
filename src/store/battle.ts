@@ -12,7 +12,7 @@ import { botName } from '../net/mmr';
 import { mirrorAction, mirrorEvent, mirrorState } from '../engine/mirror';
 import { withoutLuck } from '../engine/rules';
 import {
-  abilityOptions, attackTargets, canAct, cardOf, critChance, dist, distTo, hasKeyword, itemTargets, maxLife, obstacleAt, obstacleById, obstacleTargets, parryChance, protectTargets, reachable, stat, summonTiles, threatTiles, throwTiles, toPlay, unitAt, unitById,
+  abilityOptions, attackTargets, canAct, cardOf, critChance, dist, distTo, hasKeyword, itemTargets, maxLife, obstacleAt, obstacleById, obstacleTargets, parryChance, protectTargets, reachable, reaches, stat, summonTiles, threatTiles, throwTiles, toPlay, unitAt, unitById,
 } from '../engine/query';
 import type { Action, Ctx, GameEvent, GameState, Side, Unit } from '../engine/types';
 import { askRematch, fetchReplay, hasSession, listenToMatches, openInvite, send, unchallenge } from '../net/client';
@@ -949,9 +949,15 @@ function approach(u: Unit, targetUid: number): Tile | null {
   const reach = stat(ctx, state!, u, 'reach');
   const enemy = unitById(state!, targetUid);
   const rock = obstacleById(state!, targetUid);
-  const away = (from: { x: number; y: number }) => (rock ? distTo(from, rock) : dist(from, enemy!));
-  const answers = (from: { x: number; y: number }) => !!enemy && dist(from, enemy) <= stat(ctx, state!, enemy, 'reach');
-  if (away(u) <= reach) return tileOf(u);
+  const strikes = (from: { x: number; y: number }) =>
+    (rock ? tilesOf(rock).map(([x, y]) => ({ x, y })) : [enemy!]).some((t) => reaches(ctx, state!, u.owner, from, t, reach));
+  // would the enemy get a blow back, with this card standing there instead?
+  const answers = (from: { x: number; y: number }) => {
+    if (!enemy) return false;
+    const moved = { ...state!, units: state!.units.map((x) => (x.uid === u.uid ? { ...x, ...from } : x)) };
+    return reaches(ctx, moved, enemy.owner, enemy, from, stat(ctx, state!, enemy, 'reach'));
+  };
+  if (strikes(u)) return tileOf(u);
   if (u.moved) return null;
   const danger = threatTiles(ctx, state!, 1);
   const spots = [...reachable(ctx, state!, u).entries()]
@@ -959,7 +965,7 @@ function approach(u: Unit, targetUid: number): Tile | null {
       const [x, y] = key.split(',').map(Number);
       return { x, y, steps: path.length - 1 };
     })
-    .filter((p) => away(p) <= reach)
+    .filter(strikes)
     .sort((a, b) => Number(answers(a)) - Number(answers(b))
       || Number(danger.has(`${a.x},${a.y}`)) - Number(danger.has(`${b.x},${b.y}`))
       || a.steps - b.steps);
@@ -1410,7 +1416,7 @@ function area(ctx: Ctx, s: GameState, u: Unit) {
       const [fx, fy] = key.split(',').map(Number);
       for (let y = 0; y < ctx.rules.height; y++)
         for (let x = 0; x < ctx.rules.width; x++) {
-          if (dist({ x, y }, { x: fx, y: fy }) > reach) continue;
+          if (!reaches(ctx, s, u.owner, { x: fx, y: fy }, { x, y }, reach)) continue;
           const at = unitAt(s, x, y);
           out.set(`${x},${y}`, at && at.owner !== u.owner ? 'attack' : 'reach');
         }
@@ -1480,7 +1486,7 @@ export function refresh() {
             const [fx, fy] = key.split(',').map(Number);
             for (let y = 0; y < ctx.rules.height; y++)
               for (let x = 0; x < ctx.rules.width; x++)
-                if (dist({ x, y }, { x: fx, y: fy }) <= reach) mark(x, y, unitAt(state, x, y)?.owner === 1 ? 'attack' : 'reach');
+                if (reaches(ctx, state, real.owner, { x: fx, y: fy }, { x, y }, reach)) mark(x, y, unitAt(state, x, y)?.owner === 1 ? 'attack' : 'reach');
           }
         for (const key of moves) marks.set(key, 'move');
         for (const key of passed(state, real, moves, real.moved ? 0 : stat(ctx, state, real, 'speed'))) marks.set(key, 'move');
@@ -1493,8 +1499,7 @@ export function refresh() {
           const reach = stat(ctx, s, unit, 'strength') > 0 ? stat(ctx, s, unit, 'reach') : 0;
           for (let y = 0; y < ctx.rules.height; y++)
             for (let x = 0; x < ctx.rules.width; x++) {
-              const d = dist({ x, y }, sel.to);
-              if (d > 0 && d <= reach && !unitAt(s, x, y)) mark(x, y, 'reach');
+              if (dist({ x, y }, sel.to) > 0 && reaches(ctx, s, unit.owner, sel.to, { x, y }, reach) && !unitAt(s, x, y)) mark(x, y, 'reach');
             }
           for (const t of attackTargets(ctx, s, unit)) mark(t.x, t.y, 'attack');
           for (const o of obstacleTargets(ctx, s, unit)) tileMarks(tilesOf(o), 'attack');

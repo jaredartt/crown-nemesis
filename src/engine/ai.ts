@@ -62,9 +62,16 @@ function statusValue(ctx: Ctx, n: Numbers, d: StatusDef, value: number, incoming
   return v;
 }
 
+const walks = new Map<string, number[]>(); // the same few questions come up thousands of times a turn
+
 /** How many steps every tile is from `to`, walking round obstacles. */
 function walk(ctx: Ctx, s: GameState, to: { x: number; y: number }): number[] {
   const { width, height } = ctx.rules;
+  let key = `${width},${height},${to.x},${to.y}`;
+  for (const o of s.obstacles) key += `;${o.x},${o.y},${o.w},${o.h}`;
+  const known = walks.get(key);
+  if (known) return known;
+  if (walks.size > 5000) walks.clear();
   const far = new Array<number>(width * height).fill(width + height);
   far[to.y * width + to.x] = 0;
   const queue: [number, number][] = [[to.x, to.y]];
@@ -79,6 +86,7 @@ function walk(ctx: Ctx, s: GameState, to: { x: number; y: number }): number[] {
       queue.push([nx, ny]);
     }
   }
+  walks.set(key, far);
   return far;
 }
 

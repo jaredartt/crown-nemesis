@@ -6,7 +6,7 @@ import { describeAbility } from '../src/engine/describe';
 import { drawOdds } from '../src/engine/draw';
 import { apply, newGame } from '../src/engine/game';
 import { layout, tilesOf } from '../src/engine/obstacles';
-import { abilitiesOf, cardsAlive, itemTargets, obstacleTargets, reachable, summonTiles } from '../src/engine/query';
+import { abilitiesOf, attackTargets, cardsAlive, itemTargets, obstacleTargets, reachable, summonTiles, threatTiles } from '../src/engine/query';
 import { DEFAULT_RULES, withoutLuck } from '../src/engine/rules';
 import type { Action, CardDef, Condition, Ctx, Effect, GameState, Side, Unit } from '../src/engine/types';
 import { inLife, refill, scaleCard, scaleRules, upgrade } from '../src/store/migrate';
@@ -21,6 +21,7 @@ const lib = {
   ...PRACTICE,
   potion: item('potion', [{ type: 'heal', amount: 45 }]),
   vial: item('vial', [{ type: 'damage', amount: 10 }], [{ type: 'notCardType', cardType: 'king' }]),
+  archer: { ...PRACTICE.marin, id: 'archer', type: 'unit', reach: 2, life: 60, strength: 20, keywords: [], ability: null } as CardDef,
 };
 const ctx: Ctx = withoutLuck({ lib, rules: DEFAULT_RULES });
 const deck = { kingId: 'dereo', cards: ['shu', 'mako', 'keidos', 'potion', 'staccata', 'dorme', 'eva', 'fey', 'lium', 'wuzu', 'nara', 'marin', 'umiro', 'lumea', 'veyl'] };
@@ -49,6 +50,52 @@ function arena(): GameState {
 
 const run = (s: GameState, a: Action) => apply(ctx, s, a).state;
 const get = (s: GameState, uid: number) => s.units.find((u) => u.uid === uid)!;
+
+describe('attacks go round rocks and enemies', () => {
+  const sees = (s: GameState, a: Unit) => attackTargets(ctx, s, a).map((u) => u.uid);
+
+  it('cannot shoot straight through an enemy, but can past an ally', () => {
+    const s = arena();
+    const archer = put(s, 'archer', 0, 1, 3);
+    const far = put(s, 'archer', 1, 1, 1);
+    expect(sees(s, archer)).toContain(far.uid);
+    const between = put(s, 'archer', 0, 1, 2);
+    expect(sees(s, archer)).toContain(far.uid); // an ally is no bar
+    between.owner = 1;
+    expect(sees(s, archer)).toEqual([between.uid]);
+    expect(threatTiles(ctx, { ...s, units: [{ ...archer, moved: true }, between] }, 0).size).toBeGreaterThan(0);
+  });
+
+  it('gets round a corner while one side of it is open', () => {
+    const s = arena();
+    const archer = put(s, 'archer', 0, 1, 2);
+    const far = put(s, 'archer', 1, 2, 1);
+    put(s, 'archer', 1, 1, 1);
+    expect(sees(s, archer)).toContain(far.uid);
+    s.obstacles = [{ uid: 90, kind: 'rock', x: 2, y: 2, w: 1, h: 1, life: 50 }];
+    expect(sees(s, archer)).not.toContain(far.uid);
+  });
+
+  it('is answered only if the other card has a way back', () => {
+    const s = arena();
+    const archer = put(s, 'archer', 0, 1, 3);
+    const far = put(s, 'archer', 1, 1, 1);
+    // the shooter's own card in between stops the answer, not the shot
+    put(s, 'archer', 0, 1, 2);
+    const after = run(s, { type: 'attack', uid: archer.uid, target: far.uid });
+    expect(get(after, far.uid).life).toBeLessThan(60);
+    expect(get(after, archer.uid).life).toBe(60);
+  });
+
+  it('can be switched off in the rules', () => {
+    const s = arena();
+    const archer = put(s, 'archer', 0, 1, 3);
+    const far = put(s, 'archer', 1, 1, 1);
+    put(s, 'archer', 1, 1, 2);
+    const open = { ...ctx, rules: { ...ctx.rules, blockedShots: false } };
+    expect(attackTargets(open, s, archer).map((u) => u.uid)).toContain(far.uid);
+  });
+});
 
 describe('setup and turns', () => {
   it('deals four cards, two coins, and one king each on the home rows', () => {

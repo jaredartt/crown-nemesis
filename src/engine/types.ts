@@ -140,6 +140,7 @@ export interface Rules {
   cyclesPerTurn: number;
   guardStatus: string; // what an adjacent ally gets when a card spends its action on Protect
   quietTurns: number; // a match is drawn after this many turns in a row without damage (0 = never)
+  blockedShots: boolean; // a blow has to go round rocks and enemy cards, not over them
   statuses: StatusDef[];
 }
 

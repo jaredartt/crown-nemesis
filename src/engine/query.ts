@@ -209,18 +209,50 @@ export function reachable(ctx: Ctx, s: GameState, u: Unit): Map<string, [number,
   return seen;
 }
 
+type Spot = { x: number; y: number };
+
+/**
+ * Whether a blow from `from` gets to `to` within `reach`. It travels tile by tile, never diagonally, and
+ * goes round rocks and the enemies of `side`. Their own cards, and anything lying on the ground, are no
+ * bar; what stands on `to` itself is what is being struck.
+ */
+export function reaches(ctx: Ctx, s: GameState, side: Side, from: Spot, to: Spot, reach: number): boolean {
+  const far = dist(from, to);
+  if (far > reach) return false;
+  if (far <= 1 || !ctx.rules.blockedShots) return true;
+  const { width, height } = ctx.rules;
+  const shut = new Set<number>([from.y * width + from.x]);
+  for (const o of s.obstacles) for (const [x, y] of tilesOf(o)) shut.add(y * width + x);
+  for (const u of s.units) if (u.life > 0 && !u.trap && u.owner !== side) shut.add(u.y * width + u.x);
+  let edge: Spot[] = [from];
+  for (let step = 1; step <= reach && edge.length; step++) {
+    const next: Spot[] = [];
+    for (const at of edge)
+      for (const [dx, dy] of [[0, -1], [1, 0], [-1, 0], [0, 1]]) {
+        const x = at.x + dx;
+        const y = at.y + dy;
+        if (x === to.x && y === to.y) return true;
+        if (x < 0 || y < 0 || x >= width || y >= height || shut.has(y * width + x)) continue;
+        shut.add(y * width + x);
+        next.push({ x, y });
+      }
+    edge = next;
+  }
+  return false;
+}
+
 /** Obstacles within reach, which may be struck to break them down. */
 export function obstacleTargets(ctx: Ctx, s: GameState, u: Unit, from: { x: number; y: number } = u): Obstacle[] {
   if (stat(ctx, s, u, 'strength') <= 0) return [];
   const reach = stat(ctx, s, u, 'reach');
-  return s.obstacles.filter((o) => distTo(from, o) <= reach);
+  return s.obstacles.filter((o) => tilesOf(o).some(([x, y]) => reaches(ctx, s, u.owner, from, { x, y }, reach)));
 }
 
 export function attackTargets(ctx: Ctx, s: GameState, u: Unit, from: { x: number; y: number } = u): Unit[] {
   if (stat(ctx, s, u, 'strength') <= 0) return [];
   const reach = stat(ctx, s, u, 'reach');
   // distance 0 is a gale you are standing in: there is nothing to swing at
-  return s.units.filter((t) => t.life > 0 && t.owner !== u.owner && dist(from, t) > 0 && dist(from, t) <= reach && !spent(ctx, s, t));
+  return s.units.filter((t) => t.life > 0 && t.owner !== u.owner && dist(from, t) > 0 && reaches(ctx, s, u.owner, from, t, reach) && !spent(ctx, s, t));
 }
 
 /** How many of a side's cards are still alive: in the deck, in the hand or on the board, its king included. */
@@ -335,7 +367,7 @@ export function threatTiles(ctx: Ctx, s: GameState, side: Side): Set<string> {
     for (const key of reachable(ctx, s, u).keys()) {
       const [fx, fy] = key.split(',').map(Number);
       for (let y = 0; y < ctx.rules.height; y++)
-        for (let x = 0; x < ctx.rules.width; x++) if (dist({ x: fx, y: fy }, { x, y }) <= reach && !obstacleAt(s, x, y)) out.add(`${x},${y}`);
+        for (let x = 0; x < ctx.rules.width; x++) if (!obstacleAt(s, x, y) && reaches(ctx, s, side, { x: fx, y: fy }, { x, y }, reach)) out.add(`${x},${y}`);
     }
   }
   return out;

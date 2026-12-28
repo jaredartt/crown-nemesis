@@ -47,6 +47,7 @@ A change the owner asks for is meant to end up live. If this session works on a 
 - The battle log never lists card swaps. It sits at half opacity until pointed at or clicked, and a click keeps it clear until a click elsewhere.
 - The battle's top bar holds only the two players (picture, name, king's health; you on the left) with the pause button between them. Pause has Settings (music included), Offer draw and Forfeit (chat too, online). Under the hand is a bar the colour of the top one, in three equal parts: fragments, End turn, Swap.
 - A fallen card never comes back.
+- Attacks and counterattacks go round rocks and enemy cards, never through them; your own cards are no bar (`reaches` in `query.ts`, switchable in the rules). Abilities ignore this. Flying changes movement only: no trait shoots over unless a card's own data says so.
 - A card with a status beats twice in its colour, then rests (never a steady pulse). The last seconds of your turn count down in a strip hanging under the top bar.
 - The game never ends a turn for you (only the clock does); End turn lights up when nothing is left to do.
 - Clicking your own card puts its orders up at once, Move first: it puts them away so the whole board shows while a tile is picked. With a target chosen they are only Confirm and Cancel.

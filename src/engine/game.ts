@@ -2,7 +2,7 @@
 import { buildDeck, drawOne, random, returnToDeck, reweigh } from './draw';
 import { layout } from './obstacles';
 import {
-  abilitiesOf, abilityOptions, attackTargets, canAct, cardOf, critChance, dist, distTo, hasKeyword, homeRow, inside, itemTargets, maxLife, meets, modifier, obstacleById, obstacleTargets, parryChance, protectTargets, reachable, selectTargets, silenced, stat, statusDef, statusesOf, summonTiles, taken, throwTiles, unitById,
+  abilitiesOf, abilityOptions, attackTargets, canAct, cardOf, critChance, dist, distTo, hasKeyword, homeRow, inside, itemTargets, maxLife, meets, modifier, obstacleById, obstacleTargets, parryChance, protectTargets, reachable, reaches, selectTargets, silenced, stat, statusDef, statusesOf, summonTiles, taken, throwTiles, unitById,
 } from './query';
 import type { AbilityDef, Action, Ctx, Effect, GameEvent, GameState, HitKind, Luck, PlayerState, Side, Trigger, Unit } from './types';
 
@@ -359,7 +359,7 @@ export function canCounter(ctx: Ctx, s: GameState, defender: Unit, attacker: Uni
     defender.life > 0 &&
     attacker.life > 0 &&
     stat(ctx, s, defender, 'strength') > 0 &&
-    dist(defender, attacker) <= stat(ctx, s, defender, 'reach') &&
+    reaches(ctx, s, defender.owner, defender, attacker, stat(ctx, s, defender, 'reach')) &&
     !statusesOf(ctx, defender).some((x) => x.blocksAction) &&
     !hasKeyword(ctx, s, attacker, 'noCounter')
   );

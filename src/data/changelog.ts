@@ -10,6 +10,15 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.51',
+    date: '2026-12-28',
+    notes: [
+      'Attacks now have to go round rocks and enemy cards: nothing is struck through them. Your own cards are never in your way.',
+      'The same goes for counterattacks, so a card behind your front line can strike without being answered.',
+      'There is a switch for this in the Workshop, under Rules.',
+    ],
+  },
+  {
     version: '0.50',
     date: '2026-12-28',
     notes: ['The portraits of the cards in your deck now have a white border.'],
