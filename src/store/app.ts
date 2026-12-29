@@ -63,6 +63,9 @@ interface AppState {
   setDifficulty: (difficulty: Difficulty) => void;
   storageFull: boolean;
   go: (screen: Screen) => void;
+  /** Sent to the deck page because the deck can’t play: it says why in a pop-up. */
+  deckNotice: boolean;
+  fixDeck: () => void;
   saveCard: (card: CardDef) => void;
   resetCard: (id: string) => void;
   setRules: (rules: Rules) => void;
@@ -108,7 +111,9 @@ export const useApp = create<AppState>()(
       setPlayer: (player) => set({ player, accountOpen: false }),
       openAccount: (accountOpen) => set({ accountOpen, settingsOpen: false }),
       openTutorial: (tutorialOpen) => set({ tutorialOpen, settingsOpen: false }),
-      go: (screen) => set({ screen }),
+      go: (screen) => set({ screen, deckNotice: false }),
+      deckNotice: false,
+      fixDeck: () => set({ screen: 'decks', deckNotice: true }),
       saveCard: (card) => set((s) => ({ edits: { ...s.edits, [card.id]: card } })),
       resetCard: (id) =>
         set((s) => {

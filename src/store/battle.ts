@@ -211,7 +211,7 @@ export function startBattle(again?: typeof lastRival) {
   const app = useApp.getState();
   const ctx = currentCtx();
   const deck = app.decks.find((d) => d.id === app.activeDeck) ?? app.decks[0];
-  if (deckProblem(ctx, deck)) return app.go('decks');
+  if (deckProblem(ctx, deck)) return app.fixDeck();
   unchallenge(); // a friend can't pull you out of a match you have started
   session++;
   let rival = again?.deck ?? randomDeck(ctx);
@@ -405,7 +405,7 @@ export function rematch() {
   if (!online) return startBattle(lastRival);
   const app = useApp.getState();
   const deck = app.decks.find((d) => d.id === app.activeDeck) ?? app.decks[0];
-  if (deckProblem(currentCtx(), deck)) return app.go('decks');
+  if (deckProblem(currentCtx(), deck)) return app.fixDeck();
   set({ online: { ...online, rematch: 'asked' } });
   askRematch(online.match, deck);
 }

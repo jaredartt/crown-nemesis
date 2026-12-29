@@ -33,7 +33,7 @@ const FACES = { play: 'mako', decks: 'eva', shop: 'umiro', social: 'anna-unno', 
 const INTRO: Record<Panel, string> = { root: '', play: 'Who do you want to face?', bots: 'How hard should the bot be?' };
 
 export function Menu() {
-  const { go, decks, activeDeck, openSettings, openAccount, difficulty, setDifficulty, player, avatar } = useApp();
+  const { go, fixDeck, decks, activeDeck, openSettings, openAccount, difficulty, setDifficulty, player, avatar } = useApp();
   const [panel, setPanel] = useState<Panel>('root');
   const [hint, setHint] = useState('');
   const [quitting, setQuitting] = useState(false);
@@ -58,7 +58,7 @@ export function Menu() {
   });
   const versusBot = (level: Difficulty) => {
     setDifficulty(level);
-    if (problem) go('decks');
+    if (problem) fixDeck();
     else startBattle();
   };
 

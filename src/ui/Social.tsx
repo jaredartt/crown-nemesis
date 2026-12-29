@@ -13,9 +13,9 @@ import { Matches } from './PlayerWindow';
 
 /** The deck you would play a friend with, or a trip to the deck builder to finish it. */
 export function useDeck() {
-  const { decks, activeDeck, go } = useApp();
+  const { decks, activeDeck, fixDeck } = useApp();
   const deck = decks.find((d) => d.id === activeDeck) ?? decks[0];
-  return (use: (d: typeof deck) => void) => (validDeck(ONLINE_CTX, deck) ? use(deck) : go('decks'));
+  return (use: (d: typeof deck) => void) => (validDeck(ONLINE_CTX, deck) ? use(deck) : fixDeck());
 }
 
 export function Social() {

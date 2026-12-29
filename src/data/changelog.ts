@@ -10,6 +10,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.53',
+    date: '2026-12-29',
+    notes: [
+      'If a deck can’t be played, a pop-up on the deck page now says what to do about it.',
+    ],
+  },
+  {
     version: '0.52',
     date: '2026-12-29',
     notes: [
