@@ -10,6 +10,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.56',
+    date: '2026-12-29',
+    notes: [
+      'The pop-up’s button now says “Oh, okay!”.',
+    ],
+  },
+  {
     version: '0.55',
     date: '2026-12-29',
     notes: [

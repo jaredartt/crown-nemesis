@@ -47,7 +47,7 @@ function WhyHere({ text }: { text: string }) {
       <div className="sheet quit" role="alertdialog" aria-label={text}>
         <p className="why">{text}</p>
         <button className="btn primary" onClick={close} autoFocus>
-          Oh, ok!
+          Oh, okay!
         </button>
       </div>
     </div>
