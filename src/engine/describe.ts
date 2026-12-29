@@ -55,7 +55,7 @@ export function conditionText(ctx: Ctx, c: Condition): string {
     case 'selfLifeAtMost':
       return `while this has ${c.value} life or less`;
     case 'selfLifePct':
-      return `while this has ${c.value}% of its life or less`;
+      return `while low(${c.value}% life or less) on life`;
     case 'notStatus':
       return `that is not ${statusName(ctx, c.status)}`;
     case 'damaged':
@@ -65,6 +65,7 @@ export function conditionText(ctx: Ctx, c: Condition): string {
 
 const statusName = (ctx: Ctx, id: string) => ctx.rules.statuses.find((s) => s.id === id)?.name ?? id;
 const signed = (n: number) => (n >= 0 ? `+${n}` : `${n}`);
+const chance = (n: number, what: string) => `${n >= 0 ? 'more' : 'less'}(${signed(n)}%) ${what}`;
 
 function targetText(ab: AbilityDef, item: boolean): string {
   const noun = { ally: 'ally', enemy: 'enemy', any: 'unit' }[ab.side];
@@ -98,7 +99,7 @@ function effectText(ctx: Ctx, e: Effect, to: string, one: boolean): string {
   const s = one ? 's' : '';
   switch (e.type) {
     case 'damage':
-      return `deal ${e.amount} damage to ${to}`;
+      return `deal ${e.amount} to ${to}`;
     case 'heal':
       return `heal ${to} by ${e.amount}`;
     case 'status':
@@ -106,13 +107,13 @@ function effectText(ctx: Ctx, e: Effect, to: string, one: boolean): string {
     case 'cleanse':
       return `cure ${to}`;
     case 'strike':
-      return `hit ${to} for ${e.percent}% of this card's strength`;
+      return `hit ${to} with ${e.percent === 200 ? 'double' : e.percent > 100 ? 'extra' : e.percent < 100 ? 'partial' : 'full'}(${e.percent}% of this card's attack) strength`;
     case 'swap':
       return `swap the places of ${to}`;
     case 'throw':
       return `throw ${to} up to ${e.distance} tile${e.distance === 1 ? '' : 's'}, wherever you choose`;
     case 'stat':
-      return `give ${to} ${signed(e.amount)}${e.stat === 'crit' ? '% critical chance' : ` ${e.stat}`}${e.duration === 'turn' ? ' this turn' : ''}`;
+      return `give ${to} ${e.stat === 'crit' ? `${chance(e.amount, 'critical')} chance` : `${signed(e.amount)} ${e.stat}`}${e.duration === 'turn' ? ' this turn' : ''}`;
     case 'modifier': {
       const vs = e.vsTag ? ` against ${e.vsTag}` : '';
       const subject = self ? to.slice(7) : to;
@@ -121,9 +122,9 @@ function effectText(ctx: Ctx, e: Effect, to: string, one: boolean): string {
       if (e.stat === 'damageTakenPct') {
         const from = e.vsTag ? ` from ${e.vsTag}s` : '';
         if (e.amount <= -100) return `${lead}take${s} no damage${from}`;
-        return `${lead}take${s} ${Math.abs(e.amount)}% ${e.amount < 0 ? 'less' : 'more'} damage${from}`;
+        return `${lead}take${s} ${e.amount < 0 ? 'less' : 'more'}(${Math.abs(e.amount)}%) damage${from}`;
       }
-      if (e.stat === 'crit') return `${lead}get${s} ${signed(e.amount)}% critical chance${vs}`;
+      if (e.stat === 'crit') return `${lead}get${s} ${chance(e.amount, 'critical')} chance${vs}`;
       const what = e.stat === 'damageDealt' ? 'damage dealt' : e.stat;
       return `${lead}get${s} ${signed(e.amount)} ${what}${vs}`;
     }
@@ -151,7 +152,9 @@ export function describeStatus(d: StatusDef): string {
   if (d.strikeSelfPct) parts.push(`loses ${d.strikeSelfPct}% of its life after it attacks or uses its ability`);
   if (d.bonusDamageTaken) parts.push(`takes ${d.bonusDamageTaken} extra damage`);
   if (d.damageTakenMultiplier !== 1)
-    parts.push(d.damageTakenMultiplier === 0.5 ? 'takes half damage' : `takes ${Math.round(d.damageTakenMultiplier * 100)}% damage`);
+    parts.push(d.damageTakenMultiplier === 0.5
+      ? 'takes half damage'
+      : `takes ${Math.round(Math.abs(d.damageTakenMultiplier - 1) * 100)}% ${d.damageTakenMultiplier > 1 ? 'more' : 'less'} damage`);
   if (d.blocksAction) parts.push("can't move or act");
   let body = parts.join(', ') || (d.negative ? 'a curse' : 'a blessing');
   if (d.expires === 'ownerTurnStart') body += ' until its next turn';
@@ -180,7 +183,7 @@ export function describeOne(ctx: Ctx, type: CardDef['type'], ab: AbilityDef): st
     const [first] = only;
     if (only.length === 1 && first.type === 'status' && before?.type === 'notStatus' && before.status === first.status) return `if it is already, ${said}`;
     if (only.length === 1 && first.type === 'notStatus' && e.type === 'status' && e.status === first.status) return said;
-    return `${said} (only ${only.map((c) => conditionText(ctx, c).replace(/^that/, 'if it')).join(' and ')})`;
+    return `${said}, only ${only.map((c) => conditionText(ctx, c).replace(/^that/, 'if it')).join(' and ')}`;
   });
   let body = parts.join(ab.effects.some((e) => e.if) ? '; ' : ', then ');
   if (gate) body = `${conditionText(ctx, gate)}, ${body}`;
@@ -195,4 +198,44 @@ export function describeOne(ctx: Ctx, type: CardDef['type'], ab: AbilityDef): st
 /** Everything a card's ability and passives do. */
 export function describeAbility(ctx: Ctx, card: Pick<CardDef, 'type' | 'ability' | 'extra'>): string {
   return abilitiesOf(card).map((ab) => describeOne(ctx, card.type, ab)).join(' ');
+}
+
+/** One white box of special moves on a card: an ability, a passive, or a trait the card has. */
+export interface Special {
+  key: string; // the ability's place among its abilities, or the trait's name
+  name: string;
+  text: string; // what is printed: the card's own words if it has them
+  written: string | undefined; // those own words
+  ability?: AbilityDef;
+  hits: number | null; // what using it deals; a passive or a trait has none
+}
+
+export function specialsOf(ctx: Ctx, card: CardDef): Special[] {
+  const usual = { critical: Math.round(ctx.rules.critChance * 100), parry: Math.round(ctx.rules.parryChance * 100) };
+  const odd = (['critical', 'parry'] as const).flatMap((what) => {
+    const own = what === 'critical' ? card.crit : card.parry;
+    return own === undefined || own === usual[what] ? [] : [{ what, own, word: own > usual[what] ? 'more' : 'less' }];
+  });
+  const sharp = !odd.length
+    ? ''
+    : odd.length === 2 && odd[0].own === odd[1].own && odd[0].word === odd[1].word
+      ? `${odd[0].word}(${odd[0].own}%) critical and parry chance.`
+      : `${odd.map((o) => `${o.word}(${o.own}%) ${o.what}`).join(' and ')} chance.`;
+  const traits: [string, string][] = [
+    ...card.keywords.map((k) => [KEYWORDS[k].name, KEYWORDS[k].text] as [string, string]),
+    ...(sharp ? [['Sharp', sharp.charAt(0).toUpperCase() + sharp.slice(1)] as [string, string]] : []),
+    ...(card.maxHits ? [['Elusive', `Can only be attacked ${card.maxHits === 1 ? 'once' : `${card.maxHits} times`} a turn.`] as [string, string]] : []),
+    ...(card.walkable ? [['Underfoot', card.oneUse ? 'Cards can end a move on it, which uses it up.' : 'Cards can end a move on it.'] as [string, string]] : []),
+  ];
+  return [
+    ...abilitiesOf(card).map((ab, i) => ({
+      key: `${i}`,
+      name: ab.name,
+      text: describeOne(ctx, card.type, ab),
+      written: ab.text,
+      ability: ab,
+      hits: ab.kind === 'passive' ? null : ab.effects.reduce((n, e) => n + (e.type === 'damage' ? e.amount : 0), 0) || null,
+    })),
+    ...traits.map(([name, text]) => ({ key: name, name, text: card.traitText?.[name] || text, written: card.traitText?.[name], hits: null })),
+  ];
 }

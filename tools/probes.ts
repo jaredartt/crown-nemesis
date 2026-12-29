@@ -2,6 +2,7 @@
 import { DEFAULT_LIBRARY } from '../src/data/cards';
 import { abilitiesOf } from '../src/engine/query';
 import type { AbilityDef, CardDef } from '../src/engine/types';
+import { body, BODIES, KING } from '../src/engine/standin';
 
 export interface Probe {
   name: string;
@@ -10,11 +11,7 @@ export interface Probe {
 }
 
 const bare = (c: CardDef): CardDef => ({ ...c, ability: null, extra: undefined });
-const body = (cost: number, speed: number, reach: number, life: number, strength: number, more: Partial<CardDef> = {}): CardDef => ({
-  ...DEFAULT_LIBRARY.shu, id: 'probe', name: 'probe', type: 'unit', tags: [], keywords: [], cost, speed, reach, life, strength, ...more,
-});
-export const BODIES = [body(3, 2, 1, 70, 25), body(4, 2, 2, 70, 20), body(4, 2, 3, 70, 15), body(5, 3, 1, 70, 25)];
-export const KING = body(0, 1, 1, 110, 25, { type: 'king' });
+export { BODIES, KING };
 
 const hit = (status: string): AbilityDef => ({ name: status, kind: 'passive', when: 'onHit', who: 'foe', side: 'enemy', radius: 0, conditions: [], effects: [{ type: 'status', status }], cooldown: 0 });
 const shield: AbilityDef = { name: 'shield', kind: 'passive', when: 'turnStart', who: 'adjacent', side: 'ally', radius: 0, conditions: [], effects: [{ type: 'status', status: 'protected' }], cooldown: 0 };

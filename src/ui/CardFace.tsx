@@ -1,13 +1,13 @@
-/** A card: poker-shaped art, cost and life hanging in the corner, then its name, power and numbers. */
-import { IconHeartFilled, IconShoe, IconSword, IconTarget } from '@tabler/icons-react';
+/** A card, poker shaped. */
+import { IconShoe, IconTarget } from '@tabler/icons-react';
 import { useState, type CSSProperties } from 'react';
-import { describeOne, KEYWORDS } from '../engine/describe';
-import { abilitiesOf } from '../engine/query';
-import type { CardDef, Crop, Ctx, StatusDef } from '../engine/types';
-import { ART_RATIO, cropRect, frameRect } from '../scene/textures';
+import { specialsOf } from '../engine/describe';
+import type { AbilityDef, CardDef, Crop, Ctx, StatusDef } from '../engine/types';
+import { faceOf, KINGDOMS } from '../data/faces';
+import { moveIcon } from './moveIcons';
+import { cropRect, frameRect } from '../scene/textures';
 import { rich, statusMark, Word, type Mark } from './marks';
 
-const DETAIL_RATIO = 5 / 6; // tall, so the character is not cut off
 
 export function Art({ card, crop, ratio = 5 / 7, className = '' }: { card: CardDef; crop?: Crop; ratio?: number; className?: string }) {
   const cw = ratio * 100;
@@ -29,64 +29,6 @@ export function Art({ card, crop, ratio = 5 / 7, className = '' }: { card: CardD
 type Live = { life: number; strength: number; speed: number; reach: number };
 const tone = (now: number, base: number) => (now > base ? 'up' : now < base ? 'down' : '');
 
-/** Attack, move and reach, along the foot of a card. Life hangs on its ribbon instead. */
-function Stats({ card, live }: { card: CardDef; live?: Live }) {
-  const numbers = [
-    ['Attack', IconSword, live?.strength ?? card.strength, card.strength],
-    ...(card.type !== 'structure' ? [['Move', IconShoe, live?.speed ?? card.speed, card.speed] as const] : []),
-    ['Reach', IconTarget, live?.reach ?? card.reach, card.reach],
-  ] as const;
-  return (
-    <div className="stats">
-      {numbers.map(([label, Icon, now, base]) => (
-        <span key={label} title={label}>
-          <Icon />
-          <b className={tone(now, base)}>{now}</b>
-        </span>
-      ))}
-    </div>
-  );
-}
-
-/** The corner: what it costs, and under that its life on a swallow-tailed ribbon. */
-function Badges({ card, life }: { card: CardDef; life?: number }) {
-  const costs = card.type !== 'king' && !card.token;
-  return (
-    <div className="badges">
-      {costs && (
-        <span className="cost" title="Fragments">
-          <i>{card.cost}</i>
-        </span>
-      )}
-      {card.type !== 'item' && (
-        <span className="hp" title="Life">
-          <IconHeartFilled />
-          <b className={tone(life ?? card.life, card.life)}>{life ?? card.life}</b>
-        </span>
-      )}
-    </div>
-  );
-}
-
-/** What it can do, on the card itself: its first power by name, spelt out where there is room. */
-function Power({ card, ctx }: { card: CardDef; ctx: Ctx }) {
-  const powers = [
-    ...abilitiesOf(card).map((ab) => ({ name: ab.name, text: describeOne(ctx, card.type, ab) })),
-    ...card.keywords.map((k) => ({ name: KEYWORDS[k].name, text: KEYWORDS[k].text })),
-  ];
-  if (!powers.length) return null;
-  const [first, ...more] = powers;
-  return (
-    <div className="ability">
-      <strong>
-        {first.name}
-        {more.length > 0 && <i> +{more.length}</i>}
-      </strong>
-      <p>{rich(ctx, first.text)}</p>
-    </div>
-  );
-}
-
 interface Props {
   card: CardDef;
   ctx: Ctx;
@@ -96,127 +38,148 @@ interface Props {
   className?: string;
 }
 
+/**
+ * The card in the hand is the reading card made small and cut down to its top and its move and reach, so
+ * the drawing has the rest. Pointing at it or holding it brings up the whole card.
+ */
 export function CardFace(props: Props) {
-  if (props.detail) return <CardDetail {...props} />;
-  const { card, ctx, live, className = '' } = props;
-  return (
-    <div className={`card type-${card.type} ${className}`}>
-      {/* the picture stops where the name plate starts, so no face hides behind it */}
-      <Art card={card} ratio={ART_RATIO} />
-      <Badges card={card} life={live?.life} />
-      <div className="plate">
-        <h4 style={{ fontSize: `${Math.min(10, 118 / Math.max(card.name.length, 1))}cqw` }}>{card.name}</h4>
-        <Power card={card} ctx={ctx} />
-        {card.type !== 'item' ? <Stats card={card} live={live} /> : <p className="tags">item</p>}
-      </div>
-    </div>
-  );
+  return <Face {...props} />;
 }
 
-const STATS = [
-  ['strength', 'Attack', IconSword],
-  ['speed', 'Move', IconShoe],
-  ['reach', 'Reach', IconTarget],
-] as const;
+/** What a special move does to decide its icon when none was chosen. */
+export function iconFor(ab: AbilityDef): string {
+  const types = ab.effects.map((e) => e.type);
+  if (types.includes('damage') || types.includes('strike')) return 'flame';
+  if (types.includes('heal')) return 'droplet';
+  if (types.includes('status')) return 'skull';
+  if (types.includes('refresh')) return 'wind';
+  return 'sparkles';
+}
 
-/** Picture above, then name, numbers in equal boxes, and each power in its own block. */
-function CardDetail({ card, ctx, live, statuses = [], className = '' }: Props) {
-  // what is unusual about its numbers, said out loud
-  const usual = { crit: Math.round(ctx.rules.critChance * 100), parry: Math.round(ctx.rules.parryChance * 100) };
-  const odds = [
-    card.crit !== undefined && card.crit !== usual.crit ? `${card.crit}% critical chance` : '',
-    card.parry !== undefined && card.parry !== usual.parry ? `${card.parry}% parry chance` : '',
-  ].filter(Boolean);
-  const extras = [
-    ...card.keywords.map((k) => KEYWORDS[k].text),
-    ...(odds.length ? [`${odds.join(' and ')}.`] : []),
-    ...(card.maxHits ? [`Can only be attacked ${card.maxHits === 1 ? 'once' : `${card.maxHits} times`} a turn.`] : []),
-    ...(card.walkable ? [card.oneUse ? 'Cards can end a move on it, which uses it up.' : 'Cards can end a move on it.'] : []),
-  ];
-  const tags = card.tags.filter((t) => t.toLowerCase() !== card.type);
-  // the word being explained, and which block it was tapped in: the explanation opens just above that one
-  const [told, setTold] = useState<{ mark: Mark; at: string } | null>(null);
-  const tell = (at: string) => (mark: Mark) => setTold((was) => (was?.at === at && was.mark.key === mark.key ? null : { mark, at }));
-  const explain = (at: string) =>
-    told?.at === at && (
-      <button
-        type="button"
-        className="explain"
-        style={{ ['--c' as string]: told.mark.color }}
-        onClick={(e) => {
-          e.stopPropagation();
-          setTold(null);
-        }}
-      >
-        <i className="chip" style={{ background: told.mark.color }}>
-          {told.mark.icon}
-        </i>
-        <span>
-          <b>{told.mark.label}</b>
-          {told.mark.about}
-        </span>
-      </button>
-    );
+const asset = (path: string) => `${import.meta.env.BASE_URL}${path}`;
+
+/**
+ * The reading card, poker shaped, after the printed design: the drawing to the edges, emblem and name on a
+ * white bar, fragments and life top right, then the move and each special move at the foot.
+ */
+function Face({ card, ctx, detail, live, statuses = [], className = '' }: Props) {
+  const face = faceOf(card);
+  const kingdom = KINGDOMS.find((k) => k.id === face.kingdom) ?? KINGDOMS[0];
+  const specials = specialsOf(ctx, card).map((p) => ({
+    ...p,
+    icon: face.specialIcon ?? (p.ability ? iconFor(p.ability) : 'shield'),
+  }));
+  const plays = card.type !== 'item';
+  // the word being explained and where on the card it stands: the bubble points at it
+  const [told, setTold] = useState<{ mark: Mark; x: number; y: number } | null>(null);
+  const ask = (mark: Mark | null, el?: HTMLElement) => {
+    const card = el?.closest('.card');
+    if (!mark || !el || !card) return setTold(null);
+    const c = card.getBoundingClientRect();
+    // a word broken over two lines is pointed at on its first
+    const w = el.getClientRects()[0];
+    setTold({ mark, x: ((w.left + w.width / 2 - c.left) / c.width) * 100, y: ((w.top - c.top) / c.height) * 100 });
+  };
+  const tell = detail ? ask : undefined;
   // with an explanation open, a tap elsewhere on the card closes that and nothing more
   const shut = (e: React.MouseEvent) => {
     e.stopPropagation();
     setTold(null);
   };
+  const block = (icon: string, tall: boolean) => {
+    const Icon = moveIcon(icon);
+    return (
+      <i className={`fc-block ${tall ? 'tall' : ''}`} style={{ ['--tex' as string]: `url(${asset(tall ? 'card/tex-tall.png' : 'card/tex-square.png')})` }}>
+        <Icon />
+      </i>
+    );
+  };
+  const tone_ = (key: keyof Live) => tone(live?.[key] ?? card[key], card[key]);
   return (
-    <div className={`card detail type-${card.type} ${className}`} onClick={told ? shut : undefined}>
-      <div className="showcase">
-        <Art card={card} ratio={DETAIL_RATIO} />
-        <Badges card={card} life={live?.life} />
-      </div>
-      <div className="info">
-        <h4 style={{ fontSize: `${Math.min(9, 140 / Math.max(card.name.length, 1))}cqw` }}>{card.name}</h4>
-        <p className="tags">{[card.type, ...tags].join(' · ')}</p>
-        {card.type !== 'item' && (
-          <dl className="statline">
-            {STATS.filter(([key]) => key !== 'speed' || card.type !== 'structure').map(([key, label, Icon]) => {
-              const now = live?.[key] ?? card[key];
-              return (
-                <div key={key}>
-                  <dt>{label}</dt>
-                  <dd className={now > card[key] ? 'up' : now < card[key] ? 'down' : ''}>
-                    <Icon />
-                    {now}
-                  </dd>
-                </div>
-              );
-            })}
-          </dl>
+    <div className={`card detail ${detail ? '' : 'brief'} type-${card.type} ${className}`} onClick={told ? shut : undefined} style={{ ['--kingdom' as string]: kingdom.color }}>
+      <Art card={card} ratio={5 / 7} crop={{ x: card.art.card.x, y: 0.5, zoom: 1 }} />
+      <div className="fc-top">
+        <div className="fc-name">
+          <span className="fc-emblem" style={{ ['--tex' as string]: `url(${asset('card/tex-square.png')})` }} title={kingdom.name}>
+            <img src={asset(`kingdoms/${kingdom.id}.png`)} alt={kingdom.name} />
+          </span>
+          <h4 style={{ fontSize: `${Math.min(4.65, 52 / Math.max(card.name.length, 1))}cqw` }}>{card.name}</h4>
+        </div>
+        {(plays || (card.type !== 'king' && !card.token)) && (
+          <div className="fc-corner">
+            {card.type !== 'king' && !card.token && (
+              <b className="fc-num cost" title="Fragments">
+                <i className="fc-gem" />
+                {card.cost}
+              </b>
+            )}
+            {plays && (
+              <b className={`fc-num hp ${tone(live?.life ?? card.life, card.life)}`} title="Life">
+                {live?.life ?? card.life}
+              </b>
+            )}
+          </div>
         )}
-        {abilitiesOf(card).map((ab, i) => (
-          <section className="power" key={i}>
-            {explain(`ability-${i}`)}
-            <p>
-              {card.type !== 'item' && <small>{ab.kind}</small>}
-              {rich(ctx, describeOne(ctx, card.type, ab), tell(`ability-${i}`))}
-            </p>
-          </section>
-        ))}
-        {extras.map((text) => (
-          <section className="power" key={text}>
-            {explain(text)}
-            <p>
-              <small>passive</small>
-              {rich(ctx, text, tell(text))}
-            </p>
-          </section>
-        ))}
+      </div>
+      <p className="fc-tag" hidden={!detail || (!face.number && !face.flavor)}>{[face.number ? String(face.number).padStart(3, '0') : '', face.flavor].filter(Boolean).join(' | ')}</p>
+      {plays && (
+        <div className="fc-range">
+          {card.type !== 'structure' && (
+            <span className="move" title="Move">
+              <IconShoe />
+              <b className={tone_('speed')}>{live?.speed ?? card.speed}</b>
+            </span>
+          )}
+          <span className="reach" title="Reach">
+            <IconTarget />
+            <b className={tone_('reach')}>{live?.reach ?? card.reach}</b>
+          </span>
+        </div>
+      )}
+      {detail && (
+      <div className="fc-foot">
         {statuses.length > 0 && (
-          <section className="power">
-            {explain('now')}
-            <p>
-              <small>now</small>
+          <section className="fc-now">
+                        <p>
               {statuses.map((d) => (
-                <Word key={d.id} mark={statusMark(d)} text={d.name} tell={tell('now')} />
+                <Word key={d.id} mark={statusMark(d)} text={d.name} tell={tell} />
               ))}
             </p>
           </section>
         )}
+        {plays && (card.type !== 'structure' || card.strength > 0) && (
+          <section className="fc-move hits">
+            {block(face.moveIcon, false)}
+            <h5>{face.moveName}</h5>
+            <b className={`fc-num fc-hits ${tone_('strength')}`} title="Attack">
+              {live?.strength ?? card.strength}
+            </b>
+          </section>
+        )}
+        {specials.map((p, i) => (
+          <section className={`fc-special ${p.hits !== null ? 'hits' : ''}`} key={p.key}>
+                        {block(p.icon, true)}
+            <div>
+              <h5>{p.name}</h5>
+              <p>{rich(ctx, p.text, tell)}</p>
+            </div>
+            {p.hits !== null && <b className="fc-num fc-hits">{p.hits}</b>}
+          </section>
+        ))}
       </div>
+      )}
+      {told && (
+        <div className="bubble" role="tooltip" style={{ ['--x' as string]: `${told.x}cqw`, ['--c' as string]: told.mark.color, bottom: `${100 - told.y}%` }}>
+          <i className="chip" style={{ background: told.mark.color }}>
+            {told.mark.icon}
+          </i>
+          <span>
+            <b>{told.mark.label}</b>
+            {told.mark.about}
+          </span>
+        </div>
+      )}
+      {detail && <small className="fc-mark">Crown Nemesis™ 2026 | by Jaredartt</small>}
     </div>
   );
 }

@@ -187,83 +187,95 @@ svg { width: 1.1em; height: 1.1em; flex: none; }
 .card::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1.5px var(--white); pointer-events: none; }
 /* held in the hand, the white edge is a touch heavier */
 .hand .card::after, .ghost-card .card::after { box-shadow: inset 0 0 0 2.5px var(--white); }
-/* a card's words stand on the game's dark blue, in white; what has a colour keeps it, a shade lighter */
-.card .plate, .card.detail { background: #1a1730; color: var(--white); }
-.card .key { filter: brightness(1.45); }
 .art { position: relative; overflow: hidden; background: #d9d2d6; }
 .art img { position: absolute; max-width: none; display: block; }
-.card > .art { position: absolute; left: 0; right: 0; top: 0; height: calc(100% - 39cqw); }
 .chip { display: grid; place-items: center; color: var(--white); clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); font-style: normal; }
+/* The reading card, after the printed one (3100 reference px wide, so 31 of them are 1cqw). One rule holds
+   it together: every slant is 13.75deg (0.2447 across for 1 down), and every white edge, gap and grey line
+   is one --g wide. A box is --box tall, what stands in it --in, so it keeps --g above and below. */
+.card.detail { border-radius: 4.76% / 3.4%; background: #3a3a3a; text-align: left; }
+.card > .art { position: absolute; inset: 0; height: 100%; }
+.card.detail::after { display: none; }
+.card.detail { --g: 1.6cqw; --k: 0.2447; --box: 11.5cqw; --in: calc(var(--box) - 2 * var(--g)); --edge: 4.8cqw; }
+.fc-top, .fc-tag, .fc-range, .fc-foot, .fc-mark { position: absolute; }
+.fc-top { left: var(--edge); right: var(--edge); top: var(--edge); height: var(--box); display: flex; }
+.fc-name, .fc-corner { --lean: calc(var(--box) * var(--k)); }
+.fc-name { flex: 1; min-width: 0; display: flex; align-items: center; gap: 2.4cqw; padding: 0 var(--lean) 0 var(--g); background: var(--white); clip-path: polygon(0 0, 100% 0, calc(100% - var(--lean)) 100%, 0 100%); }
+.fc-corner { flex: none; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; align-content: center; margin-left: calc(var(--g) - var(--lean)); padding: 0 calc(var(--g) * (1 + var(--k))); background: var(--white); clip-path: polygon(var(--lean) 0, 100% 0, calc(100% - var(--lean)) 100%, 0 100%); }
+.fc-emblem, .fc-block { position: relative; display: block; flex: none; width: var(--in); height: var(--in); background: var(--kingdom); overflow: hidden; }
+.fc-emblem::before, .fc-block::before { content: ''; position: absolute; inset: 0; background: color-mix(in srgb, var(--kingdom) 80%, #f2f2b4); -webkit-mask: var(--tex) center / 100% 100% no-repeat; mask: var(--tex) center / 100% 100% no-repeat; }
+.fc-emblem img { position: absolute; inset: 14%; width: 72%; height: 72%; object-fit: contain; }
+.card h4 { color: #000; font-family: 'Lexend', sans-serif; font-weight: 700; text-transform: uppercase; white-space: nowrap; overflow: hidden; }
+.fc-tag { left: var(--edge); top: calc(var(--edge) + var(--box)); max-width: 61cqw; height: 4.6cqw; padding: 0 3.2cqw 0 var(--g); background: #dfe0e8; color: #414447; font-size: 2.75cqw; line-height: 4.6cqw; text-transform: uppercase; white-space: nowrap; overflow: hidden; clip-path: polygon(0 0, 100% 0, calc(100% - 4.6cqw * var(--k)) 100%, 0 100%); }
+/* a number on its colour: the same room left and right of it, whatever the number */
+.fc-num { display: grid; place-items: center; height: var(--in); padding: 0 3.6cqw; color: var(--white); font-weight: 700; font-size: 6.2cqw; line-height: 1; clip-path: polygon(calc(var(--in) * var(--k)) 0, 100% 0, calc(100% - var(--in) * var(--k)) 100%, 0 100%); }
+/* every number in the corner has the same room, and so do the hand's move and reach */
+.fc-corner .fc-num { width: 15cqw; padding: 0; }
+.fc-corner .cost { background: var(--blue); }
+/* two halves of one width, a --g of white between their slants */
+.fc-corner .cost + .hp { margin-left: calc((var(--g) - var(--in) * var(--k)) / 2); }
+.fc-corner .cost:not(:only-child) { margin-right: calc((var(--g) - var(--in) * var(--k)) / 2); }
+/* the diamond and its number stand together in the middle, clear of both slants */
+.fc-corner .cost { grid-auto-flow: column; grid-auto-columns: auto; justify-content: center; gap: 1.4cqw; }
+.fc-gem { width: 2.6cqw; height: 2.6cqw; rotate: 45deg; background: rgba(255, 255, 255, 0.4); }
+.fc-corner .hp { background: #ef7a7a; }
+/* what a move deals: red on white inside a red line, the line following the slant */
+.fc-num.fc-hits { --b: 0.7cqw; position: absolute; isolation: isolate; background: #d93a55; color: #d93a55; }
+.fc-hits::before { content: ''; position: absolute; z-index: -1; inset: var(--b) calc(var(--b) * 1.28); background: var(--white); clip-path: polygon(calc((var(--in) - 2 * var(--b)) * var(--k)) 0, 100% 0, calc(100% - (var(--in) - 2 * var(--b)) * var(--k)) 100%, 0 100%); }
+.fc-num.up { color: #d9ffe2; }
+.fc-num.down { color: #ffe9a8; }
+.fc-num.fc-hits.up { color: #1f9d5c; }
+.fc-num.fc-hits.down { color: #b25e00; }
+.fc-range { right: var(--edge); top: calc(var(--edge) + var(--box) + var(--g)); display: flex; flex-direction: column; align-items: flex-end; gap: 0.9cqw; }
+.fc-range span { display: flex; align-items: center; gap: 1.4cqw; height: 7.8cqw; padding: 0 3.4cqw 0 3.8cqw; background: var(--white); color: #000; font-size: 5.5cqw; clip-path: polygon(calc(7.8cqw * var(--k)) 0, 100% 0, calc(100% - 7.8cqw * var(--k)) 100%, 0 100%); }
+.fc-range svg { width: 5cqw; height: 5cqw; color: #414447; }
+.fc-range b { font-weight: 700; }
+.fc-range b.up { color: var(--blue); }
+.fc-range b.down { color: #d93a55; }
+.fc-foot { left: var(--edge); right: var(--edge); bottom: 6.3cqw; display: flex; flex-direction: column; gap: var(--g); }
+/* A white box, square on the left and slanted on the right, with the grey line beside it. Both are leant
+   from their top edge, so the slant is the same however tall the words make the box. */
+.fc-foot section { position: relative; display: flex; gap: 2.4cqw; min-height: var(--box); margin-right: calc(2 * var(--g)); padding: var(--g) 6cqw var(--g) var(--g); color: #000; clip-path: inset(-300% -40cqw 0 0); }
+.fc-foot section::before, .fc-foot section::after { content: ''; position: absolute; top: 0; bottom: 0; transform: skewX(-13.75deg); transform-origin: 100% 0; }
+.fc-foot section::before { left: -30cqw; right: 0; background: var(--white); }
+.fc-foot section::after { right: calc(-2 * var(--g)); width: var(--g); background: #dfe0e8; }
+.fc-foot section > :not(.fc-hits) { position: relative; z-index: 1; }
+.fc-foot section > .fc-hits { z-index: 1; }
+.fc-foot section.hits { padding-right: 17cqw; }
+/* what it deals sits in the top right corner, --g from the slanted edge and from the top */
+.fc-foot section > .fc-hits { position: absolute; top: var(--g); right: calc(var(--g) * (1 + var(--k))); }
+.fc-block.tall { align-self: stretch; height: auto; min-height: var(--in); }
+.fc-block svg { position: absolute; left: 50%; top: 50%; translate: -50% -50%; width: 5.8cqw; height: 5.8cqw; color: var(--white); }
+.fc-foot h5 { align-self: center; font-size: 4.6cqw; font-weight: 700; line-height: 1.25; }
+.fc-special > div { min-width: 0; align-self: center; }
+/* the lines break where the writer broke them */
+.fc-special p { margin-top: 0.4cqw; color: #414447; font-size: 4.1cqw; line-height: 1.34; white-space: pre-line; }
+.fc-now p { display: flex; flex-wrap: wrap; align-content: center; gap: 2cqw; font-size: 4cqw; }
+/* on white, a word keeps its own colour */
+.fc-mark { left: 0; right: 0; bottom: 1.8cqw; text-align: center; color: rgba(255, 255, 255, 0.92); font-size: 1.7cqw; letter-spacing: 0.06em; text-transform: uppercase; text-shadow: 0 0 2px rgba(0, 0, 0, 0.7); }
+.card.brief .fc-range { top: auto; left: var(--edge); bottom: var(--edge); flex-direction: row; justify-content: space-between; }
+.card.brief .fc-range .reach { margin-left: auto; }
+.card.brief .fc-range span { justify-content: center; gap: 1.4cqw; width: 20cqw; height: var(--box); padding: 0; font-size: 6.2cqw; clip-path: polygon(calc(var(--box) * var(--k)) 0, 100% 0, calc(100% - var(--box) * var(--k)) 100%, 0 100%); }
+.card.brief .fc-range svg { width: 5.4cqw; height: 5.4cqw; }
 .glyph { display: contents; }
-/* cost on a rhombus, life on a ribbon that hangs from behind it and ends in two points */
-.badges { --b: 25cqw; position: absolute; top: 3cqw; left: 3cqw; width: var(--b); display: flex; flex-direction: column; align-items: center; }
-.badges .cost { position: relative; z-index: 1; width: var(--b); height: var(--b); display: grid; place-items: center; background: var(--blue); color: var(--white); clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
-.badges .cost i { font-style: normal; font-size: calc(var(--b) * 0.46); }
-.badges .hp {
-  display: flex; flex-direction: column; align-items: center; width: calc(var(--b) * 0.72); margin-top: calc(var(--b) * -0.3);
-  padding: calc(var(--b) * 0.34) 0 calc(var(--b) * 0.26); background: #c8324f; color: var(--white); line-height: 1.05;
-  font-size: calc(var(--b) * 0.42); clip-path: polygon(0 0, 100% 0, 100% 100%, 50% calc(100% - var(--b) * 0.2), 0 100%);
-}
-.badges .hp:first-child { margin-top: -3cqw; padding-top: calc(var(--b) * 0.16); }
-.badges .hp svg { width: calc(var(--b) * 0.28); height: calc(var(--b) * 0.28); }
-.badges .hp b { font-weight: 500; }
-.badges .hp b.up { color: #b9f5c4; }
-.badges .hp b.down { color: #ffd874; }
-.card .plate {
-  position: absolute; left: 0; right: 0; bottom: 0; height: 41cqw; padding: 4cqw 4cqw 2.5cqw;
-  display: flex; flex-direction: column; justify-content: space-between; align-items: center;
-  clip-path: polygon(0 3cqw, 100% 0, 100% 100%, 0 100%);
-}
-.card .ability { width: 100%; min-height: 0; overflow: hidden; }
-.card .ability strong { display: block; font-weight: 500; font-size: 8.6cqw; line-height: 1.25; color: #8fb0ff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.card .ability strong i { font-style: normal; color: rgba(255, 255, 255, 0.55); }
-.card .ability p { display: none; }
-/* wide enough to read a sentence: the power is spelt out, and the picture gives it room */
-@container (min-width: 120px) {
-  .card > .art { height: calc(100% - 52cqw); }
-  .card .plate { height: 54cqw; }
-  .card .ability strong { font-size: 7.4cqw; }
-  .card .ability p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: 6.2cqw; line-height: 1.3; }
-}
-.card h4 { line-height: 1.15; white-space: nowrap; }
-.card .tags { font-size: 7cqw; color: rgba(255, 255, 255, 0.6); text-transform: capitalize; }
-.card .stats { display: flex; justify-content: center; gap: 6cqw; margin-top: auto; font-size: 9cqw; line-height: 1.3; white-space: nowrap; }
-.card .stats span { display: inline-flex; align-items: center; gap: 1cqw; }
-.card .stats svg { color: #8fb0ff; }
-.card .stats b { font-weight: 400; }
-.card .stats b.up { color: #8fb0ff; }
-.card .stats b.down { color: #ff8095; }
-.card.detail { aspect-ratio: auto; border-radius: 10px; }
-.card.detail .showcase { position: relative; aspect-ratio: 5 / 6; }
-.card.detail .showcase .art { position: absolute; inset: 0; }
-.card.detail .info { padding: 4.5cqw 5cqw 5.5cqw; display: flex; flex-direction: column; gap: 3cqw; }
-.card.detail h4 { margin-bottom: -2cqw; }
-.card.detail .tags { font-size: 4cqw; letter-spacing: 0.14em; text-transform: uppercase; }
-.statline { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 1.6cqw; }
-.statline div { background: var(--raised); padding: 2cqw 0 1.6cqw; display: flex; flex-direction: column-reverse; align-items: center; }
-.statline dt { font-size: 3.3cqw; color: rgba(255, 255, 255, 0.6); text-transform: uppercase; letter-spacing: 0.08em; }
-.statline dd { display: flex; align-items: center; gap: 1.4cqw; font-size: 7cqw; line-height: 1.1; }
-.statline dd svg { color: #8fb0ff; font-size: 5.4cqw; }
-.statline dd.up { color: #8fb0ff; }
-.statline dd.down { color: #ff8095; }
-.power { position: relative; background: var(--raised); padding: 3cqw 3.5cqw 3.4cqw; }
-.power small { display: inline-block; margin-right: 1.8cqw; font-size: 3cqw; line-height: 1.4; vertical-align: 0.14em; text-transform: uppercase; letter-spacing: 0.1em; color: #8fb0ff; }
-.power p { font-size: 4.8cqw; line-height: 1.55; text-wrap: balance; }
 .chip { width: 7.4cqw; height: 7.4cqw; font-size: 4cqw; flex: none; }
 .key { font-weight: 500; white-space: nowrap; }
 .key svg { width: 0.95em; height: 0.95em; vertical-align: -0.1em; margin-right: 0.15em; }
 /* a word that can be asked about wears a slanted tint of its own colour */
 button.key { font-weight: 500; padding: 0 0.3em; background: color-mix(in srgb, currentColor 18%, transparent); clip-path: polygon(0.25em 0, 100% 0, calc(100% - 0.25em) 100%, 0 100%); transition: filter 0.2s; }
 .card button.key:hover { filter: brightness(1.15); }
-.power p > button.key + button.key { margin-left: 0.4em; }
-/* its explanation, opened above the sentence, clear of the picture */
-.explain {
-  position: absolute; z-index: 2; left: 0; right: 0; bottom: calc(100% + 1.4cqw); display: flex; align-items: center; gap: 3cqw; padding: 2.6cqw 3cqw;
-  text-align: left; font-size: 4.2cqw; line-height: 1.4; color: var(--white); background: color-mix(in srgb, var(--c) 24%, var(--raised));
-  box-shadow: 0 1.6cqw 6cqw rgba(8, 5, 16, 0.6); animation: fade 0.2s var(--ease);
+/* what a word means, in a speech bubble whose tail stands on the word */
+.bubble {
+  --w: 62cqw; --left: clamp(3cqw, var(--x) - var(--w) / 2, 100cqw - var(--w) - 3cqw);
+  position: absolute; z-index: 5; left: var(--left); width: var(--w); margin-bottom: 2.6cqw; display: flex; align-items: center; gap: 3cqw; padding: 2.8cqw 3.2cqw;
+  border-radius: 3cqw; text-align: left; font-size: 4.2cqw; line-height: 1.4; color: var(--white); background: color-mix(in srgb, var(--c) 24%, var(--raised));
+  filter: drop-shadow(0 1.2cqw 3cqw rgba(8, 5, 16, 0.55)); pointer-events: none; animation: fade 0.16s var(--ease);
 }
-.explain b { display: block; font-weight: 500; color: color-mix(in srgb, var(--c) 58%, var(--white)); font-size: 4.6cqw; }
-.card.detail .badges { --b: 18cqw; }
+.bubble::after {
+  content: ''; position: absolute; top: calc(100% - 0.2cqw); left: calc(var(--x) - var(--left) - 2.4cqw); width: 4.8cqw; height: 2.6cqw;
+  background: inherit; clip-path: polygon(0 0, 100% 0, 50% 100%);
+}
+.bubble b { display: block; font-weight: 500; color: color-mix(in srgb, var(--c) 58%, var(--white)); font-size: 4.6cqw; }
 
 /* ───────── battle HUD */
 .battle { position: fixed; inset: 0; pointer-events: none; }
@@ -313,13 +325,23 @@ button.key { font-weight: 500; padding: 0 0.3em; background: color-mix(in srgb, 
 .preview .card { box-shadow: 0 18px 40px rgba(8, 5, 16, 0.5); }
 .zoom { --zoom-w: min(clamp(240px, 20vw, 310px), 40vh); position: fixed; z-index: 8; width: var(--zoom-w); pointer-events: none; }
 .zoom.float { left: 0; top: 0; }
-.zoom.resting { top: 50%; transform: translateY(-54%); }
+.zoom.resting { top: 50%; transform: translateY(-54%); pointer-events: auto; }
 .held-veil { position: fixed; inset: 0; z-index: 12; display: grid; place-items: center; background: rgba(8, 5, 16, 0.55); pointer-events: auto; touch-action: none; animation: fade 0.18s var(--ease); }
 .zoom.held { position: static; pointer-events: auto; }
 .zoom.resting.right { right: 16px; }
 .zoom.resting.left { left: 112px; }
 .zoom > div { animation: zoom-in 0.3s var(--ease), hover-float 3.4s ease-in-out 0.3s infinite alternate; }
 .zoom .card { box-shadow: 0 22px 48px rgba(8, 5, 16, 0.6); }
+.zoom > div { animation: none; }
+.zoom .card, .peek .card, .roster-peek .card { animation: card-out 0.6s var(--ease) backwards, card-drift 9s ease-in-out 0.6s infinite; }
+@keyframes card-out { from { opacity: 0; transform: perspective(1100px) translateY(12%) scale(0.45) rotateY(-55deg) rotateX(18deg); } to { transform: perspective(1100px); } }
+@keyframes card-drift {
+  0%, 100% { transform: perspective(1100px); }
+  25% { transform: perspective(1100px) translateY(-3px) rotateY(5deg) rotateX(-2deg); }
+  50% { transform: perspective(1100px) rotateX(2.5deg) rotateZ(0.4deg); }
+  75% { transform: perspective(1100px) translateY(-3px) rotateY(-5deg) rotateX(-1.5deg); }
+}
+@media (prefers-reduced-motion: reduce) { .zoom .card, .peek .card, .roster-peek .card { animation: none; } }
 @keyframes zoom-in { from { opacity: 0; scale: 0.94; translate: 0 8px; } }
 @keyframes hover-float { to { translate: 0 -7px; } }
 .log { margin-top: 8px; padding: 8px 12px; background: var(--panel); font-size: 0.74rem; line-height: 1.5; }
@@ -452,7 +474,14 @@ button.key { font-weight: 500; padding: 0 0.3em; background: color-mix(in srgb, 
 .action-menu button:hover:not(:disabled) { filter: brightness(0.84); }
 .action-menu button:disabled { opacity: 0.45; }
 .action-menu button.back { background: var(--paper); color: var(--mute); }
-.action-menu p { font-size: 0.76rem; line-height: 1.5; padding: 10px 14px; text-align: center; text-wrap: balance; }
+.action-menu p { font-size: 0.76rem; line-height: 1.5; padding: 10px 14px; text-align: center; white-space: pre-line; }
+/* what a card can use: its name, what it says, and in red what it deals */
+.action-menu .list.uses { max-width: 270px; min-width: 220px; }
+.action-menu button.use { justify-content: space-between; align-items: flex-start; }
+.action-menu button.use span { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.action-menu button.use b { font-weight: 700; }
+.action-menu button.use small { font-size: 0.72rem; line-height: 1.45; white-space: pre-line; color: #414447; }
+.action-menu button.use em { flex: none; min-width: 2.6em; padding: 0.1em 0.7em; text-align: center; font-style: normal; font-weight: 700; color: var(--white); background: #ef7a7a; clip-path: polygon(0.4em 0, 100% 0, calc(100% - 0.4em) 100%, 0 100%); }
 @keyframes menu-open { from { opacity: 0; transform: scale(0.82); } }
 @keyframes menu-row { from { opacity: 0; transform: translateX(-8px); } }
 
@@ -610,8 +639,10 @@ ul { list-style: none; }
 .roster .faces button.on::after { content: ''; position: absolute; inset: 0; background: linear-gradient(to top, rgba(47, 107, 255, 0.92), rgba(47, 107, 255, 0) 68%); pointer-events: none; }
 .roster .faces button.on::before { content: ''; z-index: 1; position: absolute; inset: 0; background: var(--white); clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%, 50% 0, 50% 6px, 6px 50%, 50% calc(100% - 6px), calc(100% - 6px) 50%, 50% 6px); pointer-events: none; }
 .roster .faces button.rest { opacity: 0.33; }
-.roster .faces b { z-index: 1; position: absolute; bottom: 0; left: 50%; translate: -50% 0; display: grid; place-items: center; width: 27%; aspect-ratio: 1; font-weight: 500; font-size: 1.35rem; line-height: 1; color: var(--white); background: var(--blue); clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); transition: background 0.2s, color 0.2s; }
+.roster .faces b { z-index: 1; position: absolute; bottom: 0; left: 50%; translate: -50% 0; display: grid; place-items: center; width: 27%; aspect-ratio: 1; font-weight: 500; font-size: 1.35rem; line-height: 1; color: var(--white); background: #1a1730; clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); transition: background 0.2s, color 0.2s; }
 .roster .faces button.on b { color: var(--blue); background: var(--white); }
+.roster .faces b svg { width: 52%; height: 52%; }
+.deck-panel li .gem svg { width: 15px; height: 15px; }
 .roster-peek { position: fixed; z-index: 8; top: 50%; transform: translateY(-50%); width: min(clamp(240px, 22vw, 310px), 46vh); pointer-events: none; animation: fade 0.18s var(--ease); }
 .roster-peek.right { right: 16px; }
 .roster-peek.left { left: 16px; }
@@ -899,7 +930,7 @@ ul { list-style: none; }
   .zoom { --zoom-w: min(58vw, 230px, 29vh); pointer-events: auto; }
   .zoom.on-board { --zoom-w: min(50vw, 200px, 26vh); }
   /* opened by holding a finger on a card, so it can be large */
-  .zoom.held { --zoom-w: min(80vw, 320px, 40dvh); }
+  .zoom.held { --zoom-w: min(80vw, 320px, 64dvh); }
   /* a row under the top bar, newest first, clear of the board */
   .history { --entry: 34px; flex-direction: row; left: 50%; translate: -50% 0; top: calc(var(--top-h) + 6px); gap: 10px; padding: 5px 8px; }
   .battle .history button:hover, .battle .history button.on { transform: translateY(3px); }
@@ -1459,3 +1490,6 @@ body:has(.menu) .now-playing.toast { right: clamp(20px, 5.5vw, 96px); bottom: au
   .battle:has(.aim) .unit-window { visibility: hidden; }
   .battle:has(.action-menu) .hint { display: none; }
 }
+.pill.kingdom { display: inline-flex; align-items: center; gap: 6px; background: var(--kingdom); opacity: 0.55; }
+.pill.kingdom.on { background: var(--kingdom); opacity: 1; box-shadow: inset 0 0 0 2px var(--white); }
+.pill.kingdom img { width: 16px; height: 16px; }

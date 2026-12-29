@@ -162,17 +162,17 @@ describe('combat', () => {
     expect(get(n, d.uid).life).toBe(65); // 30 / 2 = 15
   });
 
-  it('adds ten against broken, burns the attacker, and poisons at turn start', () => {
+  it('adds a quarter against broken, burns the attacker, and poisons at turn start', () => {
     let s = arena();
     const a = put(s, 'mako', 0, 1, 2);
     a.statuses.push({ id: 'burned', at: 1 });
     const d = put(s, 'wuzu', 1, 1, 1);
     d.statuses.push({ id: 'broken', at: 1 }, { id: 'poisoned', at: 1 });
     s = run(s, { type: 'attack', uid: a.uid, target: d.uid });
-    expect(get(s, d.uid).life).toBe(40); // 80 - (30 + 10)
+    expect(get(s, d.uid).life).toBe(42); // 80 - (30 + a quarter, rounded up)
     expect(get(s, a.uid).life).toBe(16); // 40 - 6 burn (15% of its life) - 18 counter
     s = run(s, { type: 'endTurn' });
-    expect(get(s, d.uid).life).toBe(42); // poison takes 8 (10% of its life), then Wuzu's own passive heals 10
+    expect(get(s, d.uid).life).toBe(44); // poison takes 8 (10% of its life), then Wuzu's own passive heals 10
   });
 
   it('never brings a fallen card back', () => {
@@ -246,12 +246,12 @@ describe('luck', () => {
   it('lets a blocked blow be answered, and the answer blocked in turn', () => {
     const { s, a, d } = duel();
     const step = apply(sure(0, 1), s, { type: 'attack', uid: a.uid, target: d.uid });
-    expect(get(step.state, d.uid).life).toBe(80);
+    expect(get(step.state, d.uid).life).toBe(75);
     expect(get(step.state, a.uid).life).toBe(55);
-    // the blow, then eight answers, every one of them blocked
+    // four blocks each, and the answer after those lands
     const hits = step.events.filter((e) => e.type === 'hit');
     expect(hits).toHaveLength(9);
-    expect(hits.every((e) => e.type === 'hit' && e.luck === 'parry')).toBe(true);
+    expect(hits.map((e) => e.type === 'hit' && e.luck === 'parry')).toEqual([true, true, true, true, true, true, true, true, false]);
   });
 
   it('is the same for everyone who replays the match', () => {

@@ -106,6 +106,14 @@ export interface CardDef {
   oneUse?: boolean; // a walkable card that is used up when somebody steps on it // cards may end a move on it, which sets off its 'onStep' passive
   art: CardArt;
   token?: boolean; // only appears through abilities, never in a deck
+  // printed on the card, and no part of the rules (data/faces.ts)
+  number?: number;
+  kingdom?: string;
+  flavor?: string;
+  moveName?: string; // the plain attack
+  moveIcon?: string;
+  specialIcon?: string;
+  traitText?: Record<string, string>; // own words for a trait's box, by its name
 }
 
 export interface StatusDef {

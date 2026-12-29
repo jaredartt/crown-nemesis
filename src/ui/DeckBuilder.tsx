@@ -2,7 +2,7 @@
  * Build a deck: one king and fifteen different cards. The collection is on the left, the deck you are
  * building on the right; on a phone they are two tabs.
  */
-import { IconArrowLeft, IconCheck, IconCopyPlus, IconEraser, IconPlus, IconSearch, IconTrash, IconWand, IconX } from '@tabler/icons-react';
+import { IconArrowLeft, IconCheck, IconCopyPlus, IconCrownFilled, IconEraser, IconPlus, IconSearch, IconTrash, IconWand, IconX } from '@tabler/icons-react';
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { randomDeck } from '../engine/ai';
 import { CARD_BACKS, backOf } from '../net/backs';
@@ -209,7 +209,8 @@ export function DeckBuilder() {
                         {...portrait(c)}
                       >
                         <Avatar card={c} />
-                        {c.type !== 'king' && <b>{c.cost}</b>}
+                        {/* a king costs nothing: its rhombus carries the crown instead */}
+                        <b>{c.type === 'king' ? <IconCrownFilled /> : c.cost}</b>
                       </button>
                     ))}
                   </div>
@@ -306,7 +307,7 @@ export function DeckBuilder() {
                 {group.map((c) => (
                   <li key={c.id}>
                     <button onClick={() => setInspect(c.id)} onContextMenu={quick(c)} title={c.name}>
-                      <span className="gem">{c.cost}</span>
+                      <span className="gem">{c.type === 'king' ? <IconCrownFilled /> : c.cost}</span>
                       <span className="name">{c.name}</span>
                       <Art card={c} crop={thumb(c)} ratio={2.4} />
                     </button>

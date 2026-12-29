@@ -5,6 +5,7 @@ import type { CardArt, CardDef, Ctx, Crop, Unit } from '../engine/types';
 import { maxLife, stat, statusesOf } from '../engine/query';
 import type { GameState } from '../engine/types';
 import { iconUrl } from '../ui/icons';
+import { faceOf, KINGDOMS } from '../data/faces';
 
 export const TEAM = ['#2f6bff', '#d0445c'] as const;
 
@@ -57,7 +58,12 @@ const icon = (name: string, color = '#ffffff') => {
   return images.get(url);
 };
 
-export const preloadIcons = (names: string[]) => Promise.all([...names, 'sword', 'heart', 'crown'].map((n) => loadImage(iconUrl(n))));
+export const preloadIcons = (names: string[]) =>
+  Promise.all([
+    ...[...names, 'sword', 'heart', 'crown'].map((n) => loadImage(iconUrl(n))),
+    ...['shoe', 'target'].map((n) => loadImage(iconUrl(n, '#414447'))),
+    ...FACE_ART.map((path) => loadImage(faceArt(path))),
+  ]);
 
 /** Cards are only a little round: the corner, as a share of the width. */
 export const CORNER = 0.045;
@@ -157,8 +163,8 @@ export function paintToken(canvas: HTMLCanvasElement, card: CardDef, info: Token
     g.fillStyle = color;
     g.fill();
   };
-  // its own dark seat, so it reads over any picture without shading the card
-  g.fillStyle = '#1a1730';
+  // a white rim, so it reads over any picture without shading the card
+  g.fillStyle = '#ffffff';
   g.beginPath();
   g.moveTo(x0 + skew + 2 * u - 8 * u, y - 7 * u);
   g.lineTo(x0 + width + skew + 14 * u, y - 7 * u);
@@ -166,7 +172,7 @@ export function paintToken(canvas: HTMLCanvasElement, card: CardDef, info: Token
   g.lineTo(x0 - skew - 14 * u, y + h + 7 * u);
   g.closePath();
   g.fill();
-  bar(width, 'rgba(255,255,255,.22)');
+  bar(width, '#1a1730'); // the life that is gone
   const share = Math.max(0, Math.min(1, info.life / Math.max(1, info.maxLife)));
   if (share > 0) bar(width * share, info.owner === 0 ? '#5b93ff' : '#ff6079');
 
@@ -197,42 +203,121 @@ function outline(g: CanvasRenderingContext2D, w: number, h: number) {
   g.stroke();
 }
 
-/** Poker-size face used while a card flies from the hand to the board. */
-export function paintCard(canvas: HTMLCanvasElement, card: CardDef, owner: 0 | 1) {
+/** The emblems and coloured texture a card face wears, loaded before any card flies. */
+const FACE_ART = ['card/tex-square.png', ...KINGDOMS.map((k) => `kingdoms/${k.id}.png`)];
+const faceArt = (path: string) => import.meta.env.BASE_URL + path;
+
+/** A box with slanted sides, as on the card in the hand: `left` and `right` say which sides lean. */
+function slanted(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, color: string, left = true, right = true) {
+  const lean = h * 0.2447;
+  g.beginPath();
+  g.moveTo(x + (left ? lean : 0), y);
+  g.lineTo(x + w, y);
+  g.lineTo(x + w - (right ? lean : 0), y + h);
+  g.lineTo(x, y + h);
+  g.closePath();
+  g.fillStyle = color;
+  g.fill();
+}
+
+/**
+ * The face a card wears while it flies from the hand to the board: the card in the hand, to the same
+ * measures (`ui.css`, in hundredths of its width).
+ */
+export function paintCard(canvas: HTMLCanvasElement, card: CardDef) {
   const g = canvas.getContext('2d')!;
   const W = canvas.width;
   const H = canvas.height;
+  const u = W / 100;
+  const [edge, gap, box, inner] = [4.8 * u, 1.6 * u, 11.5 * u, 8.3 * u];
+  const face = faceOf(card);
+  const color = (KINGDOMS.find((k) => k.id === face.kingdom) ?? KINGDOMS[0]).color;
+  const text = (value: string, x: number, y: number, size: number, ink: string) => {
+    g.font = `700 ${size}px Lexend, sans-serif`;
+    g.fillStyle = ink;
+    g.fillText(value, x, y);
+  };
+  const picture = (url: string, x: number, y: number, size: number) => {
+    const img = images.get(url);
+    if (img?.width) g.drawImage(img, x, y, size, size);
+    else void loadImage(url);
+  };
+
   g.clearRect(0, 0, W, H);
   g.save();
-  roundRect(g, 0, 0, W, H, W * CORNER);
+  roundRect(g, 0, 0, W, H, W * 0.0476); // poker corners
   g.clip();
-  const plate = H * 0.745; // the picture stops here
-  drawArt(g, card.art, card.art.card, 0, 0, W, plate);
-  g.fillStyle = '#1a1730';
-  g.beginPath();
-  g.moveTo(0, plate);
-  g.lineTo(W, plate - H * 0.022);
-  g.lineTo(W, H);
-  g.lineTo(0, H);
-  g.fill();
-  g.restore();
-  outline(g, W, H);
-  g.fillStyle = '#ffffff';
-  g.textAlign = 'center';
+  drawArt(g, card.art, card.art.card, 0, 0, W, H);
   g.textBaseline = 'middle';
-  let size = W * 0.1;
-  do {
-    g.font = `500 ${size}px Cinzel, serif`;
-    size -= 1;
-  } while (g.measureText(card.name).width > W * 0.82 && size > 8);
-  g.fillText(card.name, W / 2, H * 0.86);
-  if (card.type === 'king' || card.token) return; // no price, as in the hand
-  g.fillStyle = TEAM[owner];
-  rhombusPath(g, W * 0.15, W * 0.16, W * 0.11, W * 0.11);
-  g.fill();
-  g.fillStyle = '#ffffff';
-  g.font = `600 ${W * 0.11}px Lexend, sans-serif`;
-  g.fillText(String(card.cost), W * 0.15, W * 0.165);
+
+  // fragments and life, top right
+  const plays = card.type !== 'item';
+  const numbers = [
+    ...(card.type !== 'king' && !card.token ? [{ value: card.cost, fill: '#2f6bff', gem: true }] : []),
+    ...(plays ? [{ value: card.life, fill: '#ef7a7a', gem: false }] : []),
+  ];
+  const cell = 15 * u;
+  const step = cell + gap - inner * 0.2447;
+  let right = W - edge; // where the name bar has to stop
+  if (numbers.length) {
+    const width = 2 * gap * 1.2447 + cell + (numbers.length - 1) * step;
+    const left = W - edge - width;
+    slanted(g, left, edge, width, box, '#ffffff');
+    numbers.forEach((n, i) => {
+      const x = left + gap * 1.2447 + i * step;
+      slanted(g, x, edge + gap, cell, inner, n.fill);
+      g.textAlign = 'left';
+      g.font = `700 ${6.2 * u}px Lexend, sans-serif`;
+      const digits = g.measureText(String(n.value)).width;
+      const gem = n.gem ? 5 * u : 0;
+      const from = x + (cell - digits - gem) / 2;
+      if (n.gem) {
+        g.fillStyle = 'rgba(255,255,255,.4)';
+        rhombusPath(g, from + 1.8 * u, edge + box / 2, 1.8 * u, 1.8 * u);
+        g.fill();
+      }
+      text(String(n.value), from + gem, edge + box / 2, 6.2 * u, '#ffffff');
+    });
+    right = left + box * 0.2447 - gap;
+  }
+
+  // emblem and name
+  slanted(g, edge, edge, right - edge, box, '#ffffff', false, true);
+  g.fillStyle = color;
+  g.fillRect(edge + gap, edge + gap, inner, inner);
+  // the paper texture, a paler tint of the kingdom's colour, then the emblem
+  const weave = images.get(faceArt('card/tex-square.png'));
+  if (weave?.width) {
+    const tint = document.createElement('canvas');
+    tint.width = tint.height = Math.ceil(inner);
+    const t = tint.getContext('2d')!;
+    t.drawImage(weave, 0, 0, inner, inner);
+    t.globalCompositeOperation = 'source-in';
+    t.fillStyle = `color-mix(in srgb, ${color} 80%, #f2f2b4)`;
+    t.fillRect(0, 0, inner, inner);
+    g.drawImage(tint, edge + gap, edge + gap);
+  }
+  picture(faceArt(`kingdoms/${face.kingdom}.png`), edge + gap + inner * 0.14, edge + gap + inner * 0.14, inner * 0.72);
+  g.textAlign = 'left';
+  const name = card.name.toUpperCase();
+  text(name, edge + gap + inner + 2.4 * u, edge + box / 2, Math.min(4.65, 52 / Math.max(name.length, 1)) * u, '#000000');
+
+  // move and reach in the bottom corners
+  if (plays) {
+    const width = 20 * u;
+    const corner = (x: number, symbol: string, value: number) => {
+      slanted(g, x, H - edge - box, width, box, '#ffffff');
+      // icon and number centred together, as much room on one side as on the other
+      g.textAlign = 'left';
+      g.font = `700 ${6.2 * u}px Lexend, sans-serif`;
+      const from = x + (width - 6.8 * u - g.measureText(String(value)).width) / 2;
+      picture(iconUrl(symbol, '#414447'), from, H - edge - box / 2 - 2.7 * u, 5.4 * u);
+      text(String(value), from + 6.8 * u, H - edge - box / 2, 6.2 * u, '#000000');
+    };
+    if (card.type !== 'structure') corner(edge, 'shoe', card.speed);
+    corner(W - edge - width, 'target', card.reach);
+  }
+  g.restore();
 }
 
 /** Lines across the field, behind the emblem. */

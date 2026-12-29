@@ -183,7 +183,7 @@ export class Token {
 
 /** A poker-size card with a printed face and back, used for summoning and items. */
 export function makeFlyingCard(card: CardDef, owner: 0 | 1, backId?: string) {
-  const front = canvasTexture(500, 700, (c) => paintCard(c, card, owner));
+  const front = canvasTexture(500, 700, (c) => paintCard(c, card));
   const back = canvasTexture(500, 700, (c) => paintBack(c, owner, backId));
   // two sheets back to back, with no edge between them
   const mesh = new THREE.Group();

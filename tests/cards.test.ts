@@ -153,7 +153,18 @@ describe('powers', () => {
     const d = put(t, 'eva', 1, 1, 1);
     t = run(t, { type: 'attack', uid: a.uid, target: d.uid }, lium);
     expect(get(t, a.uid)!.life).toBe(70); // Eva's answer was parried
-    expect(get(t, d.uid)!.life).toBe(80); // and so was Lium's blow
+    // they trade until Eva has blocked four times, and Lium's next answer (half of 35) lands
+    expect(get(t, d.uid)!.life).toBe(62);
+  });
+
+  it('lets neither side block more than four blows in one fight', () => {
+    const all: Ctx = { ...ctx, calm: false, lib: { ...lib, lium: { ...lib.lium, parry: 100, crit: 0, life: 900 } } };
+    let s = arena();
+    const a = put(s, 'lium', 0, 1, 2);
+    const d = put(s, 'lium', 1, 1, 1);
+    const { events } = apply(all, s, { type: 'attack', uid: a.uid, target: d.uid });
+    const blocks = events.filter((e) => e.type === 'hit' && e.luck === 'parry').map((e) => (e.type === 'hit' ? e.to : 0));
+    expect([blocks.filter((u) => u === a.uid).length, blocks.filter((u) => u === d.uid).length]).toEqual([4, 4]);
   });
 
   it('lets Shu shelter behind a rock', () => {

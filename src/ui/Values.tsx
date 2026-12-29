@@ -1,7 +1,13 @@
-/** What each card is worth, in the Workshop: beside the card being edited, and all of them together. */
-import { TEST_PAIRS, MORE_MATCHES, useMeasures, useValues } from '../bot/values';
+/** What each card is worth, in the Workbench: beside the card being edited, and all of them together. */
+import { abilityPairs, CHECK_PAIRS, MORE_MATCHES, useMeasures, useValues } from '../bot/values';
 import { advise, FAIR_FROM, FAIR_TO, PAR, price, scored, verdict, worthOf, type Change, type Part } from '../engine/worth';
 import type { CardDef, Ctx } from '../engine/types';
+
+const TRUST = {
+  tested: 'Tested as it is.',
+  polish: 'Estimate: a test would fine-tune it.',
+  test: 'Needs a test: this score may be well off.',
+};
 
 const signed = (n: number) => `${n >= 0.5 ? '+' : n <= -0.5 ? '−' : ''}${Math.round(Math.abs(n))}`;
 const count = (n: number) => n.toLocaleString('en-US');
@@ -27,10 +33,13 @@ const describe = (c: Change, card: CardDef) =>
 export function CardValue({ card, ctx, onChange }: { card: CardDef; ctx: Ctx; onChange: (c: CardDef) => void }) {
   const { measures, own } = useMeasures();
   const running = useValues((s) => s.running);
+  const tests = useValues((s) => s.tests);
   if (!scored(card)) return null;
   const w = worthOf(measures, card, ctx.lib, own);
   const tips = advise(measures, card, ctx.lib, own);
-  const testing = running && w.ability && running.what === w.ability.key ? running : null;
+  const testing = running && running.what === card.id ? running : null;
+  const matches = 2 * (abilityPairs(card, ctx.lib, tests) + CHECK_PAIRS);
+  const left = testing?.done ? Math.ceil((((Date.now() - testing.started) / testing.done) * (testing.total - testing.done)) / 60_000) : 0;
   const kind = verdict(w.score);
   return (
     <>
@@ -39,7 +48,10 @@ export function CardValue({ card, ctx, onChange }: { card: CardDef; ctx: Ctx; on
         <div className="value-head">
           <Score score={w.score} />
           <p>
-            <strong>{kind === 'fair' ? 'Fair for its cost' : kind === 'weak' ? 'Too weak for its cost' : 'Too strong for its cost'}</strong>
+            <strong>
+              {kind === 'fair' ? 'Fair for its cost' : kind === 'weak' ? 'Too weak for its cost' : 'Too strong for its cost'}
+              {w.trust === 'test' ? ' · needs a test' : ''}
+            </strong>
             <span>
               Worth {Math.round(w.points)}. {card.type === 'king' ? 'An average king is' : `A ${card.cost}-fragment card should be`} {Math.round(w.price)}. Value {signed(w.value)}.
             </span>
@@ -50,13 +62,50 @@ export function CardValue({ card, ctx, onChange }: { card: CardDef; ctx: Ctx; on
         <h3>Value</h3>
         <div>
         <dl className="value-parts">
-          {PARTS.filter(([part]) => Math.abs(w.parts[part]) >= 0.5 || part === 'life' || part === 'attack').map(([part, label]) => (
-            <div key={part}>
+          {(
+            [
+              ['Stats', w.raw.stats],
+              ['Ability', w.raw.active],
+              ['Passive', w.raw.passive],
+              ['Raw value', w.raw.stats + w.raw.active + w.raw.passive],
+            ] as const
+          ).map(([label, points]) => (
+            <div key={label}>
               <dt>{label}</dt>
-              <dd>{Math.round(w.parts[part])}</dd>
+              <dd>{Math.round(points)}</dd>
             </div>
           ))}
+          <div>
+            <dt>Adjustment</dt>
+            <dd>{signed(w.adjustment)}</dd>
+          </div>
+          <div>
+            <dt>Worth</dt>
+            <dd>{Math.round(w.points)}</dd>
+          </div>
         </dl>
+        <p>
+          Stats are{' '}
+          {PARTS.filter(([part]) => part !== 'ability' && (Math.abs(w.parts[part]) >= 0.5 || part === 'life' || part === 'attack'))
+            .map(([part, label]) => `${label.toLowerCase()} ${Math.round(w.parts[part])}`)
+            .join(', ')}
+          . The adjustment is what matches showed that the formulas did not.
+        </p>
+        <div className="value-test">
+          <p>
+            {TRUST[w.trust]}
+            {w.played ? ` ${count(w.played)} matches of this card.` : ''}
+          </p>
+          {testing ? (
+            <button className="btn small" onClick={useValues.getState().stop}>
+              Stop ({testing.done} / {testing.total}{left ? `, about ${left} min left` : ''})
+            </button>
+          ) : (
+            <button className={`btn small ${w.trust === 'tested' ? '' : 'primary'}`} disabled={!!running} onClick={() => useValues.getState().test(ctx, card)}>
+              Test card ({count(matches)} matches)
+            </button>
+          )}
+        </div>
         {tips.length > 0 && (
           <div className="value-tips">
             {tips.map((tip) => (
@@ -64,24 +113,6 @@ export function CardValue({ card, ctx, onChange }: { card: CardDef; ctx: Ctx; on
                 {describe(tip, card)} → {tip.score.toFixed(1)}
               </button>
             ))}
-          </div>
-        )}
-        {w.ability && (
-          <div className="value-test">
-            <p>
-              {w.ability.matches
-                ? `Its ability was measured in ${count(w.ability.matches)} matches: ${signed(w.ability.points)}, give or take ${Math.max(1, Math.round('error' in w.ability ? w.ability.error : 0))}.`
-                : `Its ability has not been tested as it is now. ${signed(w.ability.points)} is a rough guess.`}
-            </p>
-            {testing ? (
-              <button className="btn small" onClick={useValues.getState().stop}>
-                Stop ({testing.done} / {testing.total} pairs)
-              </button>
-            ) : (
-              <button className={`btn small ${w.ability.matches ? '' : 'primary'}`} disabled={!!running} onClick={() => useValues.getState().test(ctx, card)}>
-                {w.ability.matches ? `Test ${count(TEST_PAIRS * 2)} more matches` : `Test it (${count(TEST_PAIRS * 2)} matches)`}
-              </button>
-            )}
           </div>
         )}
         </div>

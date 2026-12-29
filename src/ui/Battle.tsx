@@ -21,7 +21,8 @@ import {
 import { LESSONS } from '../store/tutorial';
 import { Title } from './Title';
 import { useEffect, useRef, useState } from 'react';
-import { describeAbility } from '../engine/describe';
+import { specialsOf } from '../engine/describe';
+import { faceOf } from '../data/faces';
 import { attackTargets, canAct, cardOf, cardsAlive, maxLife, obstacleTargets, reachable, stat, statusesOf, unitById } from '../engine/query';
 import type { Side } from '../engine/types';
 import type { Stage } from '../scene/stage';
@@ -611,9 +612,10 @@ function Aiming() {
   const options = menuOptions();
   if (!options) return null;
   const second = sel.mode === 'ability' && cardOf(ctx, options.unit).ability?.who === 'two' && sel.target !== null && sel.also == null;
+  const used = specialsOf(ctx, cardOf(ctx, options.unit)).find((p) => p.ability?.kind === 'ability');
   return (
     <div className="aim">
-      {sel.mode === 'ability' && <p>{second ? 'Now pick the second card.' : rich(ctx, describeAbility(ctx, cardOf(ctx, options.unit)))}</p>}
+      {sel.mode === 'ability' && <p>{second ? 'Now pick the second card.' : rich(ctx, used?.text ?? '')}</p>}
       {/* once everything is picked, the orders sit beside the card */}
       {!chosenEnough(sel) && (
         <div>
@@ -708,30 +710,35 @@ function ActionMenu({ stage }: { stage: Stage }) {
     return () => cancelAnimationFrame(frame);
   }, [sel, stage]);
 
+  // the list of what this card can use, opened by Action; it belongs to the card it was opened for
+  const [listed, setListed] = useState<number | null>(null);
+  useEffect(() => {
+    if (!sel || sel.mode !== 'menu' && sel.mode !== 'move') setListed(null);
+  }, [sel]);
+
   if (!sel) return null;
   const options = menuOptions();
   if (!options) return null;
-  const ab = cardOf(ctx, options.unit).ability;
+  const card = cardOf(ctx, options.unit);
+  const used = specialsOf(ctx, card).find((p) => p.ability?.kind === 'ability');
+  const resting = sel.mode === 'menu' || sel.mode === 'move';
+  const listing = resting && listed === sel.uid;
+  const strength = stat(ctx, useBattle.getState().shown!, options.unit, 'strength');
 
   return (
     <div className="action-menu" ref={ref}>
       {/* keyed by step, so each new list opens with its own motion */}
-      <div className="list" key={`${sel.uid}-${sel.mode}`}>
-        {(sel.mode === 'menu' || sel.mode === 'move') && (
+      <div className={`list ${listing ? 'uses' : ''}`} key={`${sel.uid}-${sel.mode}-${listing}`}>
+        {resting && !listing && (
           <>
             {options.move && (
               <button onClick={chooseMove}>
                 <IconShoe /> Move
               </button>
             )}
-            {options.attack && (
-              <button onClick={() => chooseMenu('attack')}>
-                <IconSwords /> Attack
-              </button>
-            )}
-            {options.ability && (
-              <button className="o-ability" disabled={!options.ability.ready} onClick={() => chooseMenu('ability')}>
-                <IconSparkles /> {options.ability.name}
+            {(strength > 0 || options.ability) && (
+              <button className="o-ability" onClick={() => setListed(sel.uid)}>
+                <IconSwords /> Action
               </button>
             )}
             {options.protect && (
@@ -744,14 +751,34 @@ function ActionMenu({ stage }: { stage: Stage }) {
             </button>
           </>
         )}
-        {sel.mode === 'ability' && ab && !chosenEnough(sel) && <p>{rich(ctx, describeAbility(ctx, cardOf(ctx, options.unit)))}</p>}
+        {listing && (
+          <>
+            {/* the plain attack, then the special move; passives are always on, so they are not listed */}
+            <button className="use" disabled={!options.attack} onClick={() => chooseMenu('attack')}>
+              <span>
+                <b>{faceOf(card).moveName}</b>
+              </span>
+              {strength > 0 && <em>{strength}</em>}
+            </button>
+            {options.ability && used && (
+              <button className="use o-ability" disabled={!options.ability.ready} onClick={() => chooseMenu('ability')}>
+                <span>
+                  <b>{used.name}</b>
+                  <small>{rich(ctx, used.text)}</small>
+                </span>
+                {used.hits !== null && <em>{used.hits}</em>}
+              </button>
+            )}
+          </>
+        )}
+        {sel.mode === 'ability' && used && !chosenEnough(sel) && <p>{rich(ctx, used.text)}</p>}
         {(sel.mode === 'attack' || sel.mode === 'ability') && (
           <button className="go" onClick={confirm}>
             <IconCheck /> Confirm
           </button>
         )}
-        <button className="back" onClick={cancel}>
-          <IconX /> {sel.mode === 'menu' || sel.mode === 'move' ? 'Back' : 'Cancel'}
+        <button className="back" onClick={listing ? () => setListed(null) : cancel}>
+          <IconX /> Cancel
         </button>
       </div>
     </div>

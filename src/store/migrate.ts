@@ -4,7 +4,8 @@ import type { CardDef, Effect, Rules } from '../engine/types';
 
 export const DATA_VERSION = 8; // 1: life and strength grew tenfold. 2: they go in fives. 3: structures and items left.
 // 4: fire and poison take a share of a card's life, as in the first game. 5: battle music and effects start at half.
-// 6: the starter deck is led by King Stelaris. 7: and is called My Kingdom. 8: a turn brings 3 fragments, not 2.
+// 6: the starter deck is led by King Stelaris. 7: and is called My Kingdom. 8: a turn brings 3 fragments, not 2,
+// and broken adds a quarter to damage taken instead of 10.
 export const STEP = 5;
 
 /** Whether an effect's amount is counted in life and strength, not tiles, coins or cards. */
@@ -75,6 +76,14 @@ const shares = (rules: Rules): Rules => ({
   ),
 });
 
+/** Broken left at its old flat 10 becomes the quarter more it is now. */
+const quartered = (rules: Rules): Rules => ({
+  ...rules,
+  statuses: rules.statuses.map((s) =>
+    s.id === 'broken' && s.bonusDamageTaken === 10 && s.damageTakenMultiplier === 1 ? { ...s, bonusDamageTaken: 0, damageTakenMultiplier: 1.25 } : s,
+  ),
+});
+
 /** Sliders nobody had moved follow the newer, quieter starting levels; chosen ones stay. */
 export const quieter = <V extends { battle: number; sfx: number }>(v: V): V => ({ ...v, battle: v.battle === 0.6 ? 0.5 : v.battle, sfx: v.sfx === 0.8 ? 0.5 : v.sfx });
 
@@ -97,5 +106,6 @@ export function upgrade(version: number, cards: Record<string, CardDef>, rules?:
   if (version < 3) cards = Object.fromEntries(Object.entries(cards).filter(([id]) => !RETIRED.includes(id)));
   if (version < 4 && rules) rules = shares(rules);
   if (version < 8 && rules?.coinsPerTurn === 2) rules = { ...rules, coinsPerTurn: 3 };
+  if (version < 8 && rules) rules = quartered(rules);
   return { cards, rules };
 }

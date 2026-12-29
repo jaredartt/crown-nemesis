@@ -393,13 +393,19 @@ function fight(r: Run, a: Unit, d: Unit) {
     countered = true;
     strike(r, d, a, answerTo(d), 'counter', 'never');
   };
+  // however long the two trade, neither blocks more than this many blows in one fight
+  const PARRIES = 4;
+  const blocked = new Map<number, number>();
+  const block = (u: Unit, how: 'roll' | 'sure') => ((blocked.get(u.uid) ?? 0) >= PARRIES ? 'never' : how);
+  const count = (u: Unit) => blocked.set(u.uid, (blocked.get(u.uid) ?? 0) + 1);
   /** A blocked blow is answered at once, and that answer can be blocked in turn, back and forth. */
   const trade = () => {
     let from = d;
     let to = a;
-    for (let i = 0; i < 8 && canCounter(ctx, s, from, to); i++) {
+    for (let i = 0; i < 2 * PARRIES && canCounter(ctx, s, from, to); i++) {
       countered = true;
-      if (!strike(r, from, to, answerTo(from), 'counter', hasKeyword(ctx, s, to, 'parryAll') ? 'sure' : 'roll')) break;
+      if (!strike(r, from, to, answerTo(from), 'counter', block(to, hasKeyword(ctx, s, to, 'parryAll') ? 'sure' : 'roll'))) break;
+      count(to);
       trigger(r, from, 'onParried', to);
       [from, to] = [to, from];
     }
@@ -407,7 +413,8 @@ function fight(r: Run, a: Unit, d: Unit) {
   if (hasKeyword(ctx, s, d, 'strikeFirst') && !hasKeyword(ctx, s, a, 'strikeFirst')) counter();
   const blows = hasKeyword(ctx, s, a, 'doubleStrike') ? 2 : 1;
   for (let i = 0; i < blows && a.life > 0 && d.life > 0; i++) {
-    if (!strike(r, a, d, stat(ctx, s, a, 'strength'), 'attack', 'roll')) continue;
+    if (!strike(r, a, d, stat(ctx, s, a, 'strength'), 'attack', block(d, 'roll'))) continue;
+    count(d);
     trigger(r, a, 'onParried', d);
     if (!countered && d.life > 0) trade();
   }

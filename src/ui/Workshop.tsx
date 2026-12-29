@@ -14,6 +14,9 @@ import { DEFAULT_CONFIG, LIMITS, MAX_LEVEL, cleanConfig, type GameConfig, type R
 import { currentCtx, libraryWith, useApp } from '../store/app';
 import { inLife, STEP } from '../store/migrate';
 import { Art, CardFace } from './CardFace';
+import { faceOf, KINGDOMS } from '../data/faces';
+import { specialsOf } from '../engine/describe';
+import { MOVE_ICONS, moveIcon } from './moveIcons';
 import { FxField } from './FxPicker';
 import { STATUS_ICONS } from './icons';
 import { CardScore, CardValue, ValuesPage } from './Values';
@@ -64,7 +67,7 @@ export function Workshop() {
         <button className="btn ghost small" onClick={() => app.go('menu')}>
           <IconArrowBackUp /> Menu
         </button>
-        <h2>Workshop</h2>
+        <h2>Workbench</h2>
         <nav className="pills">
           <button className={`pill ${tab === 'cards' ? 'on' : ''}`} onClick={() => setTab('cards')}>
             Cards
@@ -424,6 +427,74 @@ function CardEditor({ card, ctx, onChange }: { card: CardDef; ctx: Ctx; onChange
         </button>
       )}
 
+      <Block title="Printed on the card">
+        <label>
+          Number
+          <input type="number" min={0} max={999} value={faceOf(card).number} onChange={(e) => set({ number: Math.max(0, Math.min(999, Math.round(Number(e.target.value) || 0))) })} />
+        </label>
+        <label>
+          Flavor text
+          <input value={faceOf(card).flavor} maxLength={40} onChange={(e) => set({ flavor: e.target.value })} />
+        </label>
+        <div className="pills">
+          {KINGDOMS.map((k) => (
+            <button key={k.id} className={`pill kingdom ${faceOf(card).kingdom === k.id ? 'on' : ''}`} style={{ ['--kingdom' as string]: k.color }} onClick={() => set({ kingdom: k.id })}>
+              <img src={`${import.meta.env.BASE_URL}kingdoms/${k.id}.png`} alt="" />
+              {k.name}
+            </button>
+          ))}
+        </div>
+        {specialsOf(ctx, card).map((p) => {
+          const write = (text: string | undefined) => {
+            if (!p.ability) {
+              const all = { ...card.traitText };
+              if (text === undefined) delete all[p.key];
+              else all[p.key] = text;
+              return set({ traitText: all });
+            }
+            const next = { ...p.ability, text };
+            if (card.ability && p.key === '0') set({ ability: next });
+            else set({ extra: card.extra!.map((x, i) => (i === Number(p.key) - (card.ability ? 1 : 0) ? next : x)) });
+          };
+          return (
+            <label className="select wide" key={p.key}>
+              <span>Card text: {p.name}</span>
+              <textarea rows={3} value={p.written ?? p.text} onChange={(e) => write(e.target.value)} />
+              {p.written !== undefined && (
+                <button type="button" className="pill" onClick={() => write(undefined)}>
+                  Back to the automatic text
+                </button>
+              )}
+            </label>
+          );
+        })}
+        <small>Break lines with Enter. low(20% life or less) prints only “low”; tapping it shows what is in the brackets.</small>
+        <label>
+          Move name
+          <input value={faceOf(card).moveName} maxLength={24} onChange={(e) => set({ moveName: e.target.value })} />
+        </label>
+        {(
+          [
+            ['Move icon', 'moveIcon'],
+            ['Special move icon', 'specialIcon'],
+          ] as const
+        ).map(([label, key]) => (
+          <div key={key}>
+            <small>{label}</small>
+            <div className="pills">
+              {Object.keys(MOVE_ICONS).map((name) => {
+                const Icon = moveIcon(name);
+                return (
+                  <button key={name} className={`pill ${faceOf(card)[key] === name ? 'on' : ''}`} title={name} aria-label={name} onClick={() => set({ [key]: name })}>
+                    <Icon />
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        ))}
+      </Block>
+
       <Block title="Art">
         <label className="btn small file">
           <IconPhotoUp /> Upload picture
@@ -455,10 +526,6 @@ function AbilityFields({ ctx, card, ab, onChange, children }: { ctx: Ctx; card: 
       </div>
       <Conditions ctx={ctx} list={ab.conditions} onChange={(conditions) => set({ conditions })} />
       <Effects ctx={ctx} list={ab.effects} item={item} onChange={(effects) => set({ effects })} />
-      <label className="select wide">
-        <span>Card text (leave empty to write it automatically)</span>
-        <textarea rows={2} value={ab.text ?? ''} placeholder={describeOne(ctx, card.type, { ...ab, text: undefined })} onChange={(e) => set({ text: e.target.value || undefined })} />
-      </label>
     </>
   );
 }

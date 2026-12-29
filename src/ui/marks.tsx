@@ -3,7 +3,7 @@
  * from the data, so a card edited in the Workshop reads right by itself. Where a card is being read,
  * each word can be tapped to have it explained.
  */
-import { IconHeartPlus, IconSword } from '@tabler/icons-react';
+import { IconArrowDown, IconArrowUp, IconHeartPlus, IconInfoCircle, IconSword } from '@tabler/icons-react';
 import type { ReactNode } from 'react';
 import { describeStatus } from '../engine/describe';
 import type { Ctx, StatusDef } from '../engine/types';
@@ -38,7 +38,9 @@ function common(rules: Ctx['rules']) {
 }
 
 /** One coloured word behind its icon; a button where it can be asked about. */
-export function Word({ mark, text, tell }: { mark: Mark; text: string; tell?: (mark: Mark) => void }) {
+export type Tell = (mark: Mark | null, word?: HTMLElement) => void;
+
+export function Word({ mark, text, tell }: { mark: Mark; text: string; tell?: Tell }) {
   const inside = (
     <>
       {mark.icon}
@@ -58,16 +60,33 @@ export function Word({ mark, text, tell }: { mark: Mark; text: string; tell?: (m
       style={{ color: mark.color }}
       onClick={(e) => {
         e.stopPropagation(); // the card stays where it is
-        tell(mark);
+        tell(mark, e.currentTarget);
       }}
+      // a mouse only has to point at it
+      onPointerEnter={(e) => e.pointerType === 'mouse' && tell(mark, e.currentTarget)}
+      onPointerLeave={(e) => e.pointerType === 'mouse' && tell(null)}
     >
       {inside}
     </button>
   );
 }
 
-/** Rules text with status names, damage, healing and fragments in colour, each behind its icon. With `tell`, they can be tapped. */
-export function rich(ctx: Ctx, text: string, tell?: (mark: Mark) => void): ReactNode[] {
+/** A word the writer gave a note to, as `word(note)`: an arrow says which way it leans. */
+function noted(word: string, about: string): Mark {
+  const [color, Icon] = /^(low|less|weak|lower|fewer)$/i.test(word)
+    ? ['#c26a00', IconArrowDown]
+    : /^(more|high|higher|extra|double|twice)$/i.test(word)
+      ? ['#2f6bff', IconArrowUp]
+      : ['#6b4fd0', IconInfoCircle];
+  return { key: `note:${word}:${about}`, label: word.charAt(0).toUpperCase() + word.slice(1), color: color as string, icon: <Icon />, about };
+}
+
+/**
+ * Rules text with status names, healing and fragments in colour, each behind its icon. A number that is
+ * dealt as damage stands in red behind the sword, without the word. `word(note)` shows the word only, and
+ * the note when it is asked about. With `tell`, the words can be tapped.
+ */
+export function rich(ctx: Ctx, text: string, tell?: Tell): ReactNode[] {
   const { damage, heal, coins } = common(ctx.rules);
   const words: [string, Mark][] = [
     ...ctx.rules.statuses.map((d) => [d.name.toLowerCase(), statusMark(d)] as [string, Mark]),
@@ -81,10 +100,27 @@ export function rich(ctx: Ctx, text: string, tell?: (mark: Mark) => void): React
     ['coin', coins],
   ];
   const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const split = new RegExp(`\\b(${words.map(([w]) => escape(w)).join('|')})\\b`, 'gi');
-  return text.split(split).map((part, i) => {
-    if (i % 2 === 0) return part;
-    const mark = words.find(([w]) => w === part.toLowerCase())![1];
-    return <Word key={i} mark={mark} text={part} tell={tell} />;
-  });
+  const find = new RegExp(
+    [
+      String.raw`([\p{L}\p{N}+%'’-]+)[ \t]?\(([^()]*)\)`, // a word and its note
+      String.raw`\b(deals? )(\d+)(?: damage\b)?`, // "deal 40"
+      String.raw`\b(\d+) damage\b`,
+      String.raw`\b(${words.map(([w]) => escape(w)).join('|')})\b`,
+    ].join('|'),
+    'giu',
+  );
+  const out: ReactNode[] = [];
+  let at = 0;
+  for (const m of text.matchAll(find)) {
+    const [all, noteWord, note, deal, dealt, hurt, plain] = m;
+    out.push(text.slice(at, m.index));
+    at = m.index + all.length;
+    const key = m.index;
+    if (noteWord !== undefined) out.push(<Word key={key} mark={noted(noteWord, note)} text={noteWord} tell={tell} />);
+    else if (deal !== undefined) out.push(deal, <Word key={key} mark={damage} text={dealt} tell={tell} />);
+    else if (hurt !== undefined) out.push(<Word key={key} mark={damage} text={hurt} tell={tell} />);
+    else out.push(<Word key={key} mark={words.find(([w]) => w === plain.toLowerCase())![1]} text={plain} tell={tell} />);
+  }
+  out.push(text.slice(at));
+  return out;
 }

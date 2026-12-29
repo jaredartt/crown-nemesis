@@ -16,10 +16,19 @@ export const FAIR_TO = 10;
 export const UNIT_FEATURES = [
   'life', 'attack', 'both', 'move2', 'move3', 'move4', 'reach2', 'reach3', 'reach4', 'moveAttack', 'reachAttack',
   'twice', 'twiceAttack', 'firstAttack', 'first', 'parryAll', 'flying', 'noCounter', 'shelter', 'rush', 'crit', 'parry', 'oneHit',
+  // what goes together: found by testing every pair of numbers and traits on the field matches
+  'attackSquared', 'lifeRoot', 'rushAttack', 'twiceLife',
 ] as const;
 export const KING_FEATURES = ['life', 'attack', 'move2', 'reach2', 'reach3'] as const;
 
 const yes = (b: boolean) => (b ? 1 : 0);
+
+/**
+ * A parried hit does nothing, so a card lasts 1 / (1 - chance) times as long: each step of parry is worth
+ * more than the last. What this is above the usual 5%, counted so that 20% (what field cards have) is 1.
+ */
+const lasts = (percent: number) => (1 - 0.05) / (1 - Math.min(90, Math.max(5, percent)) / 100) - 1;
+const parried = (percent: number) => lasts(percent) / lasts(20);
 
 export function unitFeatures(c: CardDef): number[] {
   const life = c.life / 100;
@@ -34,9 +43,22 @@ export function unitFeatures(c: CardDef): number[] {
     has('doubleStrike'), has('doubleStrike') * attack, has('strikeFirst') * attack, has('strikeFirst'),
     has('parryAll'), has('flying'), has('noCounter') * attack, has('shelter'), has('rush'),
     (Math.max(0, (c.crit ?? 5) - 5) / 10) * attack,
-    (Math.max(0, (c.parry ?? 5) - 5) / 15) * life,
+    parried(c.parry ?? 5) * life,
     yes(c.maxHits === 1) * life,
+    attack * attack, // each step of attack is worth more than the last
+    Math.sqrt(life), // and the first life more than the later
+    has('rush') * attack,
+    has('doubleStrike') * life,
   ];
+}
+
+/**
+ * No match has measured a trait on a king, so a king borrows what the same trait is worth on a unit of its
+ * numbers: rough, and a test corrects it. Rush means nothing to a king, who starts on the board.
+ */
+function borrowed(c: CardDef, units: number[]): number {
+  const plain = unitFeatures({ ...c, keywords: [], crit: undefined, parry: undefined, maxHits: undefined });
+  return unitFeatures({ ...c, keywords: c.keywords.filter((k) => k !== 'rush') }).reduce((sum, f, i) => sum + (f - plain[i]) * units[i], 0);
 }
 
 export const kingFeatures = (c: CardDef): number[] => [c.life / 100, c.strength / 50, yes(c.speed >= 2), yes(c.reach >= 2), yes(c.reach >= 3)];
@@ -60,13 +82,26 @@ export interface Measures {
   kappaKing: number; // the same when the tested card is the king
   abilities: Record<string, Measured>; // by abilityKey
   statuses: Record<string, Measured>; // what "a hit also gives this" is worth
+  matched?: Record<string, Matched>; // by card id: what playing the card itself added
+}
+
+/**
+ * What a card showed head to head that its parts did not: the points between what the formula calls it
+ * and what it won like. `card` and `ability` say what was played, so an edited card is told apart.
+ */
+export interface Matched {
+  points: number;
+  matches: number;
+  card: string; // cardKey
+  ability: string; // abilityKey
 }
 
 const column = (m: Measures) => {
   const units = m.theta.slice(1, 1 + UNIT_FEATURES.length);
   const kings = m.theta.slice(1 + UNIT_FEATURES.length);
   // what one life is worth on an ordinary unit, 70 life and 25 attack
-  const point = (units[0] + units[2] * 0.5 * Math.sqrt(0.5 / 0.7)) / 100;
+  const root = units[UNIT_FEATURES.indexOf('lifeRoot')] ?? 0;
+  const point = (units[0] + units[2] * 0.5 * Math.sqrt(0.5 / 0.7) + (root * 0.5) / Math.sqrt(0.7)) / 100;
   return { units, kings, point };
 };
 
@@ -112,13 +147,17 @@ export function abilityKey(card: CardDef, lib: Library): string {
   return (h >>> 0).toString(36);
 }
 
+/** The same for two cards that play the same. */
+export const cardKey = (c: CardDef, lib: Library): string =>
+  [c.type, c.cost, c.life, c.strength, c.speed, c.reach, [...c.keywords].sort().join('+'), c.crit ?? 5, c.parry ?? 5, c.maxHits ?? 0, abilityKey(c, lib)].join(':');
+
 const REACHES: Partial<Record<Who, number>> = { adjacent: 1.5, around: 2, within: 2, all: 2.5 };
 const OFTEN: Record<Trigger, number> = {
   action: 1.5, aura: 1.5, turnStart: 1.5, turnEnd: 1.5, onHit: 1, onHurt: 0.7, onStep: 0.7, summon: 0.6, onKill: 0.5, onDeath: 0.5, onAllyDeath: 0.6, onParried: 0.2,
 };
 
 /** A rough figure for an ability nobody has tested yet. A test replaces it. */
-function guess(m: Measures, card: CardDef, lib: Library, depth = 0): number {
+function guess(m: Measures, card: CardDef, lib: Library, depth = 0, kind?: AbilityDef['kind']): number {
   const one = (e: Effect): number => {
     switch (e.type) {
       case 'damage': return e.amount * 0.8;
@@ -134,7 +173,7 @@ function guess(m: Measures, card: CardDef, lib: Library, depth = 0): number {
       default: return 10;
     }
   };
-  return abilitiesOf(card).reduce(
+  return abilitiesOf(card).filter((a) => !kind || (a.kind === 'passive') === (kind === 'passive')).reduce(
     (sum, a) => sum + a.effects.reduce((n, e) => n + one(e), 0) * (REACHES[a.who] ?? 1) * ((a.kind === 'passive' ? OFTEN[a.when] : 1.5) / (1 + a.cooldown * 0.5)),
     0,
   );
@@ -142,7 +181,7 @@ function guess(m: Measures, card: CardDef, lib: Library, depth = 0): number {
 
 // ───────────────────────── a card's worth
 
-export type Part = 'life' | 'attack' | 'move' | 'reach' | 'traits' | 'ability';
+export type Part = 'life' | 'attack' | 'move' | 'reach' | 'traits' | 'ability' | 'play';
 
 export interface Worth {
   points: number; // everything the card does
@@ -151,6 +190,29 @@ export interface Worth {
   score: number;
   parts: Record<Part, number>;
   ability: (Measured & { key: string }) | { points: number; key: string; matches: 0 } | null;
+  /** Head to head matches of this very card are in the score. Without them it is an estimate. */
+  played: number;
+  /** What the formulas alone say, and what matches added to or took from that. */
+  raw: { stats: number; active: number; passive: number };
+  adjustment: number;
+  trust: Trust;
+}
+
+/** How far a score can be believed: played as it is, changed a little since (or never), or not to be trusted yet. */
+export type Trust = 'tested' | 'polish' | 'test';
+
+function trustIn(card: CardDef, lib: Library, seen: Matched | undefined, unmeasured: boolean): Trust {
+  if (seen?.card === cardKey(card, lib)) return 'tested';
+  if (unmeasured) return 'test';
+  // a king's traits are borrowed until it has played with them
+  if (!seen) return card.type === 'king' && (card.keywords.length || (card.crit ?? 5) > 5 || (card.parry ?? 5) > 5 || card.maxHits) ? 'test' : 'polish';
+  const [type, cost, life, strength, speed, reach, keywords, crit, parry, maxHits, ability] = seen.card.split(':');
+  const far = (now: number, then: string) => Math.abs(now - Number(then)) > Number(then) * 0.2;
+  const big =
+    type !== card.type || ability !== abilityKey(card, lib) || Math.abs(card.cost - Number(cost)) >= 2 || far(card.life, life) || far(card.strength, strength) ||
+    card.speed !== Number(speed) || card.reach !== Number(reach) || [...card.keywords].sort().join('+') !== keywords || (card.maxHits ?? 0) !== Number(maxHits) ||
+    Math.abs((card.crit ?? 5) - Number(crit)) >= 10 || Math.abs((card.parry ?? 5) - Number(parry)) >= 10;
+  return big ? 'test' : 'polish';
 }
 
 const PART_OF: Record<(typeof UNIT_FEATURES)[number], Part> = {
@@ -158,13 +220,15 @@ const PART_OF: Record<(typeof UNIT_FEATURES)[number], Part> = {
   reach2: 'reach', reach3: 'reach', reach4: 'reach', reachAttack: 'reach', twice: 'traits', twiceAttack: 'traits',
   firstAttack: 'traits', first: 'traits', parryAll: 'traits', flying: 'traits', noCounter: 'traits', shelter: 'traits',
   rush: 'traits', crit: 'traits', parry: 'traits', oneHit: 'traits',
+  attackSquared: 'attack', lifeRoot: 'life', rushAttack: 'traits', twiceLife: 'traits',
 };
 
 /** `more` holds what this device has measured for itself, added to what came with the game. */
 export function worthOf(m: Measures, card: CardDef, lib: Library, more: Record<string, Measured> = {}): Worth {
   const { units, kings, point } = column(m);
   const king = card.type === 'king';
-  const parts: Record<Part, number> = { life: 0, attack: 0, move: 0, reach: 0, traits: 0, ability: 0 };
+  const parts: Record<Part, number> = { life: 0, attack: 0, move: 0, reach: 0, traits: 0, ability: 0, play: 0 };
+  if (king) parts.traits = borrowed(card, units) / point;
   if (king) kingFeatures(card).forEach((f, i) => (parts[KING_FEATURES[i] === 'life' ? 'life' : KING_FEATURES[i] === 'attack' ? 'attack' : KING_FEATURES[i] === 'move2' ? 'move' : 'reach'] += (f * kings[i]) / point));
   else if (card.type !== 'item') unitFeatures(card).forEach((f, i) => (parts[PART_OF[UNIT_FEATURES[i]]] += (f * units[i]) / point));
 
@@ -176,9 +240,30 @@ export function worthOf(m: Measures, card: CardDef, lib: Library, more: Record<s
     ability = known ? { ...known, key } : { points: guess(m, card, lib), key, matches: 0 };
     parts.ability = ability.points;
   }
+  // what the card showed in play stays with it through changes to its numbers, as an estimate; with
+  // another ability it is another card
+  const seen = m.matched?.[card.id];
+  if (seen && seen.ability === abilityKey(card, lib)) parts.play = seen.points;
+  const played = seen && seen.card === cardKey(card, lib) ? seen.matches : 0;
   const points = Object.values(parts).reduce((n, x) => n + x, 0);
   const due = king ? m.kingFair / point : price(m, card.cost);
-  return { points, price: due, value: points - due, score: Math.max(0, (PAR * points) / due), parts, ability };
+  const raw = {
+    stats: parts.life + parts.attack + parts.move + parts.reach + parts.traits,
+    active: guess(m, card, lib, 0, 'ability'),
+    passive: guess(m, card, lib, 0, 'passive'),
+  };
+  return { raw, adjustment: points - raw.stats - raw.active - raw.passive, points, price: due, value: points - due, score: Math.max(0, (PAR * points) / due), parts, ability, played, trust: trustIn(card, lib, seen, ability?.matches === 0) };
+}
+
+/**
+ * What a card showed against `plain`, a card of its cost with nothing but numbers, having won `share` of
+ * `matches`: it played like a card worth what `plain` is and what the result adds to that.
+ */
+export function shown(m: Measures, card: CardDef, plain: CardDef, lib: Library, share: number, matches: number, more: Record<string, Measured> = {}): Matched {
+  const kappa = card.type === 'king' ? m.kappaKing : m.kappa * delivered(m.dear, card.cost);
+  const showed = worthOf(m, plain, lib).points + measured(share, 0, matches, kappa).points;
+  const formula = worthOf({ ...m, matched: {} }, card, lib, more).points;
+  return { points: +(showed - formula).toFixed(1), matches, card: cardKey(card, lib), ability: abilityKey(card, lib) };
 }
 
 /** Worth showing a score for: a king, or anything with a price. */

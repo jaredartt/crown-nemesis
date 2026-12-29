@@ -194,7 +194,7 @@ export function Menu() {
           </a>
         )}
         {(me ? me.admin : isAdmin(player)) && (
-          <button className="btn big ghost" onClick={() => go('workshop')} aria-label="Workshop" {...tip('Workshop: edit cards, abilities and rules.')}>
+          <button className="btn big ghost" onClick={() => go('workshop')} aria-label="Workbench" {...tip('Workbench: edit cards, abilities and rules.')}>
             <IconHammer />
           </button>
         )}

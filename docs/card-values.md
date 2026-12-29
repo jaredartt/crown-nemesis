@@ -28,13 +28,15 @@ So the usual recipe is: a price curve for plain stats, subtract it from a card t
 
 All matches are the computer at its hardest against itself (`src/engine/lab.ts`). Each one comes from a seed, so it can be replayed.
 
-1. **Field matches** price the numbers. Both decks hold made-up units with random life, attack, move, reach, cost and traits. A logistic regression on who won (`src/engine/fit.ts`) finds what each is worth. Cost is drawn without regard to the numbers, so it measures the price alone. No stat may count against a card. Move 2, 3 and 4 and reach 2, 3 and 4 are fitted one by one, so nothing assumes each extra tile is worth the same.
+1. **Field matches** price the numbers. Both decks hold made-up units with random life, attack, move, reach, cost and traits. A logistic regression on who won (`src/engine/fit.ts`) finds what each is worth. Cost is drawn without regard to the numbers, so it measures the price alone. No stat may count against a card. Some things count together: attack more than in proportion, life less and less, Rush with attack and Double strike with life (found by testing every pair on the field matches). Move 2, 3 and 4 and reach 2, 3 and 4 are fitted one by one, so nothing assumes each extra tile is worth the same.
 2. **The price of a fragment** comes from the same matches. A dearer card comes out later, so only part of what it does reaches the match: `1 / (1 + dear × (cost − 1))`. The one number `dear` is the one that best explains who won. So a price is a 1-fragment card's price plus the same step for each fragment more. It was checked head to head, with one strong card at two costs.
 
    An earlier version took a fixed amount off for each fragment, whatever the card. It called 4 and 6 fragments nearly the same, while head to head the cheaper card won 9 in 10: what a fragment costs depends on how good the card is.
 3. **Mirror matches** price abilities and statuses. Both decks are the same except that one holds the card with its ability and the other without. The same is done with +20 life, which converts a win rate into points.
 
-The score adds the two: stats and traits from the fit, abilities from their mirror matches.
+4. **Head to head** corrects each published card. It meets a plain card of its cost that the formula calls exactly fair, and whatever it wins above or below half is turned into points and added to it (**In play** in the Workshop). Without this the fit alone was badly wrong for some cards.
+
+The score adds them: stats and traits from the fit, abilities from their mirror matches, and what the card showed head to head. Change a card and the last figure stays as an estimate (and is dropped if the ability changes) until it is checked again.
 
 An ability that has not been measured as it is now shows a rough guess and says so. **Test it** plays it on your device and keeps the result. Changing an ability's numbers makes it a new ability, so it asks to be tested again. **Play more matches** (Values tab) adds field matches to what shipped with the game.
 
@@ -56,6 +58,16 @@ npx esbuild tools/values.ts --bundle --platform=node --format=esm --outfile=out/
 node out/field.mjs <worker> <workers> <matches> out/field/<worker>.txt
 node out/mirror.mjs <worker> <workers> <pairs> out/mirror/<worker>.txt
 node out/values.mjs out/field out/mirror
+```
+
+`tools/measure.mjs` does all of this on every core, then the head to head:
+
+```bash
+node tools/measure.mjs field 16000
+node tools/measure.mjs mirror 200
+node tools/measure.mjs values
+node tools/measure.mjs check 60     # then: apply. Empty .lab/check after changing a card
+node tools/measure.mjs apply
 ```
 
 The last one writes `src/data/worth.json` and prints the scores. Do this after changing the rules or the computer player.

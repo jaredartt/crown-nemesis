@@ -5,36 +5,21 @@
  *
  *   node check.mjs play <worker> <workers> <pairs> <out.txt>
  *   node check.mjs report <dir>
+ *   node check.mjs apply <dir>     puts what each card showed into worth.json
  */
-import { appendFileSync, existsSync, readdirSync, readFileSync } from 'node:fs';
+import { appendFileSync, existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { DEFAULT_LIBRARY } from '../src/data/cards';
 import shipped from '../src/data/worth.json';
 import { playTest } from '../src/engine/lab';
 import { DEFAULT_RULES } from '../src/engine/rules';
 import type { CardDef } from '../src/engine/types';
-import { PAR, scored, worthOf, type Measures } from '../src/engine/worth';
+import { scored, shown, worthOf, type Measures } from '../src/engine/worth';
+import { standIn } from '../src/engine/standin';
 import { DEFAULT_CONFIG, onBoard } from '../src/net/settings';
-import { BODIES, KING } from './probes';
 
 const measures = shipped as Measures;
 const lib = DEFAULT_LIBRARY;
 const published = Object.values(lib).filter((c) => scored(c) && !c.token);
-
-/** The plain card of this kind and cost whose score is nearest to par. */
-function standIn(card: CardDef): CardDef {
-  const king = card.type === 'king';
-  const base = king ? KING : { ...BODIES[0], cost: card.cost };
-  let best = base;
-  let off = Infinity;
-  for (let life = 10; life <= (king ? 250 : 200); life += 5)
-    for (let strength = 10; strength <= 50; strength += 5) {
-      const tried = { ...base, life, strength };
-      // among the equally fair, the one shaped most like an ordinary card
-      const miss = Math.abs(worthOf(measures, tried, lib).score - PAR) + Math.abs(strength / life - 0.35) * 0.5;
-      if (miss < off) [best, off] = [tried, miss];
-    }
-  return best;
-}
 
 const [mode, ...args] = process.argv.slice(2);
 if (mode === 'play') {
@@ -42,7 +27,7 @@ if (mode === 'play') {
   const out = args[3];
   const ctx = onBoard({ lib, rules: DEFAULT_RULES }, DEFAULT_CONFIG);
   const done = new Set(existsSync(out) ? readFileSync(out, 'utf8').split('\n').map((l) => l.split(' ').slice(0, 3).join(' ')) : []);
-  const jobs = published.map((card) => ({ card, other: standIn(card) }));
+  const jobs = published.map((card) => ({ card, other: standIn(measures, card, lib) }));
   let job = 0;
   for (let pair = 0; pair < pairs; pair++)
     for (const { card, other } of jobs)
@@ -65,6 +50,16 @@ if (mode === 'play') {
     })
     .sort((a, b) => b.share - a.share);
   for (const r of rows) console.log(`${r.id.padEnd(16)} score ${r.score.toFixed(1).padStart(5)}  won ${(100 * r.share).toFixed(1)}% of ${r.n}`);
+  if (mode === 'apply') {
+    const matched = { ...measures.matched };
+    for (const c of published.filter((c) => won.has(c.id))) {
+      const r = won.get(c.id)!;
+      const share = r.reduce((s, x) => s + x, 0) / r.length;
+      matched[c.id] = shown(measures, c, standIn(measures, c, lib), lib, share, r.length);
+    }
+    writeFileSync('src/data/worth.json', JSON.stringify({ ...measures, matched }) + '\n');
+    console.log(`\nworth.json now holds what ${won.size} cards showed`);
+  }
   const mean = (xs: number[]) => xs.reduce((s, x) => s + x, 0) / xs.length;
   const [ms, mw] = [mean(rows.map((r) => r.score)), mean(rows.map((r) => r.share))];
   const cov = mean(rows.map((r) => (r.score - ms) * (r.share - mw)));

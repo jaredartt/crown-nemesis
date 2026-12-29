@@ -6,6 +6,8 @@ import eyeOff from '@tabler/icons/outline/eye-off.svg?raw';
 import flame from '@tabler/icons/outline/flame.svg?raw';
 import heart from '@tabler/icons/outline/heart.svg?raw';
 import moon from '@tabler/icons/outline/moon.svg?raw';
+import shoe from '@tabler/icons/outline/shoe.svg?raw';
+import target from '@tabler/icons/outline/target.svg?raw';
 import shieldCheck from '@tabler/icons/outline/shield-check.svg?raw';
 import shieldOff from '@tabler/icons/outline/shield-off.svg?raw';
 import skull from '@tabler/icons/outline/skull.svg?raw';
@@ -29,6 +31,7 @@ export const STATUS_ICONS: Record<string, string> = {
 };
 
 export const iconUrl = (name: string, color = '#ffffff') => {
-  const svg = name === 'crown' ? crown : (STATUS_ICONS[name] ?? STATUS_ICONS.star); // the crown marks kings, no status
+  // the crown marks kings, the shoe and target are a card's move and reach: no statuses
+  const svg = STATUS_ICONS[name] ?? { crown, shoe, target }[name] ?? STATUS_ICONS.star;
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg.replace(/currentColor/g, color))}`;
 };

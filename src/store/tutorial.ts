@@ -70,7 +70,7 @@ export const LESSONS: Lesson[] = [
     button: 'end',
     rival: () => [{ type: 'summon', cardId: 'cheneus', x: 1, y: 1 }, { type: 'endTurn' }],
   },
-  { text: 'Uh-oh, a witch! Let’s not wait around. Tap Mako, then the witch, then Attack.', wants: attack('mako', 'cheneus'), tile: [1, 1] },
+  { text: 'Uh-oh, a witch! Let’s not wait around. Tap Mako, then the witch, then Confirm.', wants: attack('mako', 'cheneus'), tile: [1, 1] },
   { text: 'Nice hit! Heads up, though: anyone who can reach you back will swing right back.' },
   { text: 'Let’s call for backup. Marin’s great at patching people up. Drag Marin next to your king.', wants: summon('marin', 0, 4), card: 'marin', tile: [0, 4] },
   {
@@ -81,13 +81,13 @@ export const LESSONS: Lesson[] = [
   },
   { text: 'Yikes, Mako’s on fire! A burned card hurts itself every time it attacks.' },
   {
-    text: 'Marin to the rescue! Tap Marin, then the glowing tile, then Tidal Mend, then Mako.',
+    text: 'Marin to the rescue! Tap Marin, then the glowing tile, then Action, then Tidal Mend, then Mako.',
     wants: (a, s) => a.type === 'ability' && a.uid === uidOf(s, 'marin') && a.target === uidOf(s, 'mako'),
     stand: [0, 2],
     button: 'ability',
     tile: [0, 2],
   },
-  { text: 'Good as new! See that rock? Your king can smash it. Tap your king, the rock, then Attack.', wants: attack('dereo', ROCK), tile: [2, 4] },
+  { text: 'Good as new! See that rock? Your king can smash it. Tap your king, the rock, then Confirm.', wants: attack('dereo', ROCK), tile: [2, 4] },
   { text: 'Boom! Now go finish off that witch with Mako.', wants: attack('mako', 'cheneus'), tile: [1, 1] },
   {
     text: 'Now that’s how it’s done! End your turn.',

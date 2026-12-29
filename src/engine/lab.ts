@@ -102,7 +102,7 @@ const FILLER: CardDef[] = [
   [2, 3, 1, 45, 25], [3, 2, 1, 75, 20], [3, 2, 2, 60, 20], [3, 2, 1, 65, 25], [4, 2, 1, 80, 25],
   [4, 2, 2, 70, 20], [4, 3, 1, 60, 30], [5, 2, 2, 80, 20], [5, 3, 1, 75, 25], [6, 1, 1, 100, 30],
 ].map((stats, i) => plain(`f${i}`, 'unit', stats));
-const PLAIN_KING = plain('plain-king', 'king', [0, 1, 1, 110, 25]);
+const PLAIN_KING = plain('plain-king', 'king', [0, 1, 1, 110, 25], { tags: ['King'] }); // tagged, so what works against kings works here
 export const COPIES = 5; // of the card under test, in a deck of fifteen
 
 /**

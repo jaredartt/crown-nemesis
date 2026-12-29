@@ -33,7 +33,11 @@ A change the owner asks for is meant to end up live. If this session works on a 
 - The camera never moves with the mouse.
 - Cards on the board are a little smaller than their tile, with a soft shadow round the edges and no outline. The drawings keep their true colours: never light or shade the art itself (normal maps were tried in 0.19 and the owner hated it).
 - Health bars on the board show no numbers.
-- A card face: cost on a rhombus top left, life on a swallow-tailed ribbon under it, then name, power and attack/move/reach along the foot. A white edge, and the words in white on the dark blue; coloured keywords keep their colour.
+- The card in the hand is the large card cut down to its top (name, fragments, life; no number or flavor) with move and reach in the bottom corners, boxes as tall as the fragment and life ones; pointing at it or holding it brings up the whole card, which comes out in 3D and drifts. The card in flight to the board is painted to match (`paintCard`). A king's rhombus on the deck page carries a crown; unchosen rhombuses there are dark, the chosen ones white. Corners are poker corners (4.76% / 3.4%). No shadows under the move boxes.
+- The large card follows the owner's printed design and poker ratio (5:7): emblem and name on a white bar, number and flavor under it, blue fragments and red life top right, move and reach below them, then the **Move** (the plain attack, its red number is strength) and each **Special move** (ability or passive) in white boxes with a white icon on the kingdom's colour. Moves cost nothing. Kingdoms: Namiria (crown), Koros (burst), Synthea (squares), Abyssum (evil face), Altea (arrow) — `data/faces.ts`. Classes are not printed; only flavor text hints at them.
+- One rule for the card's shapes: every slant 13.75deg; white edges, gaps and grey lines all one `--g` wide; a number has the same room either side. Change `ui.css` by those, never by eye.
+- On a card, no percentages and no word "damage" after a number: `low(20% life or less)` prints "low" and shows the rest in a speech bubble on that word. Text is never balanced or shrunk; the owner breaks lines in the Workbench.
+- In battle a card's orders are Move, Action, Protect, Wait, Cancel; Action lists the move and the special move, never passives. Neither side blocks more than four blows in a fight.
 - The tutorial is told by Wuzu in natural, warm American English that cheers the player on. Its bubble stands beside the board (above it on an upright phone), never between board and hand. It starts with only the rival's king in play.
 - The sun crosses the sky (sunrise, day, sunset, night) and shadows move with it. Sunrise and sunset light is orange; night is dark, lit only by the floating rhombuses, with no halos round them. Shadows stay crisp, with contact shade where things meet the ground (`scene/contact.ts`). Depth of field only far off, and light.
 - On the big card a coloured word is tapped to have it explained, in a pop-up above its sentence; no explanations take up the card, and no underlines. Its picture is tall, so no character is cut off.
@@ -64,6 +68,8 @@ A change the owner asks for is meant to end up live. If this session works on a 
 - Everything must work on an iPhone. Check layouts at 375×812 with touch in mind, and the battle also held sideways (812×375), where the hand sinks partly behind the bar.
 
 ## Things to know
+
+- The player calls the card editor the **Workbench**; in code it is still `Workshop`.
 
 - `src/engine/` has no UI code; change rules there and cover them in `tests/`.
 - The rules tests use their own fixed cards (`tests/practice.ts`), so retuning a card breaks none of them; `tests/cards.test.ts` pins what the published cards' powers do.
