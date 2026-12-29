@@ -1196,6 +1196,10 @@ ul { list-style: none; }
 .coach > div { display: flex; justify-content: space-between; align-items: center; min-height: 18px; }
 .coach small { font-size: 0.66rem; color: var(--mute); }
 .coach .btn { min-height: 32px; padding: 0.3em 1.2em; }
+/* phones: a new line waits in the middle of a dimmed screen for your tap */
+.guide-dim { position: fixed; inset: 0; z-index: 11; pointer-events: auto; background: rgba(14, 10, 24, 0.55); animation: fade 0.25s var(--ease); }
+.guide.reading { z-index: 12; }
+@media (max-width: 899px) and (orientation: portrait) { .guide { transition: top 0.35s var(--ease); } }
 @keyframes coach-in { from { opacity: 0; transform: translateY(10px); } }
 @keyframes coach-no { 20%, 60% { transform: translateX(-7px); } 40%, 80% { transform: translateX(7px); } }
 /* on its side a phone has room beside the board, though not much */

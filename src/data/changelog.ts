@@ -10,6 +10,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.59',
+    date: '2026-12-29',
+    notes: [
+      'On phones, each of Wuzu’s lines pops up in the middle of the screen, then rests where it is not in your way.',
+    ],
+  },
+  {
     version: '0.58',
     date: '2026-12-29',
     notes: [

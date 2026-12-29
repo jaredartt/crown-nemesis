@@ -20,6 +20,7 @@ import {
 } from '@tabler/icons-react';
 import { LESSONS } from '../store/tutorial';
 import { Title } from './Title';
+import { Guide } from './Guide';
 import { useEffect, useRef, useState } from 'react';
 import { specialsOf } from '../engine/describe';
 import { faceOf } from '../data/faces';
@@ -30,14 +31,13 @@ import { openPlayer, send, useNet } from '../net/client';
 import { useApp } from '../store/app';
 import { useIntro } from '../store/intro';
 import {
-  answerDraw, cancel, canSwap, chooseMenu, chooseMove, chosenEnough, clearPinned, clickHand, confirm, endDrag, endTurn, holdCard, hoverHand, keepThrown, leaveBattle, menuOptions, moveDrag, openCard, pause, placeGhost, pressSwap, nextLesson,
+  answerDraw, cancel, canSwap, chooseMenu, chooseMove, chosenEnough, clearPinned, clickHand, confirm, endDrag, endTurn, holdCard, hoverHand, keepThrown, leaveBattle, menuOptions, moveDrag, openCard, pause, placeGhost, pressSwap,
   refresh, releaseHold, rematch, somethingLeft, startDrag, TURN_WARNING, useBattle,
 } from '../store/battle';
 import { Avatar } from './Avatar';
 import { Art, CardFace } from './CardFace';
 
 // head and shoulders, for the guide's rhombus
-const WUZU_FACE = { x: 0.48, y: 0.29, zoom: 1.8 };
 import { Copy } from './Copy';
 import { Chat, useUnread } from './Chat';
 import { PauseMenu } from './Pause';
@@ -291,29 +291,7 @@ export function Battle({ stage }: { stage: Stage }) {
         {!over && <Thrown />}
       </div>
 
-      {/* Wuzu talks you through the training battle from beside the board, two lines a side at a time */}
-      {lesson && !busy && !over && (
-        <div className={`guide ${Math.floor(coach!.step / 2) % 2 ? 'right' : 'left'}`}>
-          <Art card={ctx.lib.wuzu} crop={WUZU_FACE} ratio={1} className="guide-face" />
-          <div key={`${coach!.step}-${coach!.miss}`} className={`coach ${coach!.miss ? 'again' : ''}`} role="status">
-            <strong>Wuzu</strong>
-            <p>
-              {coach!.miss > 0 && <em>Not quite! </em>}
-              {lesson.text}
-            </p>
-            <div>
-              <small>
-                {coach!.step + 1}/{LESSONS.length}
-              </small>
-              {!lesson.wants && (
-                <button className="btn small primary" onClick={nextLesson}>
-                  Next <IconArrowRight />
-                </button>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
+      {lesson && !busy && !over && <Guide stage={stage} />}
 
       {/* your hand, and under it the bar: fragments, end turn, swap */}
       <footer className={`dock ${replay ? 'replaying' : ''}`} ref={dock} onPointerDown={(e) => e.target === e.currentTarget && clearPinned()}>
