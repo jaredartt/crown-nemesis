@@ -10,6 +10,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.58',
+    date: '2026-12-29',
+    notes: [
+      'Dragging a card is smoother, and it barely sways now.',
+    ],
+  },
+  {
     version: '0.57',
     date: '2026-12-29',
     notes: [

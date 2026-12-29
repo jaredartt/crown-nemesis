@@ -30,7 +30,7 @@ import { openPlayer, send, useNet } from '../net/client';
 import { useApp } from '../store/app';
 import { useIntro } from '../store/intro';
 import {
-  answerDraw, cancel, canSwap, chooseMenu, chooseMove, chosenEnough, clearPinned, clickHand, confirm, endDrag, endTurn, holdCard, hoverHand, keepThrown, leaveBattle, menuOptions, moveDrag, openCard, pause, pressSwap, nextLesson,
+  answerDraw, cancel, canSwap, chooseMenu, chooseMove, chosenEnough, clearPinned, clickHand, confirm, endDrag, endTurn, holdCard, hoverHand, keepThrown, leaveBattle, menuOptions, moveDrag, openCard, pause, placeGhost, pressSwap, nextLesson,
   refresh, releaseHold, rematch, somethingLeft, startDrag, TURN_WARNING, useBattle,
 } from '../store/battle';
 import { Avatar } from './Avatar';
@@ -267,11 +267,7 @@ export function Battle({ stage }: { stage: Stage }) {
       {drag && (
         <div
           className={`ghost-card ${drag.touch ? 'touch' : ''} ${drag.over ? 'over' : ''} ${drag.swap ? 'swap' : ''}`}
-          style={{
-            left: `clamp(var(--w) / 2 + 4px, ${drag.x}px, 100vw - var(--w) / 2 - 4px)`,
-            top: `max(var(--w) * 1.4 + 4px, ${drag.y}px - var(--gap))`,
-            ['--lean' as string]: `${drag.lean}deg`,
-          }}
+          ref={placeGhost}
         >
           <CardFace card={ctx.lib[drag.cardId]} ctx={ctx} detail />
         </div>

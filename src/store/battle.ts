@@ -1262,15 +1262,31 @@ function onSwap(x: number, y: number) {
   return !!r && x > r.left - 28 && x < r.right + 28 && y > r.top - 12 && y < r.bottom + 40;
 }
 
+/**
+ * Put the dragged card where the pointer is. It is moved by hand, not by drawing the screen again: redrawing
+ * the whole battle and the card for every twitch of a finger is too slow on a phone.
+ */
+export function placeGhost(el = document.querySelector<HTMLElement>('.ghost-card')) {
+  const { drag } = get();
+  if (!el || !drag) return;
+  const w = el.offsetWidth;
+  const left = Math.max(w / 2 + 4, Math.min(window.innerWidth - w / 2 - 4, drag.x));
+  const bottom = Math.max(w * 1.4 + 4, drag.y - (drag.touch ? 64 : 28));
+  el.style.transform = `translate3d(${left}px, ${bottom}px, 0) translate(-50%, -100%) rotate(${drag.lean}deg)`;
+}
+
 export function moveDrag(x: number, y: number) {
   const { drag } = get();
   if (!drag) return;
   const swap = !drag.king && canSwap() && onSwap(x, y);
   const tile = swap ? null : (stage?.tileAt(x, y) ?? null);
   const over = dropAction(drag.cardId, drag.king, tile) ? tile : null;
-  const lean = Math.max(-12, Math.min(12, drag.lean * 0.6 + (x - drag.x) * 0.5));
+  // the barest sway, and smoothed, so a shaky finger does not rock the card
+  const lean = Math.max(-3, Math.min(3, drag.lean * 0.85 + (x - drag.x) * 0.06));
+  Object.assign(drag, { x, y, lean });
   if (swap && !drag.swap) sfx('select');
-  set({ drag: { ...drag, x, y, lean, over, swap } });
+  if (swap !== drag.swap || !same(over, drag.over)) set({ drag: { ...drag, over, swap } });
+  placeGhost();
   if (!same(over, get().hover)) {
     point(over);
     set({ hover: over });
