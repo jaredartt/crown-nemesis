@@ -13,7 +13,9 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
-const wrangler = (args, stdio) => spawnSync('npx', ['wrangler', ...args], { cwd: HERE, stdio });
+// run with this Node: Windows cannot start `npx` without a shell
+const WRANGLER = join(HERE, 'node_modules', 'wrangler', 'bin', 'wrangler.js');
+const wrangler = (args, stdio) => spawnSync(process.execPath, [WRANGLER, ...args], { cwd: HERE, stdio });
 
 const PATIENCE = 45 * 60_000;
 
