@@ -133,6 +133,8 @@ export function Battle({ stage }: { stage: Stage }) {
   const { duels, danger } = useApp();
   const unread = useUnread();
   const lesson = coach ? LESSONS[coach.step] : null;
+  // training keeps Swap out of sight until Wuzu gets to it
+  const swapKnown = !coach || coach.step >= LESSONS.findIndex((l) => l.button === 'swap');
   const presenting = useIntro((s) => !!s.intro);
   const teaching = !!coach;
   const dragging = useCardDrag();
@@ -265,9 +267,13 @@ export function Battle({ stage }: { stage: Stage }) {
       {drag && (
         <div
           className={`ghost-card ${drag.touch ? 'touch' : ''} ${drag.over ? 'over' : ''} ${drag.swap ? 'swap' : ''}`}
-          style={{ left: drag.x, top: drag.y, ['--lean' as string]: `${drag.lean}deg` }}
+          style={{
+            left: `clamp(var(--w) / 2 + 4px, ${drag.x}px, 100vw - var(--w) / 2 - 4px)`,
+            top: `max(var(--w) * 1.4 + 4px, ${drag.y}px - var(--gap))`,
+            ['--lean' as string]: `${drag.lean}deg`,
+          }}
         >
-          <CardFace card={ctx.lib[drag.cardId]} ctx={ctx} />
+          <CardFace card={ctx.lib[drag.cardId]} ctx={ctx} detail />
         </div>
       )}
 
@@ -371,7 +377,7 @@ export function Battle({ stage }: { stage: Stage }) {
                 </button>
               </div>
               <div>
-                {ctx.rules.cyclesPerTurn > 0 && (
+                {ctx.rules.cyclesPerTurn > 0 && swapKnown && (
                   <button
                     className={`btn ghost swap ${swapping || (selection?.kind === 'hand' && canSwap()) ? 'on' : ''} ${swappable ? 'target' : ''} ${drag?.swap ? 'drop' : ''}`}
                     disabled={!canSwap()}

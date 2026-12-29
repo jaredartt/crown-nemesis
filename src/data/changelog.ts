@@ -10,6 +10,14 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.57',
+    date: '2026-12-29',
+    notes: [
+      'Wuzu talks much less in the training battle, and Swap only appears once it is taught.',
+      'Drag a card in battle and it shows big above your finger or pointer, so you can read it while you place it.',
+    ],
+  },
+  {
     version: '0.56',
     date: '2026-12-29',
     notes: [
