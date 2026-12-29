@@ -98,11 +98,11 @@ describe('attacks go round rocks and enemies', () => {
 });
 
 describe('setup and turns', () => {
-  it('deals four cards, two coins, and one king each on the home rows', () => {
+  it('deals four cards, three coins, and one king each on the home rows', () => {
     const s = fresh();
     expect(s.players[0].hand).toHaveLength(4);
     expect(s.players[1].hand).toHaveLength(4);
-    expect(s.players[0].coins).toBe(2);
+    expect(s.players[0].coins).toBe(3);
     expect(s.players[1].coins).toBe(0);
     expect(s.units.map((u) => u.y).sort()).toEqual([0, 4]);
   });
@@ -112,7 +112,7 @@ describe('setup and turns', () => {
     s = run(s, { type: 'endTurn' });
     s = run(s, { type: 'endTurn' });
     expect(s.active).toBe(0);
-    expect(s.players[0].coins).toBe(4);
+    expect(s.players[0].coins).toBe(6);
   });
 
   it('only summons next to an ally, and the newcomer waits a turn', () => {

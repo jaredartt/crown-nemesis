@@ -678,6 +678,30 @@ ul { list-style: none; }
 .card-index li button.on { background: var(--blue); }
 .card-index small { margin-left: auto; font-size: 0.64rem; opacity: 0.55; }
 .card-index .portrait { width: 30px; height: 30px; flex: none; }
+.score { flex: none; min-width: 34px; padding: 2px 8px; font-weight: 500; font-size: 0.72rem; text-align: center; color: #fff; clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%); }
+.score.fair { background: #1f8a5b; }
+.score.weak { background: #9a6b00; }
+.score.strong { background: #b8324f; }
+/* a card's value, above its editor: it follows as it is scrolled past */
+.block.value { position: sticky; top: 0; z-index: 2; background: #2a2547; padding-block: 8px; }
+.value-head { flex-direction: row !important; align-items: center !important; gap: 12px !important; }
+.value-head .score { font-size: 1.5rem; padding: 6px 16px; }
+.value-head p { display: flex; flex-direction: column; margin: 0; }
+.value-head strong { font-weight: 500; }
+.value-parts { display: flex; flex-direction: row !important; flex-wrap: wrap; gap: 6px; margin: 0; }
+.value-parts div { display: flex; gap: 8px; padding: 3px 10px; background: rgba(255, 255, 255, 0.08); font-size: 0.76rem; }
+.value-parts dt { opacity: 0.65; }
+.value-parts dd { margin: 0; }
+.value-tips { display: flex; flex-direction: row !important; flex-wrap: wrap; gap: 6px; }
+.value-test { display: flex; flex-direction: row !important; flex-wrap: wrap; align-items: center !important; gap: 10px; }
+.value-test p { margin: 0; flex: 1; min-width: 200px; }
+.values table { width: 100%; border-collapse: collapse; font-size: 0.84rem; }
+.values th { text-align: left; font-weight: 400; font-size: 0.66rem; opacity: 0.6; padding: 4px 6px; }
+.values td { padding: 5px 6px; border-top: 1px solid rgba(255, 255, 255, 0.1); }
+.values td button { padding: 0; text-align: left; }
+.values tbody tr { cursor: pointer; }
+.values tbody tr:hover { background: rgba(255, 255, 255, 0.06); }
+.values .block > div > table { align-self: stretch; }
 .editor { overflow: auto; display: flex; flex-direction: column; gap: 10px; min-height: 0; padding-right: 4px; }
 .editor.rules { flex: 1; width: min(860px, 100%); align-self: center; padding: 0 16px 24px; }
 .block { background: var(--panel); padding: 12px 16px 14px; flex: none; }

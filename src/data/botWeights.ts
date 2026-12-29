@@ -1,6 +1,6 @@
 /**
  * What the computer thinks a position is worth: how much each thing counts. These are the starting
- * point; training (`npm run train`, or Workshop → Bots) tries variations against them and keeps what wins.
+ * point; training (Workshop → Bots) tries variations against them and keeps what wins.
  * The unit is roughly a tenth of a unit's life.
  */
 export const BOT_WEIGHTS = {

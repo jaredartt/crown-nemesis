@@ -16,13 +16,14 @@ import { inLife, STEP } from '../store/migrate';
 import { Art, CardFace } from './CardFace';
 import { FxField } from './FxPicker';
 import { STATUS_ICONS } from './icons';
+import { CardScore, CardValue, ValuesPage } from './Values';
 
 const TYPES: CardType[] = ['king', 'unit', 'structure', 'item'];
 
 export function Workshop() {
   const app = useApp();
   const ctx: Ctx = useMemo(() => ({ lib: libraryWith(app.edits), rules: app.rules }), [app.edits, app.rules]);
-  const [tab, setTab] = useState<'cards' | 'rules' | 'board' | 'effects' | 'season' | 'bots'>('cards');
+  const [tab, setTab] = useState<'cards' | 'values' | 'rules' | 'board' | 'effects' | 'season' | 'bots'>('cards');
   const [id, setId] = useState('keidos');
   const [query, setQuery] = useState('');
   // on a phone the list and the editor each take the whole screen
@@ -68,6 +69,9 @@ export function Workshop() {
           <button className={`pill ${tab === 'cards' ? 'on' : ''}`} onClick={() => setTab('cards')}>
             Cards
           </button>
+          <button className={`pill ${tab === 'values' ? 'on' : ''}`} onClick={() => setTab('values')}>
+            Values
+          </button>
           <button className={`pill ${tab === 'rules' ? 'on' : ''}`} onClick={() => setTab('rules')}>
             Rules
           </button>
@@ -106,7 +110,16 @@ export function Workshop() {
       </header>
       {app.storageFull && <p className="warn">Browser storage is full, so the latest change is not saved. Export your cards, then use smaller art.</p>}
 
-      {tab === 'rules' ? (
+      {tab === 'values' ? (
+        <ValuesPage
+          ctx={ctx}
+          open={(cardId) => {
+            setId(cardId);
+            setOpen(true);
+            setTab('cards');
+          }}
+        />
+      ) : tab === 'rules' ? (
         <RulesEditor rules={app.rules} onChange={app.setRules} />
       ) : tab === 'board' ? (
         <BoardEditor />
@@ -149,6 +162,7 @@ export function Workshop() {
                       <Art card={c} crop={c.art.token} ratio={1} className="portrait" />
                       <span>{c.name}</span>
                       <small>{app.edits[c.id] ? 'edited' : c.type}</small>
+                      <CardScore card={c} ctx={ctx} />
                     </button>
                   </li>
                 ))}
@@ -285,6 +299,7 @@ function CardEditor({ card, ctx, onChange }: { card: CardDef; ctx: Ctx; onChange
 
   return (
     <div className="editor">
+      <CardValue card={card} ctx={ctx} onChange={onChange} />
       <Block title="Identity">
         <input className="name-input" value={card.name} maxLength={28} onChange={(e) => set({ name: e.target.value })} aria-label="Name" />
         <div className="pills">

@@ -18,7 +18,7 @@ export const DEFAULT_RULES: Rules = {
   obstacles: 0, // the server's setting decides this for real matches
   handSize: 4,
   deckSize: 15,
-  coinsPerTurn: 2,
+  coinsPerTurn: 3,
   counterRatio: 0.5,
   critChance: 0.05,
   critBonus: 0.5,

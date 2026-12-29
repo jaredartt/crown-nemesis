@@ -10,6 +10,17 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.52',
+    date: '2026-12-29',
+    notes: [
+      'Every card now has a score from the computer playing thousands of matches against itself, and every card was brought to a fair one.',
+      'Eva, Fey and Sinie now cost 7. Staccata, Himanta and Dione & Grifo cost 5. Nara and Lium cost 4.',
+      'Shu, Mako, Marin, Keidos, Solenne and Cheneus cost 3, and Wuzu costs 2.',
+      'A few numbers moved a little: Mako, Marin and Wuzu have less life, Lium hits harder, King Dereo is tougher and Queen Aurelle weaker.',
+      'In the Workshop, a card’s score now moves as you change it, and its ability can be tested in more matches.',
+    ],
+  },
+  {
     version: '0.51',
     date: '2026-12-28',
     notes: [

@@ -1,6 +1,6 @@
 /** Read-only questions about a game: stats after auras, who can move where, who can target what. */
 import { tilesOf } from './obstacles';
-import type { AbilityDef, CardDef, Condition, Ctx, Effect, GameState, Keyword, ModName, Obstacle, Side, StatName, StatusDef, Unit } from './types';
+import type { AbilityDef, CardDef, Condition, Ctx, Effect, GameState, Keyword, Library, ModName, Obstacle, Side, StatName, StatusDef, Unit } from './types';
 
 export const dist = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
 export const cardOf = (ctx: Ctx, u: Unit): CardDef => ctx.lib[u.cardId];
@@ -120,8 +120,16 @@ function auraCovers(ctx: Ctx, source: Unit, ab: AbilityDef, target: Unit): boole
 
 /** Most cards radiate nothing: a cheap way past them, for questions asked thousands of times a turn. */
 const mayRadiate = (card: CardDef) => card.ability?.when === 'aura' || !!card.extra?.length;
+/** And most libraries in a computer match hold none at all, found out once for each. */
+const radiating = new WeakMap<Library, boolean>();
+function anyRadiate(lib: Library): boolean {
+  let any = radiating.get(lib);
+  if (any === undefined) radiating.set(lib, (any = Object.values(lib).some(mayRadiate)));
+  return any;
+}
 
 export function silenced(ctx: Ctx, s: GameState, u: Unit): boolean {
+  if (!anyRadiate(ctx.lib)) return false;
   return s.units.some((src) => {
     if (src.life <= 0 || src.uid === u.uid || !mayRadiate(cardOf(ctx, src))) return false;
     return abilitiesOf(cardOf(ctx, src)).some((ab) => ab.when === 'aura' && ab.effects.some((e) => e.type === 'silence') && auraCovers(ctx, src, ab, u));
@@ -132,6 +140,7 @@ export const hasKeyword = (ctx: Ctx, s: GameState, u: Unit, k: Keyword) => cardO
 
 /** Total aura bonus on `u`. `against` is the other fighter, for "versus class" bonuses. */
 export function modifier(ctx: Ctx, s: GameState, u: Unit, name: ModName, against?: Unit): number {
+  if (!anyRadiate(ctx.lib)) return 0;
   let total = 0;
   for (const src of s.units) {
     if (src.life <= 0 || !mayRadiate(cardOf(ctx, src))) continue;

@@ -2,9 +2,9 @@
 import { DEFAULT_LIBRARY } from '../data/cards';
 import type { CardDef, Effect, Rules } from '../engine/types';
 
-export const DATA_VERSION = 7; // 1: life and strength grew tenfold. 2: they go in fives. 3: structures and items left.
+export const DATA_VERSION = 8; // 1: life and strength grew tenfold. 2: they go in fives. 3: structures and items left.
 // 4: fire and poison take a share of a card's life, as in the first game. 5: battle music and effects start at half.
-// 6: the starter deck is led by King Stelaris. 7: and is called My Kingdom.
+// 6: the starter deck is led by King Stelaris. 7: and is called My Kingdom. 8: a turn brings 3 fragments, not 2.
 export const STEP = 5;
 
 /** Whether an effect's amount is counted in life and strength, not tiles, coins or cards. */
@@ -96,5 +96,6 @@ export function upgrade(version: number, cards: Record<string, CardDef>, rules?:
   if (version < 2) run(roundCard, (r) => mapRules(r, toStep));
   if (version < 3) cards = Object.fromEntries(Object.entries(cards).filter(([id]) => !RETIRED.includes(id)));
   if (version < 4 && rules) rules = shares(rules);
+  if (version < 8 && rules?.coinsPerTurn === 2) rules = { ...rules, coinsPerTurn: 3 };
   return { cards, rules };
 }

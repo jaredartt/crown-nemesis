@@ -112,11 +112,11 @@ describe('powers', () => {
     const fey = put(s, 'fey', 0, 1, 3);
     const d = put(s, 'wuzu', 1, 1, 1);
     s = run(s, { type: 'ability', uid: fey.uid, target: d.uid });
-    expect([get(s, d.uid)!.life, status(s, d.uid)]).toEqual([85, ['burned']]);
+    expect([get(s, d.uid)!.life, status(s, d.uid)]).toEqual([70, ['burned']]);
     s = endBoth(s);
     get(s, d.uid)!.statuses = [{ id: 'burned', at: s.turn }];
     s = run(s, { type: 'ability', uid: fey.uid, target: d.uid });
-    expect(get(s, d.uid)!.life).toBe(55);
+    expect(get(s, d.uid)!.life).toBe(40);
   });
 
   it("hits everyone around Dione & Grifo, friend or foe", () => {

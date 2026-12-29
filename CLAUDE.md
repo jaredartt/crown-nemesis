@@ -47,6 +47,7 @@ A change the owner asks for is meant to end up live. If this session works on a 
 - The battle log never lists card swaps. It sits at half opacity until pointed at or clicked, and a click keeps it clear until a click elsewhere.
 - The battle's top bar holds only the two players (picture, name, king's health; you on the left) with the pause button between them. Pause has Settings (music included), Offer draw and Forfeit (chat too, online). Under the hand is a bar the colour of the top one, in three equal parts: fragments, End turn, Swap.
 - A fallen card never comes back.
+- Cards may cost 1 to 8 fragments and some are far stronger than others, but the stronger cost more. Every published card should score 8.5 to 10 (Workshop → Values); fix a score with cost first, then stats.
 - Attacks and counterattacks go round rocks and enemy cards, never through them; your own cards are no bar (`reaches` in `query.ts`, switchable in the rules). Abilities ignore this. Flying changes movement only: no trait shoots over unless a card's own data says so.
 - A card with a status beats twice in its colour, then rests (never a steady pulse). The last seconds of your turn count down in a strip hanging under the top bar.
 - The game never ends a turn for you (only the clock does); End turn lights up when nothing is left to do.
@@ -66,6 +67,7 @@ A change the owner asks for is meant to end up live. If this session works on a 
 
 - `src/engine/` has no UI code; change rules there and cover them in `tests/`.
 - The rules tests use their own fixed cards (`tests/practice.ts`), so retuning a card breaks none of them; `tests/cards.test.ts` pins what the published cards' powers do.
+- `src/data/worth.json` is what card scores are worked out from. It is measured, not typed: after changing rules or the computer player, measure again (`docs/card-values.md`).
 - Card edits made in the Workshop are saved in the player's browser. To change a card for everyone, edit `src/data/cards.ts`.
 - `server/` is the online server (accounts, Ranked, Watch). A push to `main` deploys it before the game, but only if the repository has the `CLOUDFLARE_API_TOKEN` secret: after changing cards, rules or the server, check that the deploy run's `server` job really deployed (a warning there means it did not, and Ranked needs `npm run deploy` in `server/` from a signed-in machine). See README → Online play.
 - A player is never interrupted mid-match, by an update or anything else.
