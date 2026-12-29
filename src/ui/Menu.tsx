@@ -111,7 +111,7 @@ export function Menu() {
         {panel === 'root' && (
           <>
             {front('play', <IconPlayerPlayFilled />, 'Play', () => open('play'), 'Face another player or a bot.')}
-            {front('decks', <IconCards />, 'Decks', () => go('decks'), 'Choose your king and the cards you bring.')}
+            {front('decks', <IconCards />, 'Kingdoms', () => go('decks'), 'Choose your king and the cards you bring.')}
             {front('shop', <IconBuildingStore />, 'Shop', () => go('shop'), 'Card backs, and what other players are selling.')}
             {front('social', <IconUsers />, <>Social {waiting > 0 && <i className="count">{waiting}</i>}</>, () => go('social'), 'Friends, challenges and past matches.')}
             {front('watch', <IconEye />, 'Watch', () => go('watch'), 'Follow matches being played right now.')}
@@ -166,7 +166,7 @@ export function Menu() {
         {picture && <Avatar card={picture} />}
         <span>
           <b>{player || 'Sign in'}</b>
-          <small className="deck">{problem ? `${deck.name}: ${problem}` : `Deck: ${deck.name}`}</small>
+          <small className="deck">{problem ? `${deck.name}: ${problem}` : deck.name}</small>
           <span className="xp" role="progressbar" aria-valuenow={into} aria-valuemax={XP_PER_LEVEL} aria-label="Experience">
             <i style={{ width: `${(into / XP_PER_LEVEL) * 100}%` }} />
           </span>

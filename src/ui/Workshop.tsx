@@ -92,7 +92,7 @@ export function Workshop() {
           </button>
         </nav>
         <div className="row end">
-          <button className="btn small" onClick={download} title="Save your cards, rules and decks to a file">
+          <button className="btn small" onClick={download} title="Save your cards, rules and kingdoms to a file">
             <IconDownload /> Export
           </button>
           <button className="btn small" onClick={() => file.current?.click()}>
@@ -324,7 +324,7 @@ function CardEditor({ card, ctx, onChange }: { card: CardDef; ctx: Ctx; onChange
               {t}
             </button>
           ))}
-          <button className={`pill ${card.token ? 'on' : ''}`} onClick={() => set({ token: !card.token })} title="Only appears through abilities, never in a deck">
+          <button className={`pill ${card.token ? 'on' : ''}`} onClick={() => set({ token: !card.token })} title="Only appears through abilities, never in a kingdom">
             summon-only
           </button>
         </div>
@@ -905,7 +905,7 @@ function RulesEditor({ rules, onChange }: { rules: Rules; onChange: (r: Rules) =
         <div className="steppers">
           <Stepper label="Fragments per turn" value={rules.coinsPerTurn} min={0} max={10} onChange={(coinsPerTurn) => set({ coinsPerTurn })} />
           <Stepper label="Hand size" value={rules.handSize} min={1} max={6} onChange={(handSize) => set({ handSize })} />
-          <Stepper label="Deck size (+ king)" value={rules.deckSize} min={4} max={25} onChange={(deckSize) => set({ deckSize })} />
+          <Stepper label="Kingdom size (+ king)" value={rules.deckSize} min={4} max={25} onChange={(deckSize) => set({ deckSize })} />
           <Stepper label="Counter strength" value={rules.counterRatio} min={0} max={1} step={0.25} onChange={(counterRatio) => set({ counterRatio })} />
           <Stepper label="Critical hit %" value={Math.round(rules.critChance * 100)} min={0} max={100} onChange={(v) => set({ critChance: v / 100 })} />
           <Stepper label="Critical bonus %" value={Math.round(rules.critBonus * 100)} min={0} max={200} step={10} onChange={(v) => set({ critBonus: v / 100 })} />

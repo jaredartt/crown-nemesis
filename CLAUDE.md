@@ -60,6 +60,7 @@ A change the owner asks for is meant to end up live. If this session works on a 
 - Music, sounds, skies and effects are downloaded open-source CC0 assets, credited in the README.
 - A song that ends is followed by the next of its list; only the menu announces it.
 - The first deck is called My Kingdom.
+- Players read "kingdom", never "deck" (the code still says deck). The starter is My Kingdom.
 - Every match has a 16-character ID; `crownnemesis.com/game/<ID>` opens it. Only informal searches are posted to Discord, as that link: the first to open it plays, later ones watch, afterwards it replays. Informal searches get no bot.
 - Online, what a player points at shows to others once a second: your own mark light gray, the rival's red; watchers see blue and red.
 - The songs are listed in `src/data/music.ts` (menu and battle, in arrow order), with the title and author the player sees. A new one needs a `gain` so it is as loud as the rest.

@@ -29,10 +29,10 @@ const snake = (i: number, run: number) => ({ gridColumn: `${(i % run) + 1} / spa
 
 /** Why the deck can't be played, in as few words as will do. */
 function fixFor(ctx: Ctx, deck: SavedDeck): string {
-  if (ctx.lib[deck.kingId]?.type !== 'king') return 'Your deck needs a king.';
-  if (new Set(deck.cards).size !== deck.cards.length) return 'Your deck has the same card twice.';
-  if (deckProblem(ctx, deck)) return `Your deck needs ${ctx.rules.deckSize} cards.`;
-  return 'This deck can’t play online.';
+  if (ctx.lib[deck.kingId]?.type !== 'king') return 'Your kingdom needs a ruler.';
+  if (new Set(deck.cards).size !== deck.cards.length) return 'Your kingdom has the same card twice.';
+  if (deckProblem(ctx, deck)) return `Your kingdom needs ${ctx.rules.deckSize} cards.`;
+  return 'This kingdom can’t play online.';
 }
 
 function WhyHere({ text }: { text: string }) {
@@ -154,7 +154,7 @@ export function DeckBuilder() {
         <button className="btn ghost small" onClick={() => go('menu')}>
           <IconArrowLeft /> Menu
         </button>
-        <h2>Deck builder</h2>
+        <h2>Kingdom builder</h2>
         <nav className="pills">
           {decks.map((d) => (
             <button
@@ -171,12 +171,12 @@ export function DeckBuilder() {
           <button
             className="pill add"
             onClick={() => {
-              const d = newDeck(`Deck ${decks.length + 1}`);
+              const d = newDeck(`Kingdom ${decks.length + 1}`);
               saveDeck(d);
               selectDeck(d.id);
             }}
           >
-            <IconCopyPlus /> New deck
+            <IconCopyPlus /> New kingdom
           </button>
         </nav>
       </header>
@@ -186,7 +186,7 @@ export function DeckBuilder() {
           Collection
         </button>
         <button role="tab" aria-selected={view === 'deck'} onClick={() => setView('deck')}>
-          Your deck <b className={problem ? 'bad' : 'good'}>{chosen.length}/{size}</b>
+          Your kingdom <b className={problem ? 'bad' : 'good'}>{chosen.length}/{size}</b>
         </button>
       </div>
 
@@ -265,10 +265,10 @@ export function DeckBuilder() {
         )}
 
         <div className="deck-title">
-          <input value={deck.name} maxLength={28} onChange={(e) => save({ name: e.target.value })} aria-label="Deck name" />
+          <input value={deck.name} maxLength={28} onChange={(e) => save({ name: e.target.value })} aria-label="Kingdom name" />
           <button
             className={sure ? 'sure' : ''}
-            title="Delete deck"
+            title="Delete kingdom"
             onClick={() => {
               if (sure) deleteDeck(deck.id);
               setSure(!sure);
@@ -352,7 +352,7 @@ export function DeckBuilder() {
         </ul>
 
         <div className="deck-actions">
-          <button className="btn small" onClick={() => save(randomDeck(ctx))} title="Build a whole deck for me">
+          <button className="btn small" onClick={() => save(randomDeck(ctx))} title="Build a whole kingdom for me">
             <IconWand /> Auto build
           </button>
           <button className="btn small" disabled={full} onClick={fill} title="Fill the empty slots">
@@ -403,7 +403,7 @@ function Inspect({ card, ctx, has, full, close, act }: { card: CardDef; ctx: Ctx
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
   });
-  const label = king ? (has ? 'Your king' : 'Choose as king') : has ? 'Remove from deck' : full ? 'Deck is full' : 'Add to deck';
+  const label = king ? (has ? 'Your king' : 'Choose as king') : has ? 'Remove from kingdom' : full ? 'Kingdom is full' : 'Add to kingdom';
   return (
     <div
       className="modal inspect"

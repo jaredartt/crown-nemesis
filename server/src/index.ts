@@ -651,7 +651,7 @@ export class Hub extends DurableObject<Env> {
 
   private async queue(ws: WebSocket, name: string, deck: Deck, version: string, casual: boolean) {
     if (version !== CARDS_VERSION) return this.send(ws, { t: 'error', code: 'version', message: 'The game and its server are on different versions. Reload, or try again soon.' });
-    if (!validDeck(ONLINE_CTX, deck)) return this.send(ws, { t: 'error', code: 'deck', message: 'This deck cannot be played online.' });
+    if (!validDeck(ONLINE_CTX, deck)) return this.send(ws, { t: 'error', code: 'deck', message: 'This kingdom cannot be played online.' });
     if (this.matches().some((m) => m.players.includes(name))) return this.send(ws, { t: 'error', code: 'gone', message: 'You are already in a match.' });
     this.withdraw(name);
     const clean = this.ownDeck(name, deck);
@@ -696,7 +696,7 @@ export class Hub extends DurableObject<Env> {
     if (them === me) return this.send(ws, { t: 'notice', message: 'That is your own link.' });
     if (!me || !deck) return this.send(ws, { t: 'invite', match: id, name: this.player(them).name });
     if (version !== CARDS_VERSION) return this.send(ws, { t: 'error', code: 'version', message: 'The game and its server are on different versions. Reload, or try again soon.' });
-    if (!validDeck(ONLINE_CTX, deck)) return this.send(ws, { t: 'error', code: 'deck', message: 'This deck cannot be played online.' });
+    if (!validDeck(ONLINE_CTX, deck)) return this.send(ws, { t: 'error', code: 'deck', message: 'This kingdom cannot be played online.' });
     if (this.matches().some((m) => m.players.includes(me))) return this.send(ws, { t: 'error', code: 'gone', message: 'You are already in a match.' });
     this.withdraw(me);
     await this.meet(host, ws, me, this.ownDeck(me, deck), true);
@@ -965,7 +965,7 @@ export class Hub extends DurableObject<Env> {
     const gone = () => this.send(ws, { t: 'rematch', match: id, state: 'gone' });
     if (!last || last.match !== id) return gone();
     if (version !== CARDS_VERSION) return this.send(ws, { t: 'error', code: 'version', message: 'The game and its server are on different versions. Reload, or try again soon.' });
-    if (!validDeck(ONLINE_CTX, deck)) return this.send(ws, { t: 'error', code: 'deck', message: 'This deck cannot be played online.' });
+    if (!validDeck(ONLINE_CTX, deck)) return this.send(ws, { t: 'error', code: 'deck', message: 'This kingdom cannot be played online.' });
     if (this.matches().some((m) => m.players.includes(me))) return gone();
     const mine = this.ownDeck(me, deck);
 
@@ -1182,7 +1182,7 @@ export class Hub extends DurableObject<Env> {
   private challenge(ws: WebSocket, me: string, them: string, deck: Deck, version: string) {
     const no = (message: string) => this.send(ws, { t: 'notice', message });
     if (version !== CARDS_VERSION) return this.send(ws, { t: 'error', code: 'version', message: 'The game and its server are on different versions. Reload, or try again soon.' });
-    if (!validDeck(ONLINE_CTX, deck)) return no('This deck cannot be played online.');
+    if (!validDeck(ONLINE_CTX, deck)) return no('This kingdom cannot be played online.');
     if (!this.has('friends', me, them)) return no('You can only challenge friends.');
     const theirs = this.cardOf(them);
     if (theirs.presence === 'offline') return no(`${theirs.name} is not online.`);
@@ -1208,7 +1208,7 @@ export class Hub extends DurableObject<Env> {
   private async accept(ws: WebSocket, me: string, them: string, deck: Deck, version: string) {
     const no = (message: string) => this.send(ws, { t: 'notice', message });
     if (version !== CARDS_VERSION) return this.send(ws, { t: 'error', code: 'version', message: 'The game and its server are on different versions. Reload, or try again soon.' });
-    if (!validDeck(ONLINE_CTX, deck)) return no('This deck cannot be played online.');
+    if (!validDeck(ONLINE_CTX, deck)) return no('This kingdom cannot be played online.');
     const rival = this.sockets((s) => s.name === them && s.challenge?.to === me && Date.now() - s.challenge.at < CHALLENGE_MS)[0];
     if (!rival) {
       this.showSocial(me);

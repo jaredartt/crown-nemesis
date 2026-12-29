@@ -10,17 +10,24 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.55',
+    date: '2026-12-29',
+    notes: [
+      'Decks are now called kingdoms, everywhere in the game.',
+    ],
+  },
+  {
     version: '0.54',
     date: '2026-12-29',
     notes: [
-      'The pop-up on the deck page is down to one short line.',
+      'The pop-up on the kingdom page is down to one short line.',
     ],
   },
   {
     version: '0.53',
     date: '2026-12-29',
     notes: [
-      'If a deck can’t be played, a pop-up on the deck page now says what to do about it.',
+      'If a kingdom can’t be played, a pop-up on the kingdom page now says what to do about it.',
     ],
   },
   {
@@ -36,7 +43,7 @@ export const CHANGELOG: Release[] = [
       'A new look for the cards, after the printed design: poker shaped, the drawing to the edges, each card’s move and special moves, and the emblem of its kingdom.',
       'Cards in your hand show their name, numbers, move and reach. Point at one or hold it to bring the whole card out.',
       'In a match, Action now opens your card’s move and special move. Neither side can block more than four blows in one fight.',
-      'Swap turns orange when you can use it, and the diamonds of cards you have not chosen on the deck page are dark.',
+      'Swap turns orange when you can use it, and the diamonds of cards you have not chosen on the kingdom page are dark.',
       'The squares where a card can be put down are now the same blue as the ones it can walk to.',
       'Shu’s cover now takes counterattacks too: the rock beside it is hit instead.',
       'Sound effects now start at 35, and the song A Knight’s Challenge is gone.',
@@ -56,46 +63,46 @@ export const CHANGELOG: Release[] = [
   {
     version: '0.50',
     date: '2026-12-28',
-    notes: ['The portraits of the cards in your deck now have a white border.'],
+    notes: ['The portraits of the cards in your kingdom now have a white border.'],
   },
   {
     version: '0.49',
     date: '2026-12-28',
     notes: [
-      'In the deck builder, click or tap a portrait to add it to your deck or take it out.',
+      'In the kingdom builder, click or tap a portrait to add it to your kingdom or take it out.',
       'Point at a portrait with the mouse to see its card large; with a finger, press and hold.',
-      'Cards in your deck now have a white fragment rhombus, and the others a blue one.',
+      'Cards in your kingdom now have a white fragment rhombus, and the others a blue one.',
     ],
   },
   {
     version: '0.48',
     date: '2026-12-28',
     notes: [
-      'The portraits in the deck builder now snake down and up across the screen.',
-      'The blue glow on your cards is stronger and reaches higher, and the other cards fade further back once your deck is complete.',
+      'The portraits in the kingdom builder now snake down and up across the screen.',
+      'The blue glow on your cards is stronger and reaches higher, and the other cards fade further back once your kingdom is complete.',
     ],
   },
   {
     version: '0.47',
     date: '2026-12-28',
     notes: [
-      'In the deck builder the glow on your chosen cards is blue.',
-      'Each portrait’s fragment rhombus is bigger and sits at its bottom: white, turning blue when the card is in your deck.',
+      'In the kingdom builder the glow on your chosen cards is blue.',
+      'Each portrait’s fragment rhombus is bigger and sits at its bottom: white, turning blue when the card is in your kingdom.',
     ],
   },
   {
     version: '0.46',
     date: '2026-12-28',
     notes: [
-      'Bigger portraits in the deck builder, with no borders. The cards in your deck glow purple from below.',
-      'Once your deck is complete, the other cards fade back.',
+      'Bigger portraits in the kingdom builder, with no borders. The cards in your kingdom glow purple from below.',
+      'Once your kingdom is complete, the other cards fade back.',
     ],
   },
   {
     version: '0.45',
     date: '2026-12-28',
     notes: [
-      'The deck builder shows every card as a big rhombus portrait, like the profile pictures.',
+      'The kingdom builder shows every card as a big rhombus portrait, like the profile pictures.',
       'A match with 20 turns in a row without any damage now ends in a draw, and says why.',
     ],
   },
@@ -138,7 +145,7 @@ export const CHANGELOG: Release[] = [
       'White edges on the cards, with their words on dark blue. All the black in the game is that dark blue now.',
       'A sound for winning and losing, fragments that light up when they arrive, and buttons that darken under the pointer.',
       'The old trees are back, in white. Sunset is orange, night is dark and lit by the stars, and songs play one after another.',
-      'A bigger logo, a Quit game button, a tidier result screen, and your first deck is now called My Kingdom.',
+      'A bigger logo, a Quit game button, a tidier result screen, and your first kingdom is now called My Kingdom.',
     ],
   },
   {
@@ -150,7 +157,7 @@ export const CHANGELOG: Release[] = [
       'Click your card and its orders come up at once; with a target chosen they are just Confirm and Cancel.',
       'Cards with a status beat softly in its colour.',
       'The sun crosses the sky again, and by night the floating rhombuses light the island.',
-      'A tidier Ranked screen, account options in your profile, and King Stelaris leads the starter deck.',
+      'A tidier Ranked screen, account options in your profile, and King Stelaris leads the starter kingdom.',
     ],
   },
   {
@@ -346,8 +353,8 @@ export const CHANGELOG: Release[] = [
     version: '0.17',
     date: '2026-12-27',
     notes: [
-      'The structure and item cards are gone. Every card you can put in a deck is now a king, a queen or one of the characters.',
-      'Decks that had them were filled up with characters, so you can still play right away.',
+      'The structure and item cards are gone. Every card you can put in a kingdom is now a king, a queen or one of the characters.',
+      'Kingdoms that had them were filled up with characters, so you can still play right away.',
       'The training battle no longer uses items.',
     ],
   },
@@ -368,7 +375,7 @@ export const CHANGELOG: Release[] = [
       'Clicking a card shows a small window with its health, attack, movement and reach.',
       'Before attacking you see a combat forecast: health before and after, damage, chance to hit and to crit, with Attack and Back.',
       'While you choose a target the menu moves out of the way.',
-      'A new Ranked screen: your rank in the middle, your deck below it and one big Find match button.',
+      'A new Ranked screen: your rank in the middle, your kingdom below it and one big Find match button.',
     ],
   },
   {
@@ -433,7 +440,7 @@ export const CHANGELOG: Release[] = [
     notes: [
       'Stats in steps of five, and a small random roll on hits and heals.',
       'Profile pictures from any card.',
-      'The deck builder groups cards by kind.',
+      'The kingdom builder groups cards by kind.',
     ],
   },
   {
@@ -448,7 +455,7 @@ export const CHANGELOG: Release[] = [
   {
     version: '0.4',
     date: '2026-12-27',
-    notes: ['New main menu, tutorial, player names and deck builder.', 'Better lighting, torches, effects and Protect.'],
+    notes: ['New main menu, tutorial, player names and kingdom builder.', 'Better lighting, torches, effects and Protect.'],
   },
   {
     version: '0.3',

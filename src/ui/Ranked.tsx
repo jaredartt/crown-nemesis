@@ -63,17 +63,17 @@ export function Ranked({ casual = false }: { casual?: boolean }) {
               </button>
             ) : (
               <button className="find" onClick={() => go('decks')}>
-                Finish this deck <IconArrowRight />
+                Finish this kingdom <IconArrowRight />
               </button>
             )}
             {casual && searching && link && <Copy className="btn small ghost" text={matchLink(link)} label="Copy match link" />}
           </div>
 
           {/* the deck you will bring, one at a time, turned with the arrows: its king first, then the rest */}
-          <section className="deck-pick" aria-label="Your deck">
+          <section className="deck-pick" aria-label="Your kingdom">
             <header>
               {decks.length > 1 && (
-                <button onClick={() => turn(-1)} disabled={searching} aria-label="Previous deck">
+                <button onClick={() => turn(-1)} disabled={searching} aria-label="Previous kingdom">
                   <IconChevronLeft />
                 </button>
               )}
@@ -82,7 +82,7 @@ export function Ranked({ casual = false }: { casual?: boolean }) {
                 <small>{king?.name}</small>
               </div>
               {decks.length > 1 && (
-                <button onClick={() => turn(1)} disabled={searching} aria-label="Next deck">
+                <button onClick={() => turn(1)} disabled={searching} aria-label="Next kingdom">
                   <IconChevronRight />
                 </button>
               )}
@@ -94,7 +94,7 @@ export function Ranked({ casual = false }: { casual?: boolean }) {
               })}
             </div>
             <button className="btn small ghost" onClick={() => go('decks')} disabled={searching}>
-              <IconPencil /> Edit deck
+              <IconPencil /> Edit kingdom
             </button>
           </section>
         </div>

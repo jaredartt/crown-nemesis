@@ -100,7 +100,7 @@ function Backs({ crowns }: { crowns: number }) {
           );
         })}
       </ul>
-      <p className="fine">Win ranked matches and level up to earn Crowns. Choose a back for each deck in Decks.</p>
+      <p className="fine">Win ranked matches and level up to earn Crowns. Choose a back for each kingdom in Kingdoms.</p>
     </>
   );
 }
