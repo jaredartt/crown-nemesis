@@ -370,10 +370,11 @@ button.key { font-weight: 500; padding: 0 0.3em; background: color-mix(in srgb, 
 .history .side-1 > .kind { background: var(--red); color: var(--white); }
 .battle:has(.duel) .history { opacity: 0; pointer-events: none; }
 
-.btn.swap.on:not(:disabled) { background: var(--blue); }
+/* orange whenever it can be used, so it is never taken for End turn */
+.tray .btn.swap:not(:disabled), .btn.swap.on:not(:disabled) { background: #e87f22; color: var(--white); }
 /* a card in the air: Swap shows it will take it */
-.tray .btn.swap.target:not(:disabled) { background: var(--blue); animation: swell 0.9s ease-in-out infinite alternate; }
-.tray .btn.swap.drop:not(:disabled) { background: var(--white); color: var(--blue); transform: scale(1.12); animation: none; }
+.tray .btn.swap.target:not(:disabled) { background: #e87f22; animation: swell 0.9s ease-in-out infinite alternate; }
+.tray .btn.swap.drop:not(:disabled) { background: var(--white); color: #e87f22; transform: scale(1.12); animation: none; }
 @keyframes swell { to { transform: scale(1.09); } }
 
 .dock { position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; align-items: center; }

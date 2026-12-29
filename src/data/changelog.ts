@@ -22,6 +22,7 @@ export const CHANGELOG: Release[] = [
       'A new look for the cards, after the printed design: poker shaped, the drawing to the edges, each card’s move and special moves, and the emblem of its kingdom.',
       'Cards in your hand show their name, numbers, move and reach. Point at one or hold it to bring the whole card out.',
       'In a match, Action now opens your card’s move and special move. Neither side can block more than four blows in one fight.',
+      'Swap turns orange when you can use it, and the diamonds of cards you have not chosen on the deck page are dark.',
       'A broken card now takes 25% more damage, instead of 10 more.',
       'The Workshop is now the Workbench. A card’s value moves as you change it, and it can be tested there.',
     ],
