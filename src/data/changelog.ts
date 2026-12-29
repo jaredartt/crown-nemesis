@@ -13,7 +13,7 @@ export const CHANGELOG: Release[] = [
     version: '0.57',
     date: '2026-12-29',
     notes: [
-      'Wuzu talks much less in the training battle, and Swap only appears once it is taught.',
+      'Wuzu talks much less in the training battle, Swap only appears once it is taught, and End turn shines when it is time.',
       'Drag a card in battle and it shows big above your finger or pointer, so you can read it while you place it.',
     ],
   },

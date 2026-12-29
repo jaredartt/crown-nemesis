@@ -1216,7 +1216,7 @@ ul { list-style: none; }
   .battle:has(.guide) .history, .battle:has(.guide) .unit-window { visibility: hidden; }
 }
 @keyframes beckon { 50% { box-shadow: 0 0 26px 10px rgba(255, 216, 116, 0.75); } }
-.hand .slot.coach-card .card, .teach-end .tray .btn.end, .teach-swap .tray .swap, .teach-ability .action-menu .o-ability, .teach-defend .action-menu .o-defend { animation: beckon 1.3s ease-in-out infinite; }
+.hand .slot.coach-card .card, .teach-swap .tray .swap, .teach-ability .action-menu .o-ability, .teach-defend .action-menu .o-defend { animation: beckon 1.3s ease-in-out infinite; }
 
 .steppers.reward { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; align-items: end; gap: 8px; max-width: 420px; }
 

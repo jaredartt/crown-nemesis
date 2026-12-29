@@ -366,7 +366,7 @@ export function Battle({ stage }: { stage: Stage }) {
             <>
               <Wallet coins={me.coins} />
               <div>
-                <button className={`btn primary end ${spent ? 'done' : ''}`} disabled={!myTurn} onClick={endTurn}>
+                <button className={`btn primary end ${spent || (lesson?.button === 'end' && !busy) ? 'done' : ''}`} disabled={!myTurn} onClick={endTurn}>
                   {state.active === 1 && state.phase === 'play' ? (
                     <>
                       <IconHourglass /> Enemy
