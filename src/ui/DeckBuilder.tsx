@@ -27,17 +27,12 @@ const thumb = (c: CardDef) => ({ ...c.art.token, zoom: 1 });
  */
 const snake = (i: number, run: number) => ({ gridColumn: `${(i % run) + 1} / span 2`, gridRow: `${Math.floor(i / run) * 2 + ((i % run) % 2) + 1} / span 2` });
 
-/** What to do about a deck that can't be played, in as few and as plain words as will do. */
+/** Why the deck can't be played, in as few words as will do. */
 function fixFor(ctx: Ctx, deck: SavedDeck): string {
-  if (ctx.lib[deck.kingId]?.type !== 'king') return 'Your deck has no king. Tap a king to choose one.';
-  const cards = deck.cards.filter((id) => ctx.lib[id] && ctx.lib[id].type !== 'king' && !ctx.lib[id].token);
-  if (new Set(cards).size !== cards.length) return 'Your deck has the same card twice. Press Clear, then Auto build.';
-  const size = ctx.rules.deckSize;
-  const off = Math.abs(size - cards.length);
-  const cardsWord = off === 1 ? 'card' : 'cards';
-  if (cards.length < size) return `Your deck needs ${off} more ${cardsWord}. Tap cards to add them, or press Fill in your deck.`;
-  if (cards.length > size) return `Your deck has ${off} ${cardsWord} too many. Take ${off === 1 ? 'one' : 'them'} out to play.`;
-  return 'This deck can’t play online. Swap out any card you made or changed yourself.';
+  if (ctx.lib[deck.kingId]?.type !== 'king') return 'Your deck needs a king.';
+  if (new Set(deck.cards).size !== deck.cards.length) return 'Your deck has the same card twice.';
+  if (deckProblem(ctx, deck)) return `Your deck needs ${ctx.rules.deckSize} cards.`;
+  return 'This deck can’t play online.';
 }
 
 function WhyHere({ text }: { text: string }) {
@@ -49,9 +44,8 @@ function WhyHere({ text }: { text: string }) {
   }, []);
   return (
     <div className="modal">
-      <div className="sheet quit" role="alertdialog" aria-label="Your deck isn’t ready">
-        <h2>Your deck isn’t ready</h2>
-        <p>{text}</p>
+      <div className="sheet quit" role="alertdialog" aria-label={text}>
+        <p className="why">{text}</p>
         <button className="btn primary" onClick={close} autoFocus>
           Oh, ok!
         </button>
