@@ -2,7 +2,7 @@
 import { DEFAULT_LIBRARY } from '../data/cards';
 import type { CardDef, Effect, Rules } from '../engine/types';
 
-export const DATA_VERSION = 8; // 1: life and strength grew tenfold. 2: they go in fives. 3: structures and items left.
+export const DATA_VERSION = 9; // 1: life and strength grew tenfold. 2: they go in fives. 3: structures and items left.
 // 4: fire and poison take a share of a card's life, as in the first game. 5: battle music and effects start at half.
 // 6: the starter deck is led by King Stelaris. 7: and is called My Kingdom. 8: a turn brings 3 fragments, not 2,
 // and broken adds a quarter to damage taken instead of 10.
@@ -86,6 +86,8 @@ const quartered = (rules: Rules): Rules => ({
 
 /** Sliders nobody had moved follow the newer, quieter starting levels; chosen ones stay. */
 export const quieter = <V extends { battle: number; sfx: number }>(v: V): V => ({ ...v, battle: v.battle === 0.6 ? 0.5 : v.battle, sfx: v.sfx === 0.8 ? 0.5 : v.sfx });
+/** 9: effects start at 35. */
+export const hushed = <V extends { sfx: number }>(v: V): V => ({ ...v, sfx: v.sfx === 0.5 ? 0.35 : v.sfx });
 
 /** The starter deck, as long as nobody has changed it, takes its new king. */
 export const recrowned = <D extends { id: string; kingId: string; cards: string[] }>(deck: D, starter: D): D =>

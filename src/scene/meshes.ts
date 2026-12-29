@@ -84,7 +84,8 @@ export const MARKS: Record<MarkKind, { color: string; opacity: number }> = {
   reach: { color: '#ff1f40', opacity: 0.46 },
   // these are deep, so that they show on the white board
   heal: { color: '#12b877', opacity: 0.56 },
-  summon: { color: '#4a5da8', opacity: 0.5 },
+  // where a card can be put down is the same blue as where one can walk
+  summon: { color: '#1f6bff', opacity: 0.56 },
   danger: { color: '#a1348f', opacity: 0.38 },
   selected: { color: '#f2ae1c', opacity: 0.56 },
 };

@@ -176,6 +176,17 @@ describe('powers', () => {
     expect([get(s, shu.uid)!.life, s.obstacles[0].life]).toEqual([35, 70]);
   });
 
+  it('lets the rock take the answer when Shu is the one attacking', () => {
+    let s = arena();
+    const shu = put(s, 'shu', 0, 1, 2);
+    const d = put(s, 'eva', 1, 1, 1);
+    s.obstacles = [{ uid: 900, kind: 'rock', x: 2, y: 2, w: 1, h: 1, life: 100 }];
+    s = run(s, { type: 'attack', uid: shu.uid, target: d.uid });
+    expect(get(s, shu.uid)!.life).toBe(35);
+    expect(s.obstacles[0].life).toBeLessThan(100);
+    expect(get(s, d.uid)!.life).toBeLessThan(lib.eva.life);
+  });
+
   it('lets Leos be attacked only once a turn', () => {
     let s = arena();
     const leos = put(s, 'leos', 1, 1, 1);

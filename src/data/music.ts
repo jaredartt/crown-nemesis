@@ -21,7 +21,6 @@ export const SONGS = {
     { file: 'battle.mp3', title: 'Heartfelt Battle', author: 'request', gain: 1 },
     { file: 'medbattle.m4a', title: 'Medieval Battle', author: 'RandomMind', gain: 0.32 },
     { file: 'themea.m4a', title: 'Battle Theme A', author: 'cynicmusic', gain: 0.26 },
-    { file: 'knight.m4a', title: 'A Knight’s Challenge', author: 'Umplix', gain: 0.35 },
     { file: 'pursuit.m4a', title: 'Determined Pursuit', author: 'Emma_MA', gain: 0.32 },
   ],
 } satisfies Record<string, Song[]>;

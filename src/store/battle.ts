@@ -911,7 +911,8 @@ function forecastFor(sel: Extract<Selection, { kind: 'unit' }>, targetUid: numbe
     apply({ ...ctx, roll: (uid) => (uid === targetUid ? luck : -luck) }, s, { type: 'attack', uid: unit.uid, target: targetUid }),
   );
   const blow = (from: number, kind: 'attack' | 'counter') => {
-    const hit = runs[0].events.find((e) => e.type === 'hit' && e.from === from && e.kind === kind);
+    // a blow back that a rock takes for the attacker is not damage the attacker gets
+    const hit = runs[0].events.find((e) => e.type === 'hit' && e.from === from && e.kind === kind && (kind === 'attack' || e.to === unit.uid));
     return hit?.type === 'hit' ? hit.amount : null;
   };
   const answer = blow(target.uid, 'counter');

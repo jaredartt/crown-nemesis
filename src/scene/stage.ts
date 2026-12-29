@@ -820,6 +820,19 @@ export class Stage {
     return i;
   }
 
+  private async rebound(e: Extract<GameEvent, { type: 'hit' }>) {
+    const stone = this.stones.get(e.to)!;
+    const striker = e.from === undefined || e.from === null ? undefined : this.tokens.get(e.from);
+    if (!striker) return void (await this.strikeStone(stone, e));
+    const home = striker.group.position.clone();
+    const impact = home.clone().lerp(stone.group.position, 0.55).setY(0.6);
+    striker.setOrder(20);
+    sfx('swing');
+    await this.tweens.run(0.18, (k) => striker.group.position.lerpVectors(home, impact, k), easeIn);
+    await Promise.all([this.strikeStone(stone, e), this.tweens.run(0.22, (k) => striker.group.position.lerpVectors(impact, home, k))]);
+    striker.setOrder(0);
+  }
+
   // ───────────────────────── effects
 
   private popup(at: THREE.Vector3, text: string, kind: string, color?: string) {
@@ -1370,7 +1383,9 @@ export class Stage {
           await this.ability(e);
           break;
         case 'hit':
-          await this.hit(e);
+          // a blow back that a rock takes for a card in cover
+          if (this.stones.has(e.to)) await this.rebound(e);
+          else await this.hit(e);
           break;
         case 'heal':
           await this.heal(e);

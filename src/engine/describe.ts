@@ -9,7 +9,7 @@ export const KEYWORDS: Record<Keyword, { name: string; icon: string; text: strin
   flying: { name: 'Flying', icon: 'feather', text: 'Moves over enemies.' },
   noCounter: { name: 'Slippery', icon: 'arrow-back-up-double', text: "Can't be counterattacked." },
   parryAll: { name: 'Mirror Parry', icon: 'shield-check', text: 'Parries the answer whenever its own blow is parried.' },
-  shelter: { name: 'Cover', icon: 'shield-check', text: 'While a rock is next to it, the rock takes the attacks aimed at it.' },
+  shelter: { name: 'Cover', icon: 'shield-check', text: 'While a rock is next to it, the rock takes the attacks and counterattacks aimed at it.' },
 };
 
 export const TRIGGERS: Record<Trigger, string> = {

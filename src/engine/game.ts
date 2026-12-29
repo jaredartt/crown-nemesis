@@ -370,11 +370,15 @@ function batter(r: Run, a: Unit, uid: number) {
   const rock = obstacleById(r.s, uid)!;
   r.events.push({ type: 'attack', uid: a.uid, target: uid });
   const blows = hasKeyword(r.ctx, r.s, a, 'doubleStrike') ? 2 : 1;
-  for (let i = 0; i < blows && rock.life > 0; i++) {
-    const amount = rolled(r, stat(r.ctx, r.s, a, 'strength'), uid);
-    rock.life = Math.max(0, rock.life - amount);
-    r.events.push({ type: 'hit', from: a.uid, to: uid, amount, life: rock.life, kind: 'attack' });
-  }
+  for (let i = 0; i < blows && rock.life > 0; i++) chip(r, a, uid, stat(r.ctx, r.s, a, 'strength'), 'attack');
+}
+
+/** One blow against a rock, which crumbles when it has no life left. */
+function chip(r: Run, a: Unit, uid: number, base: number, kind: 'attack' | 'counter') {
+  const rock = obstacleById(r.s, uid)!;
+  const amount = rolled(r, base, uid);
+  rock.life = Math.max(0, rock.life - amount);
+  r.events.push({ type: 'hit', from: a.uid, to: uid, amount, life: rock.life, kind });
   if (rock.life <= 0) {
     r.s.obstacles = r.s.obstacles.filter((o) => o.uid !== uid);
     r.events.push({ type: 'crumble', uid });
@@ -391,8 +395,15 @@ function fight(r: Run, a: Unit, d: Unit) {
   const counter = () => {
     if (countered || !canCounter(ctx, s, d, a)) return;
     countered = true;
-    strike(r, d, a, answerTo(d), 'counter', 'never');
+    answer(d, a, 'never');
   };
+  /** A blow struck back. A card in cover lets the rock beside it take this one too. */
+  function answer(from: Unit, to: Unit, how: 'roll' | 'sure' | 'never') {
+    const rock = hasKeyword(ctx, s, to, 'shelter') ? s.obstacles.find((o) => distTo(to, o) === 1) : undefined;
+    if (!rock) return strike(r, from, to, answerTo(from), 'counter', how);
+    chip(r, from, rock.uid, answerTo(from), 'counter');
+    return false;
+  }
   // however long the two trade, neither blocks more than this many blows in one fight
   const PARRIES = 4;
   const blocked = new Map<number, number>();
@@ -404,7 +415,7 @@ function fight(r: Run, a: Unit, d: Unit) {
     let to = a;
     for (let i = 0; i < 2 * PARRIES && canCounter(ctx, s, from, to); i++) {
       countered = true;
-      if (!strike(r, from, to, answerTo(from), 'counter', block(to, hasKeyword(ctx, s, to, 'parryAll') ? 'sure' : 'roll'))) break;
+      if (!answer(from, to, block(to, hasKeyword(ctx, s, to, 'parryAll') ? 'sure' : 'roll'))) break;
       count(to);
       trigger(r, from, 'onParried', to);
       [from, to] = [to, from];

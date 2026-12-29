@@ -6,7 +6,7 @@ import { randomDeck, type Difficulty } from '../engine/ai';
 import { DEFAULT_RULES } from '../engine/rules';
 import { DEFAULT_CONFIG, cleanConfig, onBoard, type GameConfig } from '../net/settings';
 import type { CardDef, Ctx, Library, Rules } from '../engine/types';
-import { DATA_VERSION, quieter, recrowned, refill, renamed, upgrade } from './migrate';
+import { DATA_VERSION, hushed, quieter, recrowned, refill, renamed, upgrade } from './migrate';
 
 export type Screen = 'loading' | 'menu' | 'decks' | 'workshop' | 'shop' | 'season' | 'watch' | 'social' | 'ranked' | 'informal' | 'battle';
 
@@ -92,7 +92,7 @@ export const useApp = create<AppState>()(
       chatOff: false,
       setDifficulty: (difficulty) => set({ difficulty }),
       storageFull: false,
-      volumes: { menu: 0.7, battle: 0.5, sfx: 0.5 },
+      volumes: { menu: 0.7, battle: 0.5, sfx: 0.35 },
       settingsOpen: false,
       settingsTab: 'options',
       setVolume: (key, value) => set((s) => ({ volumes: { ...s.volumes, [key]: value } })),
@@ -155,7 +155,7 @@ export const useApp = create<AppState>()(
       migrate: (saved, version) => {
         const data = saved as Partial<AppState>;
         const old = upgrade(version, data.edits ?? {}, data.rules);
-        return { ...data, edits: old.cards, rules: old.rules, decks: data.decks?.map((d) => renamed(version < 6 ? recrowned(refill(d), STARTER) : refill(d), STARTER)), ...(version < 5 && data.volumes && { volumes: quieter(data.volumes) }) } as AppState;
+        return { ...data, edits: old.cards, rules: old.rules, decks: data.decks?.map((d) => renamed(version < 6 ? recrowned(refill(d), STARTER) : refill(d), STARTER)), ...(version < 9 && data.volumes && { volumes: hushed(version < 5 ? quieter(data.volumes) : data.volumes) }) } as AppState;
       },
       storage: createJSONStorage(() => ({
         getItem: (k) => localStorage.getItem(k),
