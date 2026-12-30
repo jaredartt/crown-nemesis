@@ -444,10 +444,10 @@ describe('opponent', () => {
           s = step.state;
         }
       }
-      if (s.winner !== null) finished++;
+      if (s.phase === 'over') finished++; // a tie at the turn limit ends a game with no winner
       console.log(`seed ${seed}: winner ${s.winner} after ${s.turn} turns`);
     }
-    expect(finished).toBeGreaterThanOrEqual(5);
+    expect(finished).toBe(6);
   }, 240000);
 });
 describe('draws', () => {
