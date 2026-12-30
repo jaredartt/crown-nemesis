@@ -41,7 +41,7 @@ function Push({ colour, className = '', children }: { colour: string; className?
   );
 }
 
-const INTRO: Record<Panel, string> = { root: 'Long live your kingdom!', play: '', bots: 'How hard should the bot be?' };
+const INTRO: Record<Panel, string> = { root: '', play: '', bots: 'How hard should the bot be?' };
 
 export function Menu() {
   const { go, fixDeck, decks, activeDeck, openSettings, openAccount, difficulty, setDifficulty, player, avatar } = useApp();

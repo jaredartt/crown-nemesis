@@ -1,5 +1,6 @@
 /** The update notes in Spanish, by version. A version missing here shows in English. */
 export const CHANGELOG_ES: Record<string, string[]> = {
+  '0.82': ['El saludo del menú principal ya no está.'],
   '0.81': ['El menú principal ahora te saluda encima de sus botones.'],
   '0.80': ['Una versión nueva nunca interrumpe una partida. En cuanto termina, hay que actualizar antes de volver a jugar.'],
   '0.79': ['Las cartas y reglas cambiadas en el Taller ahora llegan solas a todos los jugadores. Las partidas ya empezadas siguen con las cartas de antes.'],

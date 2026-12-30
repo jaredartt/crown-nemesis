@@ -10,6 +10,11 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.82',
+    date: '2026-12-30',
+    notes: ['The greeting on the main menu is gone.'],
+  },
+  {
     version: '0.81',
     date: '2026-12-30',
     notes: ['The main menu now greets you above its buttons.'],
