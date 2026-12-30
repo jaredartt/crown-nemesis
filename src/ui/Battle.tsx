@@ -133,6 +133,7 @@ export function Battle({ stage }: { stage: Stage }) {
   const { duels, danger } = useApp();
   const unread = useUnread();
   const lesson = coach ? LESSONS[coach.step] : null;
+  const turnsLeft = shown?.phase === 'play' && ctx.rules.turnLimit > 0 ? ctx.rules.turnLimit - shown.turn + 1 : 0;
   // training keeps Swap out of sight until Wuzu gets to it
   const swapKnown = !coach || coach.step >= LESSONS.findIndex((l) => l.button === 'swap');
   const presenting = useIntro((s) => !!s.intro);
@@ -239,6 +240,13 @@ export function Battle({ stage }: { stage: Stage }) {
         )}
       </header>
       {online && !replay && <Chat />}
+      {/* the last five turns are counted off under the pause button, for both players */}
+      {turnsLeft > 0 && turnsLeft <= 5 && !over && (
+        <div key={turnsLeft} className="turns-left" role="status">
+          <b>{turnsLeft === 1 ? 'Last turn' : `${turnsLeft} turns left`}</b>
+          <small>Most cards alive wins</small>
+        </div>
+      )}
       {paused && <PauseMenu />}
       {offer === 'theirs' && !over && (
         <div className="draw-offer" role="alertdialog" aria-label="Draw offer">
@@ -441,7 +449,10 @@ function Result() {
   const reason = online?.ended?.reason ?? (gaveUp ? 'resign' : 'king');
   const title = drawn ? 'Draw' : watching ? `${online!.names[winner]} wins` : won ? 'Victory' : 'Defeat';
   let line = won ? 'The enemy king has fallen.' : 'Your king has fallen.';
-  if (drawn) line = shown!.quiet ? `${shown!.quiet} turns passed without any damage.` : 'Both sides agreed to a draw.';
+  if (shown!.byLimit) {
+    const more = drawn ? 'Both sides kept as many cards.' : watching ? `${online!.names[winner]} kept more cards.` : won ? 'You kept more cards.' : 'Your rival kept more cards.';
+    line = `The turns ran out. ${more}`;
+  } else if (drawn) line = 'Both sides agreed to a draw.';
   else if (watching) line = reason === 'king' ? `${loser}'s king has fallen.` : `${loser} ${ENDINGS[reason as keyof typeof ENDINGS]}.`;
   else if (reason !== 'king') line = won ? `${loser} ${ENDINGS[reason as keyof typeof ENDINGS]}.` : reason === 'resign' ? 'You resigned.' : reason === 'left' ? 'You were away too long.' : 'You ran out of time.';
   const ranked = !!online?.ended && !watching && !online.casual && !online.friendly;

@@ -2,7 +2,7 @@
 import { buildDeck, drawOne, random, returnToDeck, reweigh } from './draw';
 import { layout } from './obstacles';
 import {
-  abilitiesOf, abilityOptions, attackTargets, canAct, cardOf, critChance, dist, distTo, hasKeyword, homeRow, inside, itemTargets, maxLife, meets, modifier, obstacleById, obstacleTargets, parryChance, protectTargets, reachable, reaches, selectTargets, silenced, stat, statusDef, statusesOf, summonTiles, taken, throwTiles, unitById,
+  abilitiesOf, abilityOptions, attackTargets, canAct, cardOf, cardsAlive, critChance, dist, distTo, hasKeyword, homeRow, inside, itemTargets, maxLife, meets, modifier, obstacleById, obstacleTargets, parryChance, protectTargets, reachable, reaches, selectTargets, silenced, stat, statusDef, statusesOf, summonTiles, taken, throwTiles, unitById,
 } from './query';
 import type { AbilityDef, Action, Ctx, Effect, GameEvent, GameState, HitKind, Luck, PlayerState, Side, Trigger, Unit } from './types';
 
@@ -275,12 +275,15 @@ function endTurn(r: Run) {
     expire(r, u, 'ownerTurnEnd');
     u.buffs = u.buffs.filter((b) => b.until === null || b.until > s.turn);
   }
-  // nobody has hurt anybody in a long while: neither side is getting anywhere
-  const quiet = r.ctx.rules.quietTurns;
-  if (quiet > 0 && s.turn - (s.hurtTurn ?? 0) >= quiet) {
+  // the last turn is over: whoever has more cards alive has it
+  const limit = r.ctx.rules.turnLimit;
+  if (limit > 0 && s.turn >= limit) {
+    const [mine, theirs] = [cardsAlive(r.ctx, s, 0), cardsAlive(r.ctx, s, 1)];
     s.phase = 'over';
-    s.quiet = quiet;
-    r.events.push({ type: 'stalemate', turns: quiet });
+    s.byLimit = true;
+    s.winner = mine === theirs ? null : mine > theirs ? 0 : 1;
+    r.events.push({ type: 'limit', turns: limit });
+    if (s.winner !== null) r.events.push({ type: 'win', side: s.winner });
     return;
   }
   startTurn(r, side === 0 ? 1 : 0);
@@ -298,7 +301,6 @@ function expire(r: Run, u: Unit, when: 'ownerTurnStart' | 'ownerTurnEnd') {
 /** Lower life directly (status ticks and final damage both end here). */
 function hurt(r: Run, u: Unit, amount: number, from: number | null, kind: HitKind, status?: string, luck?: Luck) {
   u.life = Math.max(0, u.life - amount);
-  if (amount > 0) r.s.hurtTurn = r.s.turn;
   r.events.push({ type: 'hit', from, to: u.uid, amount, life: u.life, kind, status, luck });
 }
 

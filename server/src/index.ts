@@ -856,7 +856,7 @@ export class Hub extends DurableObject<Env> {
     }
     this.save(m);
     for (const ws of this.sockets((s) => s.match === m.id)) if (ws !== from) this.send(ws, { t: 'action', match: m.id, n, action });
-    if (next.phase === 'over') this.finish(m, next.winner, next.winner === null ? 'quiet' : 'king');
+    if (next.phase === 'over') this.finish(m, next.winner, next.byLimit ? 'limit' : 'king');
     else {
       if (next.turn !== game.turn) this.publish();
       void this.schedule();
@@ -896,7 +896,7 @@ export class Hub extends DurableObject<Env> {
     this.tally(m, winner);
     if (m.friendly) return this.close(m, winner, reason, m.setup.mmr, []);
     if (winner === null) {
-      // nobody's MMR or record moves, and both are paid as for a loss
+      // a tie costs each player 1 MMR in Ranked, so that nobody plays for one; records stay, and both are paid as for a loss
       const { rewards } = this.config();
       const played = m.setup.actions.length >= PLAYED;
       const gains = rows.map((r) => {
@@ -905,7 +905,14 @@ export class Hub extends DurableObject<Env> {
         sql.exec('UPDATE players SET season = ?, xp = ?, crowns = ?, day = ?, today = ? WHERE key = ?', purse.season, purse.xp, purse.crowns, purse.day, purse.today, r.key);
         return gain;
       });
-      return this.close(m, winner, reason, m.setup.mmr, gains);
+      if (m.casual) return this.close(m, winner, reason, m.setup.mmr, gains);
+      const after1 = rows.map((r, i) => {
+        if (!r) return m.setup.mmr?.[i] ?? 0;
+        const mu = r.mu - 1 / 20; // mmrOf counts 20 to each mu
+        sql.exec('UPDATE players SET mu = ? WHERE key = ?', mu, r.key);
+        return mmrOf(mu);
+      }) as [number, number];
+      return this.close(m, winner, reason, after1, gains);
     }
     const skills = rows.map((r, i) => (i === m.bot?.side ? m.bot.skill : { mu: r.mu, sigma: r.sigma }));
     const rated = skills.map((s, i) => rate(s, skills[1 - i], i === winner, m.bot ? BOT_SHARE : 1));

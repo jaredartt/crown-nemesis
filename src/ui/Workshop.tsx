@@ -912,7 +912,7 @@ function RulesEditor({ rules, onChange }: { rules: Rules; onChange: (r: Rules) =
           <Stepper label="Parry %" value={Math.round(rules.parryChance * 100)} min={0} max={100} onChange={(v) => set({ parryChance: v / 100 })} />
           <Stepper label="Hits and heals vary by ±" value={rules.variance} min={0} max={20} onChange={(variance) => set({ variance })} />
           <Stepper label="Card swaps per turn" value={rules.cyclesPerTurn} min={0} max={3} onChange={(cyclesPerTurn) => set({ cyclesPerTurn })} />
-          <Stepper label="Draw after turns without damage (0 = never)" value={rules.quietTurns} min={0} max={100} onChange={(quietTurns) => set({ quietTurns })} />
+          <Stepper label="Turn limit, most cards alive wins (0 = never)" value={rules.turnLimit} min={0} max={100} onChange={(turnLimit) => set({ turnLimit })} />
         </div>
         <Select label="Attacks and counters" value={rules.blockedShots ? 'round' : 'over'} options={[['round', 'go round rocks and enemies'], ['over', 'pass over them']]} onChange={(v) => set({ blockedShots: v === 'round' })} />
         <Select label="Protect gives" value={rules.guardStatus} options={[['', 'nothing (no Protect)'], ...rules.statuses.map((s) => [s.id, s.name] as [string, string])]} onChange={(guardStatus) => set({ guardStatus })} />
@@ -951,6 +951,9 @@ function RulesEditor({ rules, onChange }: { rules: Rules; onChange: (r: Rules) =
             </button>
             <button className={`pill ${s.blocksAction ? 'on' : ''}`} onClick={() => status(i, { blocksAction: !s.blocksAction })}>
               cannot act or counter
+            </button>
+            <button className={`pill ${s.basicOnly ? 'on' : ''}`} onClick={() => status(i, { basicOnly: !s.basicOnly })}>
+              Basic attack only
             </button>
             {!DEFAULT_RULES.statuses.some((d) => d.id === s.id) && (
               <button className="pill" onClick={() => set({ statuses: rules.statuses.filter((_, j) => j !== i) })}>

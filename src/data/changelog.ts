@@ -10,6 +10,16 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.61',
+    date: '2026-12-30',
+    notes: [
+      'A stunned card can now make its basic attack, but cannot walk, use its special move or Protect.',
+      'A match now ends after 40 turns, and whoever has more cards alive wins. The last five are counted off.',
+      'The draw after 20 turns without damage is gone.',
+      'A tied Ranked match costs each player 1 MMR.',
+    ],
+  },
+  {
     version: '0.60',
     date: '2026-12-30',
     notes: [

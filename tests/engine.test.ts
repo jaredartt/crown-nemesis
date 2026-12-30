@@ -327,13 +327,14 @@ describe('abilities are data', () => {
     expect(apply(ctx, s, { type: 'ability', uid: eva.uid }).events).toHaveLength(0);
   });
 
-  it('stuns on hit so the target skips its turn', () => {
+  it('stuns on hit, leaving the target only its basic attack for a turn', () => {
     let s = arena();
     const a = put(s, 'anna-unno', 0, 1, 2);
     const d = put(s, 'keidos', 1, 1, 1);
     s = run(s, { type: 'attack', uid: a.uid, target: d.uid });
     s = run(s, { type: 'endTurn' });
-    expect(apply(ctx, s, { type: 'attack', uid: d.uid, target: a.uid }).events).toHaveLength(0);
+    expect(apply(ctx, s, { type: 'move', uid: d.uid, x: 0, y: 1 }).events).toHaveLength(0);
+    expect(apply(ctx, s, { type: 'attack', uid: d.uid, target: a.uid }).events.length).toBeGreaterThan(0);
     s = run(s, { type: 'endTurn' });
     expect(get(s, d.uid).statuses.some((x) => x.id === 'stunned')).toBe(false);
   });

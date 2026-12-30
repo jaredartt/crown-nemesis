@@ -58,7 +58,8 @@ function statusValue(ctx: Ctx, n: Numbers, d: StatusDef, value: number, incoming
   let v = -w.pain * Math.min(pain, u.life) * w.life;
   if (pain >= u.life) v -= w.pain * value * 0.5; // it is going to die of it
   if (d.blocksAction) v -= value * w.stun;
-  if (!pain && !d.blocksAction) v += d.negative ? -w.curse : w.boon;
+  if (d.basicOnly) v -= value * w.stun * 0.5;
+  if (!pain && !d.blocksAction && !d.basicOnly) v += d.negative ? -w.curse : w.boon;
   return v;
 }
 

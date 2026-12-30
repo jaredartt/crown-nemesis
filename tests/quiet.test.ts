@@ -6,8 +6,8 @@ import { PRACTICE } from './practice';
 
 const deck = { kingId: 'dereo', cards: ['shu', 'mako', 'keidos', 'staccata', 'dorme', 'eva', 'fey', 'lium', 'wuzu', 'nara', 'marin', 'umiro', 'lumea', 'veyl', 'sinie'] };
 
-const start = (quietTurns: number) => {
-  const ctx: Ctx = { lib: PRACTICE, rules: { ...DEFAULT_RULES, quietTurns, critChance: 0, parryChance: 0, variance: 0 } };
+const start = (turnLimit: number) => {
+  const ctx: Ctx = { lib: PRACTICE, rules: { ...DEFAULT_RULES, turnLimit, critChance: 0, parryChance: 0, variance: 0 } };
   let s = newGame(ctx, [deck, deck], 7, 0).state;
   s = apply(ctx, s, { type: 'placeKing', x: 0 }).state;
   s = apply(ctx, s, { type: 'placeKing', x: 3 }).state;
@@ -18,19 +18,17 @@ const pass = (ctx: Ctx, s: GameState, n: number) => {
   return s;
 };
 
-describe('a match where nobody gets hurt', () => {
-  it('is drawn after that many turns, and not before', () => {
+describe('the turn limit', () => {
+  it('ends the match after that many turns, and not before', () => {
     const { ctx, s } = start(6);
     expect(pass(ctx, s, 5).phase).toBe('play');
     const over = pass(ctx, s, 6);
-    expect([over.phase, over.winner, over.quiet]).toEqual(['over', null, 6]);
+    expect([over.phase, over.winner, over.byLimit]).toEqual(['over', null, true]);
   });
-  it('starts counting again after any damage', () => {
+  it('gives it to whoever has more cards alive', () => {
     const { ctx, s } = start(6);
-    const late = pass(ctx, s, 4);
-    late.hurtTurn = late.turn; // somebody was hit this turn
-    expect(pass(ctx, late, 6).phase).toBe('play');
-    expect(pass(ctx, late, 7).phase).toBe('over');
+    s.players[1].deck.pop();
+    expect(pass(ctx, s, 6).winner).toBe(0);
   });
   it('can be switched off', () => {
     const { ctx, s } = start(0);

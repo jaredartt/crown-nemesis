@@ -26,7 +26,7 @@ export const DEFAULT_RULES: Rules = {
   variance: 2,
   cyclesPerTurn: 1,
   guardStatus: 'protected',
-  quietTurns: 20,
+  turnLimit: 40,
   blockedShots: true,
   statuses: [
     status({ id: 'poisoned', name: 'Poisoned', icon: 'droplet', color: '#7bbf5a', turnStartPct: 5, vfx: 'tktk01_Dark3' }),
@@ -42,7 +42,7 @@ export const DEFAULT_RULES: Rules = {
       expires: 'ownerTurnStart',
       vfx: 'tktk01_hozyo2',
     }),
-    status({ id: 'stunned', name: 'Stunned', icon: 'bolt', color: '#e8c547', blocksAction: true, expires: 'ownerTurnEnd', vfx: 'MAGICALxSPIRAL_Thunder1' }),
+    status({ id: 'stunned', name: 'Stunned', icon: 'bolt', color: '#e8c547', basicOnly: true, expires: 'ownerTurnEnd', vfx: 'MAGICALxSPIRAL_Thunder1' }),
   ],
 };
 

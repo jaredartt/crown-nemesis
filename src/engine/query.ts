@@ -166,6 +166,9 @@ export function stat(ctx: Ctx, s: GameState, u: Unit, name: 'strength' | 'speed'
   return Math.max(0, base + buffTotal(u, name) + modifier(ctx, s, u, name));
 }
 
+/** Held to its plain attack. */
+export const basicOnly = (ctx: Ctx, u: Unit) => statusesOf(ctx, u).some((d) => d.basicOnly);
+
 export const canAct = (ctx: Ctx, u: Unit) => !u.acted && !statusesOf(ctx, u).some((d) => d.blocksAction);
 
 /** The chance, 0 to 1, that a blow from this card is critical. */
@@ -189,7 +192,7 @@ export function spent(ctx: Ctx, s: GameState, u: Unit): boolean {
 
 /** Tiles a unit can end its move on, with the path there. Allies can be passed through, enemies only when flying. */
 export function reachable(ctx: Ctx, s: GameState, u: Unit): Map<string, [number, number][]> {
-  const speed = stat(ctx, s, u, 'speed');
+  const speed = basicOnly(ctx, u) ? 0 : stat(ctx, s, u, 'speed');
   const flying = hasKeyword(ctx, s, u, 'flying');
   const seen = new Map<string, [number, number][]>([[`${u.x},${u.y}`, [[u.x, u.y]]]]);
   let frontier: [number, number][] = [[u.x, u.y]];
@@ -274,7 +277,7 @@ export function cardsAlive(ctx: Ctx, s: GameState, side: Side): number {
 
 /** Allies this unit could stand guard over: the ones right next to it, never itself. */
 export function protectTargets(ctx: Ctx, s: GameState, u: Unit, from: { x: number; y: number } = u): Unit[] {
-  if (!ctx.rules.statuses.some((d) => d.id === ctx.rules.guardStatus)) return [];
+  if (basicOnly(ctx, u) || !ctx.rules.statuses.some((d) => d.id === ctx.rules.guardStatus)) return [];
   return s.units.filter((t) => t.life > 0 && t.owner === u.owner && t.uid !== u.uid && dist(from, t) === 1);
 }
 
@@ -288,7 +291,7 @@ export interface AbilityOptions {
 /** What the unit's activated ability could do right now, or null if it can't be used. */
 export function abilityOptions(ctx: Ctx, s: GameState, u: Unit): AbilityOptions | null {
   const ab = cardOf(ctx, u).ability;
-  if (!ab || ab.kind !== 'ability' || silenced(ctx, s, u) || s.turn < u.readyTurn) return null;
+  if (!ab || ab.kind !== 'ability' || silenced(ctx, s, u) || basicOnly(ctx, u) || s.turn < u.readyTurn) return null;
   if (ab.limit && (u.fires?.[0] ?? 0) >= ab.limit) return null;
   const radius = ab.radius || stat(ctx, s, u, 'reach');
   if (ab.who === 'tile') {

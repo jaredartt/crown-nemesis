@@ -129,6 +129,7 @@ export interface StatusDef {
   bonusDamageTaken: number;
   damageTakenMultiplier: number;
   blocksAction: boolean;
+  basicOnly?: boolean; // only its plain attack: no walking, special move or Protect
   expires: 'never' | 'ownerTurnStart' | 'ownerTurnEnd';
   vfx?: VfxName; // shown when it lands and when it hurts
 }
@@ -147,7 +148,7 @@ export interface Rules {
   variance: number; // every hit and heal lands up to this far above or below its number
   cyclesPerTurn: number;
   guardStatus: string; // what an adjacent ally gets when a card spends its action on Protect
-  quietTurns: number; // a match is drawn after this many turns in a row without damage (0 = never)
+  turnLimit: number; // the match ends after this many turns: most cards alive wins (0 = never)
   blockedShots: boolean; // a blow has to go round rocks and enemy cards, not over them
   statuses: StatusDef[];
 }
@@ -216,8 +217,7 @@ export interface GameState {
   nextUid: number;
   seed: number;
   pending?: Pending | null; // a choice the game is waiting for before anything else
-  hurtTurn?: number; // the last turn a card took damage
-  quiet?: number; // the match was drawn after this many turns without any
+  byLimit?: boolean; // the turns ran out: whoever had more cards alive won
 }
 
 /** `side` chooses where `uid`, thrown by the card `by`, comes down. */
@@ -260,4 +260,4 @@ export type GameEvent =
   | { type: 'death'; uid: number; cardId: string; side: Side }
   | { type: 'crumble'; uid: number } // an obstacle breaks
   | { type: 'win'; side: Side }
-  | { type: 'stalemate'; turns: number };
+  | { type: 'limit'; turns: number };

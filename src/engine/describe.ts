@@ -156,6 +156,7 @@ export function describeStatus(d: StatusDef): string {
       ? 'takes half damage'
       : `takes ${Math.round(Math.abs(d.damageTakenMultiplier - 1) * 100)}% ${d.damageTakenMultiplier > 1 ? 'more' : 'less'} damage`);
   if (d.blocksAction) parts.push("can't move or act");
+  if (d.basicOnly) parts.push('can only make its basic attack');
   let body = parts.join(', ') || (d.negative ? 'a curse' : 'a blessing');
   if (d.expires === 'ownerTurnStart') body += ' until its next turn';
   if (d.expires === 'ownerTurnEnd') body += ' until its turn ends';

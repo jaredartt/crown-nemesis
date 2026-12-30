@@ -1200,6 +1200,10 @@ ul { list-style: none; }
 .guide-dim { position: fixed; inset: 0; z-index: 11; pointer-events: auto; background: rgba(14, 10, 24, 0.55); animation: fade 0.25s var(--ease); }
 .guide.reading { z-index: 12; }
 @media (max-width: 899px) and (orientation: portrait) { .guide { transition: top 0.35s var(--ease); } }
+.turns-left { position: absolute; z-index: 7; top: calc(var(--top-h) + 10px); left: 50%; translate: -50% 0; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 9px 22px 10px; background: var(--white); color: var(--ink); border-radius: 6px; box-shadow: 0 12px 26px rgba(8, 5, 16, 0.4); white-space: nowrap; pointer-events: none; animation: turns-left 3.2s var(--ease) forwards; }
+.turns-left b { font-family: var(--title); font-weight: 500; font-size: 1.15rem; }
+.turns-left small { font-size: 0.72rem; color: var(--mute); }
+@keyframes turns-left { 0% { opacity: 0; transform: translateY(-10px); } 10%, 85% { opacity: 1; transform: none; } 100% { opacity: 0; visibility: hidden; } }
 @keyframes coach-in { from { opacity: 0; transform: translateY(10px); } }
 @keyframes coach-no { 20%, 60% { transform: translateX(-7px); } 40%, 80% { transform: translateX(7px); } }
 /* on its side a phone has room beside the board, though not much */
