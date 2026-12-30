@@ -1,6 +1,24 @@
-/** Which song each playlist is on. A visit starts on a random one, never the one it started on last time. */
+/**
+ * Which song each playlist is on. A visit starts on a random one, never the one it started on last time.
+ * Except the menu's first two visits: they open with the same welcoming song, so that it is the one a
+ * player knows the game by.
+ */
 import { create } from 'zustand';
 import { SONGS, type Playlist } from '../data/music';
+
+const WELCOME = 'feast.m4a';
+const WELCOMED = 2; // visits that open with it
+
+/** Whether this is one of the first visits, counting it. */
+function newcomer() {
+  try {
+    const visits = Number(localStorage.getItem('cn-visits') ?? 0) + 1;
+    localStorage.setItem('cn-visits', String(visits));
+    return visits <= WELCOMED;
+  } catch {
+    return true; // private browsing: every visit is a first one
+  }
+}
 
 function first(list: Playlist) {
   const count = SONGS[list].length;
@@ -12,6 +30,7 @@ function first(list: Playlist) {
   }
   let pick = Math.floor(Math.random() * count);
   if (pick === last && count > 1) pick = (pick + 1 + Math.floor(Math.random() * (count - 1))) % count;
+  if (list === 'menu' && newcomer()) pick = SONGS.menu.findIndex((s) => s.file === WELCOME);
   remember(list, pick);
   return pick;
 }

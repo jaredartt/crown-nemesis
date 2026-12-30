@@ -66,7 +66,7 @@ A change the owner asks for is meant to end up live. If this session works on a 
 - Clicking your own card puts its orders up at once, Move first: it puts them away so the whole board shows while a tile is picked. With a target chosen they are only Confirm and Cancel.
 - No ability is hard-coded: everything about a card is data that the Workshop can edit.
 - Music, sounds, skies and effects are downloaded open-source CC0 assets, credited in the README.
-- A song that ends is followed by the next of its list; only the menu announces it. The shop has its own list; menu and shop songs resume where they were left.
+- A song that ends is followed by the next of its list; only the menu announces it. The menu opens with King’s Feast on a player’s first two visits, then at random. The shop has its own list; menu and shop songs resume where they were left.
 - The first deck is called My Kingdom.
 - Players read "kingdom", never "deck" (the code still says deck). The starter is My Kingdom.
 - Every match has a 16-character ID; `crownnemesis.com/game/<ID>` opens it. Only informal searches are posted to Discord, as that link: the first to open it plays, later ones watch, afterwards it replays. Informal searches get no bot.
