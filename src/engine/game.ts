@@ -362,7 +362,7 @@ export function canCounter(ctx: Ctx, s: GameState, defender: Unit, attacker: Uni
     attacker.life > 0 &&
     stat(ctx, s, defender, 'strength') > 0 &&
     reaches(ctx, s, defender.owner, defender, attacker, stat(ctx, s, defender, 'reach')) &&
-    !statusesOf(ctx, defender).some((x) => x.blocksAction) &&
+    !statusesOf(ctx, defender).some((x) => x.blocksAction || x.noCounter) &&
     !hasKeyword(ctx, s, attacker, 'noCounter')
   );
 }

@@ -107,7 +107,7 @@ export const LESSONS: Lesson[] = [
     button: 'end',
     rival: (s) => [{ type: 'move', uid: uidOf(s, 'staccata'), x: 2, y: 2 }, { type: 'attack', uid: uidOf(s, 'staccata'), target: uidOf(s, 'mako') }, ...pass()],
   },
-  { text: 'Protect halves the damage. Well done!' },
+  { text: 'Protect softens the blow. Well done!' },
   { text: 'Don’t like a card? Drag it onto Swap. Once a turn.', wants: (a) => a.type === 'cycle', button: 'swap' },
   { text: 'Hold a card to read it. Pinch or scroll to zoom.' },
   { text: 'The queen’s wide open. Get her, Mako!', wants: attack('mako', 'aurelle'), tile: [1, 0] },

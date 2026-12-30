@@ -1,5 +1,6 @@
 /** The update notes in Spanish, by version. A version missing here shows in English. */
 export const CHANGELOG_ES: Record<string, string[]> = {
+  '0.77': ['Una carta protegida ahora recibe un cuarto menos de daño, en vez de la mitad.', 'Una carta aturdida puede hacer todo como siempre, excepto contraatacar.'],
   '0.76': ['Con mando, la cruceta ahora salta entre botones, cartas y casillas del tablero, con un marco alrededor de lo elegido. El stick sigue moviéndose libremente.'],
   '0.75': [
     'Juega con mando (de PS4 o cualquier otro): mueve el puntero con el stick, pulsa con ✕ (una vez para coger una carta y otra para soltarla), vuelve con ○ y cambia de pestaña con L1 y R1.',

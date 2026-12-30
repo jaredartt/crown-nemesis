@@ -4,7 +4,7 @@ import { PRACTICE } from './practice';
 import { botTakesDraw, chooseActions, randomDeck } from '../src/engine/ai';
 import { describeAbility } from '../src/engine/describe';
 import { drawOdds } from '../src/engine/draw';
-import { apply, newGame } from '../src/engine/game';
+import { apply, newGame, canCounter } from '../src/engine/game';
 import { layout, tilesOf } from '../src/engine/obstacles';
 import { abilitiesOf, attackTargets, cardsAlive, itemTargets, obstacleTargets, reachable, summonTiles, threatTiles } from '../src/engine/query';
 import { DEFAULT_RULES, withoutLuck } from '../src/engine/rules';
@@ -153,13 +153,13 @@ describe('combat', () => {
     expect(get(n, a.uid).life).toBe(60);
   });
 
-  it('halves damage against a protected target, rounding up', () => {
+  it('takes a quarter off damage against a protected target, rounding up', () => {
     const s = arena();
     const a = put(s, 'mako', 0, 1, 2); // strength 30
     const d = put(s, 'wuzu', 1, 1, 1); // life 80
     d.statuses.push({ id: 'protected', at: 1 });
     const n = run(s, { type: 'attack', uid: a.uid, target: d.uid });
-    expect(get(n, d.uid).life).toBe(65); // 30 / 2 = 15
+    expect(get(n, d.uid).life).toBe(57); // 30 less a quarter is 22.5, so 23
   });
 
   it('adds a quarter against broken, burns the attacker, and poisons at turn start', () => {
@@ -220,7 +220,7 @@ describe('combat', () => {
     expect(get(s, guard.uid).statuses).toHaveLength(0);
     s = run(s, { type: 'endTurn' });
     s = run(s, { type: 'attack', uid: a.uid, target: d.uid });
-    expect(get(s, d.uid).life).toBe(65);
+    expect(get(s, d.uid).life).toBe(57);
     s = run(s, { type: 'endTurn' });
     expect(get(s, d.uid).statuses).toHaveLength(0);
   });
@@ -327,13 +327,14 @@ describe('abilities are data', () => {
     expect(apply(ctx, s, { type: 'ability', uid: eva.uid }).events).toHaveLength(0);
   });
 
-  it('stuns on hit, leaving the target only its basic attack for a turn', () => {
+  it('stuns on hit, leaving the target unable to counterattack for a turn', () => {
     let s = arena();
     const a = put(s, 'anna-unno', 0, 1, 2);
     const d = put(s, 'keidos', 1, 1, 1);
     s = run(s, { type: 'attack', uid: a.uid, target: d.uid });
     s = run(s, { type: 'endTurn' });
-    expect(apply(ctx, s, { type: 'move', uid: d.uid, x: 0, y: 1 }).events).toHaveLength(0);
+    expect(canCounter(ctx, s, get(s, d.uid), get(s, a.uid))).toBe(false);
+    expect(apply(ctx, s, { type: 'move', uid: d.uid, x: 0, y: 1 }).events.length).toBeGreaterThan(0);
     expect(apply(ctx, s, { type: 'attack', uid: d.uid, target: a.uid }).events.length).toBeGreaterThan(0);
     s = run(s, { type: 'endTurn' });
     expect(get(s, d.uid).statuses.some((x) => x.id === 'stunned')).toBe(false);

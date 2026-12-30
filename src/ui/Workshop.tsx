@@ -978,6 +978,9 @@ function RulesEditor({ rules, onChange }: { rules: Rules; onChange: (r: Rules) =
             <button className={`pill ${s.basicOnly ? 'on' : ''}`} onClick={() => status(i, { basicOnly: !s.basicOnly })}>
               {tr('Basic attack only')}
             </button>
+            <button className={`pill ${s.noCounter ? 'on' : ''}`} onClick={() => status(i, { noCounter: !s.noCounter })}>
+              {tr('cannot counterattack')}
+            </button>
             {!DEFAULT_RULES.statuses.some((d) => d.id === s.id) && (
               <button className="pill" onClick={() => set({ statuses: rules.statuses.filter((_, j) => j !== i) })}>
                 <IconTrash />{' '}{tr('remove')}

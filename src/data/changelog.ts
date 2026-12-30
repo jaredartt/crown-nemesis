@@ -10,6 +10,14 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.77',
+    date: '2026-12-30',
+    notes: [
+      'A protected card now takes a quarter less damage, instead of half.',
+      'A stunned card can do everything as usual except counterattack.',
+    ],
+  },
+  {
     version: '0.76',
     date: '2026-12-30',
     notes: ['With a controller, the D-pad now jumps between buttons, cards and board squares, with a frame round the chosen one. The stick still moves freely.'],

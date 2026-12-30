@@ -2,12 +2,13 @@
 import { DEFAULT_LIBRARY } from '../data/cards';
 import type { CardDef, Effect, Rules } from '../engine/types';
 
-export const DATA_VERSION = 11; // 1: life and strength grew tenfold. 2: they go in fives. 3: structures and items left.
+export const DATA_VERSION = 12; // 1: life and strength grew tenfold. 2: they go in fives. 3: structures and items left.
 // 4: fire and poison take a share of a card's life, as in the first game. 5: battle music and effects start at half.
 // 6: the starter deck is led by King Stelaris. 7: and is called My Kingdom. 8: a turn brings 3 fragments, not 2,
 // and broken adds a quarter to damage taken instead of 10. 9: effects start at 35.
 // 10: poison takes 5% a turn instead of 10, and fire 20% instead of 15.
 // 11: stun leaves a card its basic attack.
+// 12: stun only stops counterattacks; Protected takes a quarter off, not half.
 export const STEP = 5;
 
 /** Whether an effect's amount is counted in life and strength, not tiles, coins or cards. */
@@ -100,6 +101,18 @@ const eased = (rules: Rules): Rules => ({
   statuses: rules.statuses.map((s) => (s.id === 'stunned' && s.blocksAction ? { ...s, blocksAction: false, basicOnly: true } : s)),
 });
 
+/** Protected and Stunned nobody had changed take their newer, milder forms. */
+const milder = (rules: Rules): Rules => ({
+  ...rules,
+  statuses: rules.statuses.map((s) =>
+    s.id === 'protected' && s.damageTakenMultiplier === 0.5
+      ? { ...s, damageTakenMultiplier: 0.75 }
+      : s.id === 'stunned' && s.basicOnly
+        ? { ...s, basicOnly: false, noCounter: true }
+        : s,
+  ),
+});
+
 /** Sliders nobody had moved follow the newer, quieter starting levels; chosen ones stay. */
 export const quieter = <V extends { battle: number; sfx: number }>(v: V): V => ({ ...v, battle: v.battle === 0.6 ? 0.5 : v.battle, sfx: v.sfx === 0.8 ? 0.5 : v.sfx });
 /** 9: effects start at 35. */
@@ -127,5 +140,6 @@ export function upgrade(version: number, cards: Record<string, CardDef>, rules?:
   if (version < 8 && rules) rules = quartered(rules);
   if (version < 10 && rules) rules = retuned(rules);
   if (version < 11 && rules) rules = eased(rules);
+  if (version < 12 && rules) rules = milder(rules);
   return { cards, rules };
 }

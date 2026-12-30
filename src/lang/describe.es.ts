@@ -174,6 +174,7 @@ export function describeStatusEs(d: StatusDef): string {
       : `recibe un ${Math.round(Math.abs(d.damageTakenMultiplier - 1) * 100)}% ${d.damageTakenMultiplier > 1 ? 'más' : 'menos'} de daño`);
   if (d.blocksAction) parts.push('no puede moverse ni actuar');
   if (d.basicOnly) parts.push('solo puede usar su ataque básico');
+  if (d.noCounter) parts.push('no puede contraatacar');
   let body = parts.join(', ') || (d.negative ? 'una maldición' : 'una bendición');
   if (d.expires === 'ownerTurnStart') body += ' hasta su próximo turno';
   if (d.expires === 'ownerTurnEnd') body += ' hasta que acabe su turno';

@@ -58,7 +58,7 @@ A change the owner asks for is meant to end up live. If this session works on a 
 - The battle's top bar holds only the two players (picture, name, king's health; you on the left) with the pause button between them. Pause has Settings (music included), Offer draw and Forfeit (chat too, online). Under the hand is a bar the colour of the top one, in three equal parts: fragments, End turn, Swap.
 - A fallen card never comes back.
 - A match lasts 40 turns at most (20 each): more cards alive wins, a tie costs both 1 MMR in Ranked. The last five are counted off under Pause. Matches should not pass about 20 minutes.
-- Status effects should each be worth about 2 fragments, stay until cured unless they last a single turn (no counting turns), and healing should not be cheap. A stunned card keeps only its basic attack.
+- Status effects should each be worth about 2 fragments, stay until cured unless they last a single turn (no counting turns), and healing should not be cheap. A stunned card only loses its counterattack; Protected takes a quarter off damage (owner's choices, 0.77).
 - Cards cost 1 to 8 fragments. A card's value is shown in fragments to two decimals (Workbench → Values), never as a score; the suggested cost is that rounded, a half up, and the owner may override it. Moves and special moves never cost fragments.
 - Attacks and counterattacks go round rocks and enemy cards, never through them; your own cards are no bar (`reaches` in `query.ts`, switchable in the rules). Abilities ignore this. Flying changes movement only: no trait shoots over unless a card's own data says so.
 - A card with a status beats twice in its colour, then rests (never a steady pulse). The last seconds of your turn count down in a strip hanging under the top bar.

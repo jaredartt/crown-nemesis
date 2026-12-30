@@ -38,11 +38,11 @@ export const DEFAULT_RULES: Rules = {
       icon: 'shield-check',
       color: '#3d7bff',
       negative: false,
-      damageTakenMultiplier: 0.5,
+      damageTakenMultiplier: 0.75,
       expires: 'ownerTurnStart',
       vfx: 'tktk01_hozyo2',
     }),
-    status({ id: 'stunned', name: 'Stunned', icon: 'bolt', color: '#e8c547', basicOnly: true, expires: 'ownerTurnEnd', vfx: 'MAGICALxSPIRAL_Thunder1' }),
+    status({ id: 'stunned', name: 'Stunned', icon: 'bolt', color: '#e8c547', noCounter: true, expires: 'ownerTurnEnd', vfx: 'MAGICALxSPIRAL_Thunder1' }),
   ],
 };
 

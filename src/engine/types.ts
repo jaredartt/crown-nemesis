@@ -139,6 +139,7 @@ export interface StatusDef {
   damageTakenMultiplier: number;
   blocksAction: boolean;
   basicOnly?: boolean; // only its plain attack: no walking, special move or Protect
+  noCounter?: boolean; // hits back at nothing
   expires: 'never' | 'ownerTurnStart' | 'ownerTurnEnd';
   vfx?: VfxName; // shown when it lands and when it hurts
 }
