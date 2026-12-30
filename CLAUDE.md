@@ -28,7 +28,7 @@ A change the owner asks for is meant to end up live. If this session works on a 
 - White and one dark blue (#1a1730, "Crown Nemesis black"; never a pure black) with a blue accent, rhomboid shapes. Titles in Cinzel 500, text in Lexend 400, Tabler icons. No underlined text.
 - A button grows a little lighter under the pointer, smoothly, and never moves up; it never turns blue. A white one, which cannot get lighter, fades in a gray line round itself. Except on the main menu: there a pointed-at button is pushed aside (small ones up along their slant) and a rhomboid grows where it was, never darkening. Play red, Kingdoms blue, Shop yellow, Social green, Watch purple, Quit white, Back gray, Ranked red, Informal blue, Vs bots and its levels green, the small ones white, your profile white.
 - Change only what was asked; ask before anything else. Use the filled icon wherever one exists.
-- Depth of field (`scene/focus.ts`): a screen oval through the banners is sharp, softer gradually outward; never the sky. Songs fade in and out.
+- Depth of field (`scene/focus.ts`): the 0.12 blur, which the owner likes best: sharp on the board, softer the further out, small islands clearly soft; never the sky. Check it by zooming into a small island. Songs fade in and out.
 - Your profile on the main menu is white (on trial since 0.69).
 - On a computer your profile is top right (Crowns as a yellow icon in its corner) and the small buttons bottom right.
 - Songs are added in Workbench → Music and kept on the server; the built-in ones are in `data/music.ts`.

@@ -367,6 +367,7 @@ export class Stage {
     this.island = buildIsland(this.renderer, this.width, this.height, this.seed, this.snug);
     this.scene.add(this.island.group);
     this.sky.setReach(this.island.reach);
+    this.focus.setBanners(this.island.poles);
   }
 
   // ───────────────────────── input and view

@@ -10,6 +10,11 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.71',
+    date: '2026-12-30',
+    notes: ['The first soft blur is back: everything around the board, small islands too, goes softer the further it is.'],
+  },
+  {
     version: '0.70',
     date: '2026-12-30',
     notes: ['King’s Feast welcomes you on your first two visits; after that the menu opens on any of its songs.'],

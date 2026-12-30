@@ -231,6 +231,8 @@ export interface Island {
   group: THREE.Group;
   /** How far from the middle anything stands, for the shadow camera. */
   reach: number;
+  /** The tops of the four banners' poles. */
+  poles: THREE.Vector3[];
   update: (time: number, night: number) => void;
   dispose: () => void;
 }
@@ -470,6 +472,7 @@ export function buildIsland(renderer: THREE.WebGLRenderer, width: number, height
 
   return {
     group,
+    poles,
     reach: Math.max(hw, hd) + 1,
     update(time, night) {
       waterTime.value = time;

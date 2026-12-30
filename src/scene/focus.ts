@@ -1,7 +1,8 @@
 /**
- * Depth of field as a lens does it: an oval round the board, drawn through the banners, stays razor
- * sharp, and everything outside it goes gradually softer the further out it is. The sky is left as it
- * is: its clouds are the picture.
+ * Depth of field around the play area: the board stays razor sharp and everything else goes softer the
+ * further it lies from it, with a round blur like a lens. Zoom in and the edges of the frame let go too.
+ * This is the first blur the game had (0.12), which the owner liked best; only the sky is now left
+ * sharp.
  *
  * Done the way games do it, after the frame is drawn:
  * 1. a half-size copy in linear light, each pixel noting how soft it should be (the sky notes -1);
@@ -20,13 +21,24 @@ const TAPS = 56;
 
 const vertex = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
 
-/** How soft a spot on screen is, 0 to 1: by how far it lies outside the oval drawn round the board. */
+/** How soft a spot on screen is, 0 to 1: by how far from the board the eye's ray meets the ground. */
 const SOFTNESS = /* glsl */ `
-uniform vec4 uOval; // its middle and its two radii, in screen coordinates
+uniform mat4 uInverse;
+uniform vec3 uEye;
+uniform vec2 uBoard;
+uniform vec4 uFlags[4]; // the banners on screen: middle and radii
 uniform float uLens;
 float softness(vec2 uv) {
-  float away = smoothstep(1.02, 2.1, length((uv - uOval.xy) / uOval.zw));
-  float rim = smoothstep(0.42, 0.74, length(uv - 0.5)) * uLens;
+  vec4 far = uInverse * vec4(uv * 2.0 - 1.0, 1.0, 1.0);
+  vec3 ray = normalize(far.xyz / far.w - uEye);
+  float away = 1.0; // past the ground: the far islands
+  if (ray.y < -0.02) {
+    vec2 at = uEye.xz + ray.xz * ((0.05 - uEye.y) / ray.y);
+    away = smoothstep(0.0, 3.4, length(max(abs(at) - uBoard, 0.0)));
+  }
+  // a banner stands well above the ground the ray meets behind it, so it is kept sharp by where it is on screen
+  for (int i = 0; i < 4; i++) away *= smoothstep(1.0, 1.6, length((uv - uFlags[i].xy) / uFlags[i].zw));
+  float rim = smoothstep(0.34, 0.68, length(uv - 0.5)) * uLens;
   return max(away, rim);
 }`;
 
@@ -97,8 +109,8 @@ export class Focus {
   private targets = [0, 1].map(() => new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false }));
   private camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   private quad: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
-  private shared = { uOval: { value: new THREE.Vector4(0.5, 0.5, 0.4, 0.4) }, uLens: { value: 0 } };
-  private board = new THREE.Vector2(2.5, 3); // half its size, in the world
+  private shared = { uInverse: { value: new THREE.Matrix4() }, uEye: { value: new THREE.Vector3() }, uBoard: { value: new THREE.Vector2(2.5, 3) }, uLens: { value: 0 }, uFlags: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(-9, -9, 1, 1)) } };
+  private poles: THREE.Vector3[] = []; // the tops of the banners
   private passes: Record<'prefilter' | 'gather' | 'smoothing' | 'composite', THREE.ShaderMaterial>;
   private width = 1;
   private height = 1;
@@ -120,7 +132,7 @@ export class Focus {
 
   /** The board that must stay sharp, in tiles. */
   setBoard(width: number, height: number) {
-    this.board.set((width * TILE) / 2, (height * TILE) / 2);
+    this.shared.uBoard.value.set((width * TILE) / 2 + 0.22, (height * TILE) / 2 + 0.22);
   }
 
   /** In real pixels, the size of what is on screen. */
@@ -142,21 +154,23 @@ export class Focus {
     renderer.render(this.quad, this.camera);
   }
 
-  /** The oval on screen that takes in the board and the banners at its corners. */
-  private oval(camera: THREE.PerspectiveCamera) {
-    const low = new THREE.Vector2(Infinity, Infinity);
-    const high = new THREE.Vector2(-Infinity, -Infinity);
-    const at = new THREE.Vector3();
-    for (const x of [-1, 1])
-      for (const z of [-1, 1])
-        for (const y of [-0.3, 0.6]) {
-          at.set(x * (this.board.x + 0.7), y, z * this.board.y).project(camera);
-          const uv = new THREE.Vector2(at.x * 0.5 + 0.5, at.y * 0.5 + 0.5);
-          low.min(uv);
-          high.max(uv);
-        }
-    // a box's corners stand outside the oval that only touches its sides, so the oval is drawn wider
-    this.shared.uOval.value.set((low.x + high.x) / 2, (low.y + high.y) / 2, Math.max(0.05, (high.x - low.x) * 0.64), Math.max(0.05, (high.y - low.y) * 0.64));
+  /** Where the banners stand, by the tops of their poles. */
+  setBanners(poles: THREE.Vector3[]) {
+    this.poles = poles;
+  }
+
+  private frameBanners(camera: THREE.PerspectiveCamera) {
+    this.poles.slice(0, 4).forEach((pole, i) => {
+      const top = pole.clone().project(camera);
+      const foot = pole.clone().setY(0).project(camera);
+      const side = pole.clone().setX(pole.x + 0.36).project(camera);
+      this.shared.uFlags.value[i].set(
+        (top.x + foot.x) / 4 + 0.5,
+        (top.y + foot.y) / 4 + 0.5,
+        Math.max(0.005, Math.abs(side.x - top.x) * 0.5),
+        Math.max(0.005, Math.abs(top.y - foot.y) * 0.3),
+      );
+    });
   }
 
   /**
@@ -165,10 +179,12 @@ export class Focus {
    */
   render(renderer: THREE.WebGLRenderer, camera: THREE.PerspectiveCamera, strength: number, closeness: number) {
     if (strength <= 0.01 || !this.frame) return;
-    this.oval(camera);
+    this.shared.uInverse.value.multiplyMatrices(camera.matrixWorld, camera.projectionMatrixInverse);
+    this.shared.uEye.value.setFromMatrixPosition(camera.matrixWorld);
+    this.frameBanners(camera);
     this.shared.uLens.value = closeness * 0.36;
     // the widest the disc gets, in half-size pixels: a share of the screen, so every screen looks alike
-    const radius = (this.height / 2) * 0.016 * strength;
+    const radius = (this.height / 2) * 0.017 * strength;
 
     renderer.setRenderTarget(null);
     renderer.copyFramebufferToTexture(this.frame);
