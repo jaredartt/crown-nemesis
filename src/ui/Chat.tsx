@@ -82,7 +82,7 @@ function Panel() {
         <button onClick={() => toggle('chatOff')}>
           {off ? <IconEye /> : <IconEyeOff />} {off ? tr('Show messages') : tr('Hide messages')}
         </button>
-        <button onClick={() => useChat.setState({ open: false })} aria-label={tr('Close chat')}>
+        <button onClick={() => useChat.setState({ open: false })} aria-label={tr('Close chat')} data-pad-back>
           <IconX />
         </button>
       </header>

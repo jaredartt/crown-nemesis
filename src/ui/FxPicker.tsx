@@ -124,7 +124,7 @@ function Picker({ title, value, auto, onChange, onClose }: PickerProps) {
       <header>
         <h3>{title}</h3>
         <input placeholder={tr('Search {n} effects', { n: all.length })} value={query} onChange={(e) => setQuery(e.target.value)} />
-        <button className="icon-btn" onClick={onClose} title={tr('Close')}>
+        <button className="icon-btn" onClick={onClose} title={tr('Close')} data-pad-back>
           <IconX />
         </button>
       </header>

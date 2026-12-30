@@ -1570,3 +1570,14 @@ body:has(.menu) .now-playing.toast { right: clamp(20px, 5.5vw, 96px); bottom: au
   .king-says { bottom: auto; top: 6px; left: calc(100% + 12px); translate: none; max-width: 180px; padding: 7px 12px; font-size: 0.74rem; }
   .king-says::after { top: 12px; left: auto; right: 100%; translate: none; border: 8px solid transparent; border-right-color: var(--white); border-left: 0; }
 }
+
+/* a controller's pointer: a rhombus, over everything */
+.pad-cursor { position: fixed; top: 0; left: 0; z-index: 2000; width: 0; height: 0; pointer-events: none; }
+.pad-cursor::before { content: ''; position: absolute; top: -9px; left: -9px; width: 14px; height: 14px; border: 2px solid #fff; background: var(--blue); transform: rotate(45deg); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45); }
+.padding .pad-over { filter: brightness(1.2); outline: 2px solid var(--blue); outline-offset: 2px; }
+.pad-settings { display: flex; flex-direction: column; gap: 6px; }
+.pad-settings p { margin: 0; }
+.pad-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 36px; font-size: 0.85rem; }
+.pad-row button { min-width: 130px; min-height: 34px; padding: 0 12px; border: 0; background: var(--control); font-size: 0.78rem; cursor: pointer; clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%); }
+.pad-row button.on { background: var(--blue); }
+.pad-row button:disabled { opacity: 0.5; cursor: default; }

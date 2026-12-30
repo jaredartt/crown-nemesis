@@ -69,7 +69,7 @@ export function Workshop() {
   return (
     <div className="page workshop">
       <header>
-        <button className="btn ghost small" onClick={() => app.go('menu')}>
+        <button className="btn ghost small" onClick={() => app.go('menu')} data-pad-back>
           <IconArrowBackUp />{' '}{tr('Menu')}
         </button>
         <h2>{tr('Workbench')}</h2>

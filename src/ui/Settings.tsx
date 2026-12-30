@@ -7,6 +7,7 @@ import { useApp, type Volumes } from '../store/app';
 import { SONGS } from '../data/music';
 import { NowPlaying } from './Music';
 import { Language } from './Language';
+import { PadSettings } from './PadSettings';
 import { CHANGELOG_ES } from '../lang/changelog.es';
 import { spanish, tr } from '../lang';
 
@@ -35,7 +36,7 @@ export function Settings() {
       <div role="dialog" aria-label={tr('Settings')}>
         <header>
           <h2>{tr('Settings')}</h2>
-          <button className="icon-btn" onClick={() => openSettings(false)} title={tr('Close')}>
+          <button className="icon-btn" onClick={() => openSettings(false)} title={tr('Close')} data-pad-back>
             <IconX />
           </button>
         </header>
@@ -43,6 +44,7 @@ export function Settings() {
           {(
             [
               ['options', tr('Options')],
+              ['pad', tr('Controller')],
               ['updates', tr('Updates')],
             ] as const
           ).map(([id, label]) => (
@@ -54,6 +56,8 @@ export function Settings() {
         </nav>
         {tab === 'updates' ? (
           <Updates />
+        ) : tab === 'pad' ? (
+          <PadSettings />
         ) : (
           <>
           {SLIDERS.map(([key, label]) => (

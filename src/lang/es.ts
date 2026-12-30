@@ -855,4 +855,17 @@ export const ES: Record<string, string> = {
   'any': 'cualquiera',
   'set down elsewhere': 'dejada en otro sitio',
   edited: 'editada',
+
+  // ───── Controller
+  Controller: 'Mando',
+  'Controller connected.': 'Mando conectado.',
+  'Connect a controller (cable or Bluetooth) and press any of its buttons.': 'Conecta un mando (por cable o Bluetooth) y pulsa cualquiera de sus botones.',
+  'Left stick: move the pointer. Directions: jump from one thing to the next. Right stick: scroll.': 'Stick izquierdo: mover el puntero. Cruceta: saltar de una cosa a otra. Stick derecho: desplazarse.',
+  'Press (cards: pick up, put down)': 'Pulsar (cartas: coger y soltar)',
+  'Cancel / back': 'Cancelar / volver',
+  'Previous tab': 'Pestaña anterior',
+  'Next tab': 'Pestaña siguiente',
+  'Press a button…': 'Pulsa un botón…',
+  'Pointer speed': 'Velocidad del puntero',
+  'Default buttons': 'Botones de serie',
 };

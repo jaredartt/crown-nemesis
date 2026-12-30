@@ -10,7 +10,7 @@ export function Page({ title, children, showcase = false }: { title: string; chi
   return (
     <div className={`page ${showcase ? 'showcase' : ''}`}>
       <header>
-        <button className="btn ghost small" onClick={() => go('menu')}>
+        <button className="btn ghost small" onClick={() => go('menu')} data-pad-back>
           <IconArrowLeft />{' '}{tr('Menu')}
         </button>
         <h2>{title}</h2>

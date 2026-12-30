@@ -153,7 +153,7 @@ export function DeckBuilder() {
   return (
     <div className="page builder" data-view={view}>
       <header>
-        <button className="btn ghost small" onClick={() => go('menu')}>
+        <button className="btn ghost small" onClick={() => go('menu')} data-pad-back>
           <IconArrowLeft />{' '}{tr('Menu')}
         </button>
         <h2>{tr('Kingdom builder')}</h2>
@@ -418,7 +418,7 @@ function Inspect({ card, ctx, has, full, close, act }: { card: CardDef; ctx: Ctx
         <button className={`btn ${has && !king ? '' : 'primary'}`} disabled={king ? has : !has && full} onClick={act}>
           {has && !king ? <IconX /> : <IconCheck />} {label}
         </button>
-        <button className="btn ghost small" onClick={close}>
+        <button className="btn ghost small" onClick={close} data-pad-back>
           {tr('Close')}
         </button>
       </div>

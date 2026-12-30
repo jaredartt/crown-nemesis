@@ -165,7 +165,7 @@ export function Menu() {
               </button>
             </Push>
             <Push colour="gray">
-              <button className="btn big ghost" onClick={() => open('root')} {...tip(tr('Back to the main menu.'))}>
+              <button data-pad-back className="btn big ghost" onClick={() => open('root')} {...tip(tr('Back to the main menu.'))}>
                 <IconArrowLeft />{' '}{tr('Back')}
               </button>
             </Push>
@@ -186,7 +186,7 @@ export function Menu() {
               </Push>
             ))}
             <Push colour="gray">
-              <button className="btn big ghost" onClick={() => open('play')} {...tip(tr('Back to choosing who to face.'))}>
+              <button data-pad-back className="btn big ghost" onClick={() => open('play')} {...tip(tr('Back to choosing who to face.'))}>
                 <IconArrowLeft />{' '}{tr('Back')}
               </button>
             </Push>

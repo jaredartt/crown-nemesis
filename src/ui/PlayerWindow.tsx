@@ -74,7 +74,7 @@ export function PlayerWindow() {
             {p && <Title id={p.title} />}
             <small>{p ? STATUS[p.presence] : computer ? tr('Computer opponent') : ''}</small>
           </div>
-          <button className="icon-btn" onClick={closePlayer} title={tr('Close')}>
+          <button className="icon-btn" onClick={closePlayer} title={tr('Close')} data-pad-back>
             <IconX />
           </button>
         </header>

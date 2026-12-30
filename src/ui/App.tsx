@@ -3,7 +3,8 @@ import { boot } from '../boot';
 import { preloadIcons, loadImage } from '../scene/textures';
 import { Stage } from '../scene/stage';
 import { currentCtx, useApp } from '../store/app';
-import { attachStage, openMatch, startTutorial } from '../store/battle';
+import { attachStage, endTurn, openMatch, pause, pressSwap, startTutorial, useBattle } from '../store/battle';
+import { startGamepad } from '../input/gamepad';
 import { connect, finishSignIn, hasSession } from '../net/client';
 import { arrivedBy } from '../net/arrival';
 import { takeReturn } from '../net/oauth';
@@ -130,6 +131,19 @@ export function App() {
       created?.dispose();
     };
   }, []);
+
+  // a controller, if there is one
+  useEffect(() => {
+    if (!stage) return;
+    const inBattle = () => useApp.getState().screen === 'battle';
+    return startGamepad({
+      tiles: () => (inBattle() ? stage.tileRects() : []),
+      inBattle,
+      endTurn,
+      swap: pressSwap,
+      pause: () => pause(!useBattle.getState().paused),
+    });
+  }, [stage]);
 
   return (
     <>

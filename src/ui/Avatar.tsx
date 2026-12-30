@@ -54,7 +54,7 @@ export function AvatarPicker() {
       <div className="sheet" role="dialog" aria-label={tr('Choose a profile picture')}>
         <header>
           <h2>{tr('Picture')}</h2>
-          <button type="button" className="icon-btn" onClick={close} title={tr('Close')}>
+          <button type="button" className="icon-btn" onClick={close} title={tr('Close')} data-pad-back>
             <IconX />
           </button>
         </header>

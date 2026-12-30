@@ -379,6 +379,12 @@ export class Stage {
     return this.tileFromEvent({ clientX, clientY });
   }
 
+  /** Every square of the board on screen during a match, for a controller to jump between. */
+  tileRects(): DOMRect[] {
+    if (this.rig.mode !== 'battle') return [];
+    return Array.from({ length: this.width * this.height }, (_, i) => this.tileRect(i % this.width, Math.floor(i / this.width)));
+  }
+
   /** Where a tile (and the card standing on it) is on screen. */
   tileRect(x: number, y: number): DOMRect {
     const box = this.renderer.domElement.getBoundingClientRect();
@@ -466,7 +472,11 @@ export class Stage {
 
   private pointerDown = (e: PointerEvent) => {
     this.fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    this.renderer.domElement.setPointerCapture(e.pointerId);
+    try {
+      this.renderer.domElement.setPointerCapture(e.pointerId);
+    } catch {
+      /* a controller's pointer cannot be captured, and needs no capturing */
+    }
     if (this.fingers.size > 1) {
       // a second finger: this is a pinch, not a tap or a hold
       this.endHold();

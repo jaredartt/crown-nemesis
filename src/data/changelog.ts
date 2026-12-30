@@ -10,6 +10,14 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.75',
+    date: '2026-12-30',
+    notes: [
+      'Play with a controller (PS4 or any other): move the pointer with the stick, press with ✕ (once to pick up a card, again to put it down), go back with ○, change tab with L1 and R1.',
+      'Settings → Controller lets you change what each button does.',
+    ],
+  },
+  {
     version: '0.74',
     date: '2026-12-30',
     notes: [

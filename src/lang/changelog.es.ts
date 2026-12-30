@@ -1,5 +1,9 @@
 /** The update notes in Spanish, by version. A version missing here shows in English. */
 export const CHANGELOG_ES: Record<string, string[]> = {
+  '0.75': [
+    'Juega con mando (de PS4 o cualquier otro): mueve el puntero con el stick, pulsa con ✕ (una vez para coger una carta y otra para soltarla), vuelve con ○ y cambia de pestaña con L1 y R1.',
+    'En Ajustes → Mando puedes cambiar lo que hace cada botón.',
+  ],
   '0.74': [
     'El juego entero también en español (de España): menús, batalla, tutorial, cartas y novedades. Elige el idioma en Ajustes, con su bandera.',
     'En el Taller, con el idioma en español, puedes escribir a tu gusto el español de cada carta.',

@@ -65,7 +65,7 @@ function Profile() {
         <header>
           <h2>{title}</h2>
           {player && (
-            <button type="button" className="icon-btn" onClick={() => openAccount(false)} title={tr('Close')}>
+            <button type="button" className="icon-btn" onClick={() => openAccount(false)} title={tr('Close')} data-pad-back>
               <IconX />
             </button>
           )}

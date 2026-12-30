@@ -34,7 +34,7 @@ export interface Volumes {
 interface AppState {
   volumes: Volumes;
   settingsOpen: boolean;
-  settingsTab: 'options' | 'updates'; // which page Settings opens on
+  settingsTab: 'options' | 'pad' | 'updates'; // which page Settings opens on
   setVolume: (key: keyof Volumes, value: number) => void;
   openSettings: (open: boolean, tab?: 'options' | 'updates') => void;
   player: string; // this player's name, empty until they make an account
