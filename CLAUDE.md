@@ -78,7 +78,7 @@ A change the owner asks for is meant to end up live. If this session works on a 
 - The rules tests use their own fixed cards (`tests/practice.ts`), so retuning a card breaks none of them; `tests/cards.test.ts` pins what the published cards' powers do.
 - `src/data/worth.json` is what card scores are worked out from. It is measured, not typed: after changing rules or the computer player, measure again (`docs/card-values.md`).
 - Card edits made in the Workshop are saved in the player's browser. To change a card for everyone, edit `src/data/cards.ts`.
-- `server/` is the online server (accounts, Ranked, Watch). A push to `main` deploys it before the game, but only if the repository has the `CLOUDFLARE_API_TOKEN` secret: after changing cards, rules or the server, check that the deploy run's `server` job really deployed (a warning there means it did not, and Ranked needs `npm run deploy` in `server/` from a signed-in machine). See README → Online play.
+- `server/` is the online server (accounts, Ranked, Watch). Every push to `main` makes Cloudflare build and publish it (Workers Builds: root `server`, `npm run deploy`, which waits for running matches and does nothing if the code is unchanged). After changing cards, rules or the server, check the `Workers Builds: crown-nemesis` check on the commit.
 - A player is never interrupted mid-match, by an update or anything else.
 - The Workshop button only shows to the player named `jaredartt`.
 - `public/` holds the finished art and models. The original drawings are not in this repository.
