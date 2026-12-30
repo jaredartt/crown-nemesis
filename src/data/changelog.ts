@@ -10,6 +10,15 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.68',
+    date: '2026-12-30',
+    notes: [
+      'The shop can have its own music: add it in Workbench → Music.',
+      'The menu and shop songs pick up where you left them, fading from one to the other.',
+      'The board sits firmly in the ground, with only a thin shade where they meet, and grass keeps off it.',
+    ],
+  },
+  {
     version: '0.67',
     date: '2026-12-30',
     notes: ['White buttons draw a gray line round themselves under the pointer.'],

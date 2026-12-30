@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { sfx } from '../audio/audio';
 import { CHANGELOG, VERSION } from '../data/changelog';
 import { useApp, type Volumes } from '../store/app';
+import { SONGS } from '../data/music';
 import { NowPlaying } from './Music';
 
 const SLIDERS: [keyof Volumes, string][] = [
@@ -68,7 +69,7 @@ export function Settings() {
             </label>
           ))}
           <div className="now-playing">
-            <NowPlaying list={screen === 'battle' ? 'battle' : 'menu'} />
+            <NowPlaying list={screen === 'battle' ? 'battle' : screen === 'shop' && SONGS.shop.length ? 'shop' : 'menu'} />
           </div>
           {(
             [

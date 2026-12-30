@@ -99,7 +99,7 @@ export default {
       const title = tidy(query.get('title') ?? '', 60);
       const author = tidy(query.get('author') ?? '', 60);
       const gain = Number(query.get('gain'));
-      if (!['audio/mpeg', 'audio/mp4'].includes(type) || !['menu', 'battle'].includes(list) || !title || !author || !(gain > 0 && gain <= 1.5)) return refuse('Something about that song is missing.', 400);
+      if (!['audio/mpeg', 'audio/mp4'].includes(type) || !['menu', 'battle', 'shop'].includes(list) || !title || !author || !(gain > 0 && gain <= 1.5)) return refuse('Something about that song is missing.', 400);
       const data = await request.arrayBuffer();
       if (!data.byteLength || data.byteLength > SONG_LIMIT) return refuse('That song is over 10 MB.', 413);
       const error = await hub.addSong({ list, title, author, licence: tidy(query.get('licence') ?? '', 30), gain, type }, data);

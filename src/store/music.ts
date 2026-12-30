@@ -11,7 +11,7 @@ function first(list: Playlist) {
     /* private browsing: any song will do */
   }
   let pick = Math.floor(Math.random() * count);
-  if (pick === last) pick = (pick + 1 + Math.floor(Math.random() * (count - 1))) % count;
+  if (pick === last && count > 1) pick = (pick + 1 + Math.floor(Math.random() * (count - 1))) % count;
   remember(list, pick);
   return pick;
 }
@@ -27,6 +27,7 @@ function remember(list: Playlist, index: number) {
 export const useMusic = create(() => ({
   menu: first('menu'),
   battle: first('battle'),
+  shop: 0,
   /** Goes up each time the menu's "now playing" should show itself. */
   announced: 0,
   /** Goes up when songs arrive from the server or leave it. */
@@ -42,6 +43,7 @@ export function announce() {
 /** One step left or right along the list. */
 export function stepSong(list: Playlist, step: 1 | -1) {
   const count = SONGS[list].length;
+  if (!count) return;
   const index = (useMusic.getState()[list] + step + count) % count;
   remember(list, index);
   useMusic.setState({ [list]: index });

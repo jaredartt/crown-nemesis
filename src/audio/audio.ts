@@ -2,7 +2,7 @@
  * Music and sound effects, played with Web Audio. Browsers stay silent until the first tap,
  * so everything is set up then.
  */
-import { SONGS, urlOf } from '../data/music';
+import { PLAYLISTS, SONGS, urlOf, type Playlist } from '../data/music';
 import { useApp } from '../store/app';
 import { announce, songOf, stepSong, useMusic } from '../store/music';
 
@@ -16,12 +16,18 @@ const LEVEL: Record<Sfx, number> = {
   magic: 0.55, heal: 0.55, status: 0.5, coins: 0.6, death: 0.9, turn: 0.45, tick: 0.6, win: 0.95, lose: 0.95,
 };
 
-type Track = 'menu' | 'battle' | 'victory' | 'defeat';
-const TRACKS: Track[] = ['menu', 'battle', 'victory', 'defeat'];
+type Track = Playlist | 'victory' | 'defeat';
+const TRACKS: Track[] = [...PLAYLISTS, 'victory', 'defeat'];
+const isList = (track: Track): track is Playlist => (PLAYLISTS as readonly Track[]).includes(track);
 const MUSIC_LEVEL = 0.55; // music sits under the effects even with both sliders full
 /** A song of a list swells in, and dies away before the next begins, in seconds. */
 const SWELL = 2;
 const DIE_AWAY = 5;
+/** The menu and the shop remember where their song was left, and go on from there next time. */
+const resumes = (track: Track) => track === 'menu' || track === 'shop';
+const left = new Map<Track, { file: string; at: number }>();
+/** What each playing song is, and when its beginning would have been, to tell how far it has got. */
+const playing = new Map<Track, { file: string; since: number; end: number }>();
 
 let ac: AudioContext | null = null;
 let effects: GainNode;
@@ -80,8 +86,8 @@ export function hush(on: boolean) {
   void (on ? ac?.suspend() : ac?.resume());
 }
 
-/** The menu and the battle each have a list to choose from; the two endings have one song each. */
-const fileOf = (track: Track) => urlOf(track === 'menu' || track === 'battle' ? songOf(track).file : `${track}.mp3`);
+/** The menu, the battle and the shop each have a list to choose from; the two endings have one song each. */
+const fileOf = (track: Track) => urlOf(isList(track) ? (songOf(track)?.file ?? '') : `${track}.mp3`);
 
 function play(track: Track) {
   const slot = music[track];
@@ -92,35 +98,49 @@ function play(track: Track) {
     const source = ac.createBufferSource();
     source.buffer = b;
     [source.loopStart, source.loopEnd] = loopPoints(b);
-    const listed = track === 'menu' || track === 'battle';
+    const listed = isList(track);
     // the fades at a song's two ends have a knob of their own, apart from the volume
     const edge = ac.createGain();
-    // the menu and the battle go through their lists, one song after the other; an ending repeats
-    if (listed) source.onended = () => slot.source === source && stepSong(track, 1);
+    // a list is gone through one song after the other; an ending repeats
+    if (isList(track))
+      source.onended = () => {
+        if (slot.source !== source) return;
+        playing.delete(track);
+        if (SONGS[track].length > 1) return stepSong(track, 1);
+        slot.source = slot.gain = null; // the only song of its list starts over
+        mix();
+      };
     else source.loop = true;
     const gain = ac.createGain();
     gain.gain.value = 0;
     gain.gain.setTargetAtTime(slot.level, ac.currentTime, ease(track));
     source.connect(edge).connect(gain).connect(ac.destination);
-    source.start(0, source.loopStart);
+    // back to where it was left, unless that was as good as over
+    const kept = left.get(track);
+    const from = kept && kept.file === file && kept.at < source.loopEnd - DIE_AWAY - SWELL ? kept.at : source.loopStart;
+    source.start(0, from);
     if (listed) {
       const now = ac.currentTime;
-      const end = now + (source.loopEnd - source.loopStart);
+      const end = now + (source.loopEnd - from);
       edge.gain.setValueAtTime(0, now);
       edge.gain.linearRampToValueAtTime(1, now + SWELL);
       edge.gain.setValueAtTime(1, Math.max(now + SWELL, end - DIE_AWAY));
       edge.gain.linearRampToValueAtTime(0, end);
       source.stop(end);
+      playing.set(track, { file, since: now - from, end: source.loopEnd });
     }
     slot.source = source;
     slot.gain = gain;
-    if (track === 'menu') announce();
+    if (track === 'menu' && from === source.loopStart) announce(); // a song only introduces itself once
   });
 }
 
 /** Fades a track's song out and forgets it, so that whatever is chosen next can start. */
 function drop(track: Track, slow: number) {
   const slot = music[track];
+  const was = playing.get(track);
+  if (slot.source && was && resumes(track)) left.set(track, { file: was.file, at: Math.min(was.end, ac!.currentTime - was.since) });
+  playing.delete(track);
   slot.gain?.gain.setTargetAtTime(0, ac!.currentTime, slow);
   slot.source?.stop(ac!.currentTime + slow * 4.5); // once it has faded
   slot.source = null;
@@ -128,7 +148,7 @@ function drop(track: Track, slow: number) {
 }
 
 /** How gently a track comes and goes, in seconds. */
-const ease = (track: Track) => (track === 'victory' || track === 'defeat' ? 0.9 : 0.35);
+const ease = (track: Track) => (track === 'victory' || track === 'defeat' ? 0.9 : resumes(track) ? 0.55 : 0.35);
 
 /** The king has fallen, or a new board is up: the battle music stops, the sound of winning or losing rings
  *  out, and then the music for it. */
@@ -152,7 +172,7 @@ export function setEnding(next: typeof ending) {
 function mix(quick = false) {
   if (!ac) return;
   const { screen, volumes } = useApp.getState();
-  const current: Track | null = screen === 'battle' ? (ending ? (ringing ? null : ending) : 'battle') : 'menu';
+  const current: Track | null = screen === 'battle' ? (ending ? (ringing ? null : ending) : 'battle') : screen === 'shop' && SONGS.shop.length ? 'shop' : 'menu';
   const curve = (v: number) => v * v; // ears hear loudness roughly this way
   effects.gain.value = curve(volumes.sfx);
   // the two endings are fetched as a match begins, so there is no wait when the king falls
@@ -160,8 +180,8 @@ function mix(quick = false) {
   for (const track of TRACKS) {
     const slot = music[track];
     const wanted = track === current && screen !== 'loading';
-    const own = track === 'menu' || track === 'battle' ? songOf(track).gain : 1;
-    slot.level = wanted ? curve(track === 'menu' ? volumes.menu : volumes.battle) * MUSIC_LEVEL * own : 0;
+    const own = isList(track) ? (songOf(track)?.gain ?? 1) : 1;
+    slot.level = wanted ? curve(resumes(track) ? volumes.menu : volumes.battle) * MUSIC_LEVEL * own : 0;
     // an ending takes its time coming in, and the battle its time going out
     const slow = quick && slot.source ? 0.05 : !!ending && screen === 'battle' ? 0.9 : ease(track);
     slot.gain?.gain.setTargetAtTime(slot.level, ac.currentTime, slow);
@@ -197,11 +217,14 @@ export function initAudio() {
   document.addEventListener('visibilitychange', () => void (document.hidden || hushed ? ac?.suspend() : ac?.resume()));
   // the arrows were pressed: the old song goes, the chosen one comes
   useMusic.subscribe((now, before) => {
-    for (const list of ['menu', 'battle'] as const) {
+    // songs came from the server or left it: the shop may have just got, or lost, its own music
+    if (now.changed !== before.changed) mix();
+    for (const list of PLAYLISTS) {
       if (now[list] === before[list] || !ac) continue;
       const old = SONGS[list][before[list]];
       if (old) buffers.delete(urlOf(old.file)); // a whole song is a lot to keep
       drop(list, 0.2);
+      left.delete(list); // a song picked anew starts at its beginning
       mix();
     }
   });
@@ -219,6 +242,7 @@ export function initAudio() {
       cnAudio: () => ({
         state: ac?.state ?? 'not started',
         loaded: buffers.size,
+        at: Object.fromEntries([...playing].map(([k, p]) => [k, +(ac!.currentTime - p.since).toFixed(1)])),
         music: ac ? Object.fromEntries(Object.entries(music).map(([k, m]) => [k, { playing: !!m.source, level: +(m.gain?.gain.value ?? 0).toFixed(3) }])) : null,
       }),
     });

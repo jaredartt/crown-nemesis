@@ -1,5 +1,5 @@
 /** The songs the owner added from the Workbench, which live on the game server. */
-import { SONGS, type Playlist, type Song } from '../data/music';
+import { PLAYLISTS, SONGS, type Playlist, type Song } from '../data/music';
 import { useMusic } from '../store/music';
 import { SERVER, online } from './config';
 
@@ -20,20 +20,20 @@ const session = () => {
   }
 };
 
-/** Put the server's songs after the built-in ones, in both lists. A failure just leaves the built-in ones. */
+/** Put the server's songs after the built-in ones, in every list. A failure just leaves the built-in ones. */
 export async function loadSongs() {
   if (!online) return;
   try {
     const res = await fetch(`${SERVER}/songs`);
     if (!res.ok) return;
     const added = (await res.json()) as Added[];
-    for (const list of ['menu', 'battle'] as const) {
+    for (const list of PLAYLISTS) {
       const theirs: Song[] = added
         .filter((s) => s.list === list)
         .map((s) => ({ id: s.id, file: `${SERVER}/song?id=${s.id}`, title: s.title, author: `${s.author} · ${s.licence}`, gain: s.gain }));
       SONGS[list].splice(0, SONGS[list].length, ...SONGS[list].filter((s) => s.id === undefined), ...theirs);
     }
-    useMusic.setState((s) => ({ changed: s.changed + 1, menu: s.menu < SONGS.menu.length ? s.menu : 0, battle: s.battle < SONGS.battle.length ? s.battle : 0 }));
+    useMusic.setState((s) => ({ changed: s.changed + 1, menu: s.menu < SONGS.menu.length ? s.menu : 0, battle: s.battle < SONGS.battle.length ? s.battle : 0, shop: s.shop < SONGS.shop.length ? s.shop : 0 }));
   } catch {
     /* offline: the built-in songs will do */
   }

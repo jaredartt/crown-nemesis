@@ -34,6 +34,7 @@ A change the owner asks for is meant to end up live. If this session works on a 
 - The main menu's long buttons are white with a drawing clipped in (full strength on phones); the small ones and Quit game are dark. On a computer Quit game is half as wide and as tall as the rest. On a phone it, the small buttons and your banner are smaller still, and the logo stands on the left, in line with the buttons. On a computer the logo and buttons keep together half way up.
 - The logo is one piece (`.lockup` in `index.html`), identical on the loading screen and the menu, the version on the same line as "Nemesis".
 - Low-poly scenery, not smoothed high-poly.
+- Grounding, as good games do it: heavy things go into the ground (no rounded edge resting on top); the sun's shadow map gives the shadow, with as little bias as avoids acne (too much detaches it); contact shade is thin, faint and only where the two touch, never a wide dark halo. Check by looking close up from low down.
 - The camera never moves with the mouse.
 - Cards on the board are a little smaller than their tile, with a soft shadow round the edges and no outline. The drawings keep their true colours: never light or shade the art itself (normal maps were tried in 0.19 and the owner hated it).
 - Health bars on the board show no numbers.
@@ -64,7 +65,7 @@ A change the owner asks for is meant to end up live. If this session works on a 
 - Clicking your own card puts its orders up at once, Move first: it puts them away so the whole board shows while a tile is picked. With a target chosen they are only Confirm and Cancel.
 - No ability is hard-coded: everything about a card is data that the Workshop can edit.
 - Music, sounds, skies and effects are downloaded open-source CC0 assets, credited in the README.
-- A song that ends is followed by the next of its list; only the menu announces it.
+- A song that ends is followed by the next of its list; only the menu announces it. The shop has its own list (empty until the owner adds to it, then the menu's plays there); menu and shop songs resume where they were left.
 - The first deck is called My Kingdom.
 - Players read "kingdom", never "deck" (the code still says deck). The starter is My Kingdom.
 - Every match has a 16-character ID; `crownnemesis.com/game/<ID>` opens it. Only informal searches are posted to Discord, as that link: the first to open it plays, later ones watch, afterwards it replays. Informal searches get no bot.

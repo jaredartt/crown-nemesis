@@ -1,11 +1,13 @@
 /** Workbench → Music: add your own songs. They are kept on the game server, so everyone hears them. */
 import { IconTrash, IconUpload } from '@tabler/icons-react';
 import { useState } from 'react';
-import { loudness, urlOf, SONGS, type Playlist } from '../data/music';
+import { loudness, urlOf, PLAYLISTS, SONGS, type Playlist } from '../data/music';
 import { addSong, removeSong } from '../net/songs';
 import { useMusic } from '../store/music';
 
 const LICENCES = ['CC BY 4.0', 'CC0', 'CC BY 3.0', 'CC BY-SA 4.0'];
+
+const NAMES: Record<Playlist, string> = { menu: 'Main menu', battle: 'Battle', shop: 'Shop' };
 
 /** How loud a song is, so it can be played as loud as the rest: the root of its mean square. */
 async function level(data: ArrayBuffer) {
@@ -56,9 +58,9 @@ export function SongsEditor() {
         <div>
           <p>MP3 or M4A, up to 10 MB. Its volume is matched to the others by itself. Name the author: most free licences ask for it.</p>
           <div className="pills">
-            {(['menu', 'battle'] as const).map((l) => (
+            {PLAYLISTS.map((l) => (
               <button key={l} className={`pill ${list === l ? 'on' : ''}`} onClick={() => setList(l)}>
-                {l === 'menu' ? 'Main menu' : 'Battle'}
+                {NAMES[l]}
               </button>
             ))}
           </div>
@@ -92,10 +94,11 @@ export function SongsEditor() {
           {said && <p role="status">{said}</p>}
         </div>
       </section>
-      {(['menu', 'battle'] as const).map((l) => (
+      {PLAYLISTS.map((l) => (
         <section className="block" key={l}>
-          <h3>{l === 'menu' ? 'Main menu' : 'Battle'}</h3>
+          <h3>{NAMES[l]}</h3>
           <div>
+            {!SONGS[l].length && <p>None yet: the main menu’s music plays here.</p>}
             {SONGS[l].map((s) => (
               <div className="row song-row" key={s.file}>
                 <p>

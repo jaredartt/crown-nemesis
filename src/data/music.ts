@@ -34,6 +34,10 @@ export const SONGS = {
     { file: 'themea.m4a', title: 'Battle Theme A', author: 'cynicmusic', gain: 0.26 },
     { file: 'pursuit.m4a', title: 'Determined Pursuit', author: 'Emma_MA', gain: 0.32 },
   ],
-} satisfies Record<string, Song[]> as Record<'menu' | 'battle', Song[]>;
+  // none of its own yet: until one is added from the Workbench, the menu's music plays on in the shop
+  shop: [],
+} satisfies Record<string, Song[]> as Record<'menu' | 'battle' | 'shop', Song[]>;
+
+export const PLAYLISTS = ['menu', 'battle', 'shop'] as const;
 
 export type Playlist = keyof typeof SONGS;

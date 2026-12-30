@@ -205,17 +205,17 @@ export function falls(width: number, height: number, snug: boolean, rand: Dice) 
   return list;
 }
 
-/** The shade a heavy slab throws on the ground round its foot: darkest against it, gone a step away. */
-function footShade(halfW: number, halfD: number, spread = 0.34) {
+/** The crease where a heavy slab meets the ground: a thin, faint shade, only where the two touch. */
+function footShade(halfW: number, halfD: number, spread = 0.09) {
   const material = new THREE.ShaderMaterial({
-    uniforms: { uHalf: { value: new THREE.Vector2(halfW, halfD) }, uSpread: { value: spread }, uTint: { value: new THREE.Color('#3f3766') } },
+    uniforms: { uHalf: { value: new THREE.Vector2(halfW, halfD) }, uSpread: { value: spread }, uTint: { value: new THREE.Color('#57527a') } },
     vertexShader: 'varying vec2 vAt; void main() { vAt = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     fragmentShader: /* glsl */ `
       uniform vec2 uHalf; uniform float uSpread; uniform vec3 uTint; varying vec2 vAt;
       void main() {
         float away = length(max(abs(vAt) - uHalf, 0.0));
         float k = 1.0 - clamp(away / uSpread, 0.0, 1.0);
-        gl_FragColor = vec4(uTint, k * k * 0.6);
+        gl_FragColor = vec4(uTint, k * k * 0.42);
         #include <colorspace_fragment>
       }`,
     transparent: true,
@@ -296,7 +296,8 @@ export function buildIsland(renderer: THREE.WebGLRenderer, width: number, height
 
   // ───── the plinth under the board, with a rhombus floating at each corner
 
-  shading(add(new RoundedBoxGeometry(bw * 2 + 0.42, 0.2, bh * 2 + 0.42, 3, 0.035), white, 0, -0.2, 0));
+  // its walls run straight down into the ground: a rounded bottom edge resting on top of it reads as hovering
+  shading(add(new RoundedBoxGeometry(bw * 2 + 0.42, 0.34, bh * 2 + 0.42, 3, 0.035), white, 0, -0.27, 0));
   group.add(footShade(bw + 0.21, bh + 0.21));
   // a hair of light framing the field
   const light = new THREE.MeshBasicMaterial({ color: '#ffffff', toneMapped: false });
@@ -402,11 +403,11 @@ export function buildIsland(renderer: THREE.WebGLRenderer, width: number, height
   for (let tries = 0, done = 0; done < clumps && tries < clumps * 30; tries++) {
     const x = rand.range(-hw, hw);
     const z = rand.range(-hd, hd);
-    if (!inside(x, z) || onDais(x, z, 0.34) || stay.some((s) => Math.hypot(x - s.x, z - s.z) < s.r * 0.75)) continue;
+    if (!inside(x, z) || onDais(x, z, 0.55) || stay.some((s) => Math.hypot(x - s.x, z - s.z) < s.r * 0.75)) continue;
     done++;
     for (let i = Math.floor(rand.range(3, 7)); i > 0; i--) {
       const at = { x: x + rand.range(-0.16, 0.16), z: z + rand.range(-0.13, 0.13) };
-      if (inside(at.x, at.z) && !onDais(at.x, at.z, 0.26)) tufts.push({ ...at, y: GROUND - 0.01, tall: rand.range(0.15, 0.3), turn: rand.range(0, 6.3) });
+      if (inside(at.x, at.z) && !onDais(at.x, at.z, 0.44)) tufts.push({ ...at, y: GROUND - 0.01, tall: rand.range(0.15, 0.3), turn: rand.range(0, 6.3) });
     }
   }
   group.add(grass(tufts, rand));
