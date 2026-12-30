@@ -144,8 +144,8 @@ for (const probe of PROBES.filter((p) => p.name.startsWith('cost:'))) {
 console.log('\nprice of each cost:', [1, 2, 3, 4, 5, 6, 7, 8].map((c) => `${c}: ${price(draft, c).toFixed(0)}`).join('  '));
 console.log('stats, in points:', full.theta.slice(1).map((t) => (t / point).toFixed(1)).join(' '));
 console.log('\nstatuses:', Object.entries(draft.statuses).map(([k, v]) => `${k} ${v.points}±${v.error}`).join(', '));
-console.log('\ncard            cost worth price score  ability');
-for (const { c, w } of published.map((c) => ({ c, w: worthOf(draft, c, lib) })).sort((a, b) => b.w.score - a.w.score)) {
+console.log('\ncard            cost points fragments  ability');
+for (const { c, w } of published.map((c) => ({ c, w: worthOf(draft, c, lib) })).sort((a, b) => b.w.fragments - a.w.fragments)) {
   const ab = w.ability ? `${w.ability.points.toFixed(0)}${w.ability.matches ? `±${'error' in w.ability ? w.ability.error : 0}` : ' guess'}` : '';
-  console.log(`${c.id.padEnd(16)}${String(c.cost).padStart(4)}${w.points.toFixed(0).padStart(6)}${w.price.toFixed(0).padStart(6)}${w.score.toFixed(1).padStart(6)}  ${ab}`);
+  console.log(`${c.id.padEnd(16)}${String(c.cost).padStart(4)}${w.points.toFixed(0).padStart(6)}${w.fragments.toFixed(2).padStart(9)}  ${ab}`);
 }

@@ -1,25 +1,26 @@
 /** What each card is worth, in the Workbench: beside the card being edited, and all of them together. */
-import { abilityPairs, CHECK_PAIRS, MORE_MATCHES, useMeasures, useValues } from '../bot/values';
-import { advise, FAIR_FROM, FAIR_TO, PAR, price, scored, verdict, worthOf, type Change, type Part } from '../engine/worth';
+import { abilityPairs, CHECK_PAIRS, MORE_MATCHES, statusKey, TEST_PAIRS, useMeasures, useValues } from '../bot/values';
+import { advise, price, scored, worthOf, type Change, type Part, type Worth } from '../engine/worth';
 import type { CardDef, Ctx } from '../engine/types';
 
 const TRUST = {
   tested: 'Tested as it is.',
   polish: 'Estimate: a test would fine-tune it.',
-  test: 'Needs a test: this score may be well off.',
+  test: 'Needs a test: this value may be well off.',
 };
 
 const signed = (n: number) => `${n >= 0.5 ? '+' : n <= -0.5 ? '−' : ''}${Math.round(Math.abs(n))}`;
 const count = (n: number) => n.toLocaleString('en-US');
 
-export function Score({ score }: { score: number }) {
-  return <b className={`score ${verdict(score)}`}>{score.toFixed(1)}</b>;
+/** What a card is worth in fragments, coloured by how that sits with its cost. */
+export function Fragments({ w }: { w: Worth }) {
+  return <b className={`score ${w.verdict}`}>{w.fragments.toFixed(2)}</b>;
 }
 
-/** The score of one card, small, for the list. */
+/** The value of one card, small, for the list. */
 export function CardScore({ card, ctx }: { card: CardDef; ctx: Ctx }) {
   const { measures, own } = useMeasures();
-  return scored(card) ? <Score score={worthOf(measures, card, ctx.lib, own).score} /> : null;
+  return scored(card) ? <Fragments w={worthOf(measures, card, ctx.lib, own)} /> : null;
 }
 
 const PARTS: [Part, string][] = [['life', 'Life'], ['attack', 'Attack'], ['move', 'Move'], ['reach', 'Reach'], ['traits', 'Traits'], ['ability', 'Ability']];
@@ -40,22 +41,27 @@ export function CardValue({ card, ctx, onChange }: { card: CardDef; ctx: Ctx; on
   const testing = running && running.what === card.id ? running : null;
   const matches = 2 * (abilityPairs(card, ctx.lib, tests) + CHECK_PAIRS);
   const left = testing?.done ? Math.ceil((((Date.now() - testing.started) / testing.done) * (testing.total - testing.done)) / 60_000) : 0;
-  const kind = verdict(w.score);
+  const king = card.type === 'king';
   return (
     <>
-      {/* the score stays on screen while the numbers under it are changed */}
+      {/* the value stays on screen while the numbers under it are changed */}
       <section className="block value">
         <div className="value-head">
-          <Score score={w.score} />
+          <Fragments w={w} />
           <p>
             <strong>
-              {kind === 'fair' ? 'Fair for its cost' : kind === 'weak' ? 'Too weak for its cost' : 'Too strong for its cost'}
+              {king ? `Fragments · an average king is ${w.due.toFixed(2)}` : `Fragments · suggested cost ${w.suggested}`}
               {w.trust === 'test' ? ' · needs a test' : ''}
             </strong>
             <span>
-              Worth {Math.round(w.points)}. {card.type === 'king' ? 'An average king is' : `A ${card.cost}-fragment card should be`} {Math.round(w.price)}. Value {signed(w.value)}.
+              Worth {Math.round(w.points)} points. {king ? '' : w.suggested === card.cost ? `It costs ${card.cost}, as suggested.` : `It costs ${card.cost}.`}
             </span>
           </p>
+          {!king && w.suggested !== card.cost && (
+            <button className="btn small" onClick={() => onChange({ ...card, cost: w.suggested })}>
+              Use {w.suggested}
+            </button>
+          )}
         </div>
       </section>
       <section className="block">
@@ -110,7 +116,7 @@ export function CardValue({ card, ctx, onChange }: { card: CardDef; ctx: Ctx; on
           <div className="value-tips">
             {tips.map((tip) => (
               <button key={describe(tip, card)} className="pill" onClick={() => onChange({ ...card, ...tip.patch })}>
-                {describe(tip, card)} → {tip.score.toFixed(1)}
+                {describe(tip, card)} → {tip.fragments.toFixed(2)}
               </button>
             ))}
           </div>
@@ -121,7 +127,7 @@ export function CardValue({ card, ctx, onChange }: { card: CardDef; ctx: Ctx; on
   );
 }
 
-/** Every card in order of score, what each status is worth, and more matches to sharpen it all. */
+/** Every card in order of value, what each status is worth, and more matches to sharpen it all. */
 export function ValuesPage({ ctx, open }: { ctx: Ctx; open: (id: string) => void }) {
   const { measures, own } = useMeasures();
   const running = useValues((s) => s.running);
@@ -129,7 +135,10 @@ export function ValuesPage({ ctx, open }: { ctx: Ctx; open: (id: string) => void
   const rows = Object.values(ctx.lib)
     .filter((c) => scored(c) && !c.token)
     .map((c) => ({ c, w: worthOf(measures, c, ctx.lib, own) }))
-    .sort((a, b) => b.w.score - a.w.score);
+    .sort((a, b) => b.w.fragments - a.w.fragments);
+  const step = price(measures, 2) - price(measures, 1);
+  const tests = useValues((s) => s.tests);
+  const stale = (measures as { stale?: string[] }).stale ?? [];
   const playing = running?.what === 'field' ? running : null;
   return (
     <div className="editor rules values">
@@ -137,16 +146,13 @@ export function ValuesPage({ ctx, open }: { ctx: Ctx; open: (id: string) => void
         <h3>How to read it</h3>
         <div>
           <p>
-            A score of {PAR} means a card does exactly what its cost should buy. From {FAIR_FROM} to {FAIR_TO} is fair. Below that it is too weak; above it
-            is a bargain that should cost more. Worth is counted in points: one point is what one more life is worth.
+            Worth is counted in points: one point is what one more life is worth. A 1-fragment card should be worth {Math.round(price(measures, 1))} points,
+            and each fragment more buys {Math.round(step)}.
           </p>
-          <p>
-            A 1-fragment card should be worth {Math.round(price(measures, 1))}, and each fragment more should buy {Math.round(price(measures, 2) - price(measures, 1))}{' '}
-            more. So a stronger card is fine as long as it costs more.
-          </p>
+          <p>A card’s value in fragments is what its points would cost. The suggested cost rounds it, a half going up. You can always set another.</p>
           <p>
             Measured from {count(measures.matches)} matches of the computer at its hardest against itself. It shows what a card is worth in its hands, so a clever
-            trick it does not see is worth more to you than the score says.
+            trick it does not see is worth more to you than the value says.
           </p>
           <div className="row">
             {playing ? (
@@ -172,9 +178,9 @@ export function ValuesPage({ ctx, open }: { ctx: Ctx; open: (id: string) => void
               <tr>
                 <th>Card</th>
                 <th>Cost</th>
-                <th>Worth</th>
-                <th>Value</th>
-                <th>Score</th>
+                <th>Points</th>
+                <th>Fragments</th>
+                <th>Suggested</th>
               </tr>
             </thead>
             <tbody>
@@ -185,10 +191,10 @@ export function ValuesPage({ ctx, open }: { ctx: Ctx; open: (id: string) => void
                   </td>
                   <td>{c.type === 'king' ? 'King' : c.cost}</td>
                   <td>{Math.round(w.points)}</td>
-                  <td>{signed(w.value)}</td>
                   <td>
-                    <Score score={w.score} />
+                    <Fragments w={w} />
                   </td>
+                  <td>{c.type === 'king' ? '–' : w.suggested}</td>
                 </tr>
               ))}
             </tbody>
@@ -198,18 +204,33 @@ export function ValuesPage({ ctx, open }: { ctx: Ctx; open: (id: string) => void
       <section className="block">
         <h3>What a status is worth</h3>
         <div>
-          <p>Points added to a card by giving it “a hit also does this”.</p>
-          <dl className="value-parts">
-            {ctx.rules.statuses
-              .filter((s) => measures.statuses[s.id])
-              .sort((a, b) => measures.statuses[b.id].points - measures.statuses[a.id].points)
-              .map((s) => (
-                <div key={s.id}>
-                  <dt>{s.name}</dt>
-                  <dd>{signed(measures.statuses[s.id].points)}</dd>
-                </div>
-              ))}
-          </dl>
+          <p>
+            What a card gains from “a hit also does this” (for Protected, shielding its neighbours every turn). Change a status under Rules, then test it
+            here: {2 * TEST_PAIRS} matches a press, and more presses make it surer.
+          </p>
+          {ctx.rules.statuses.map((s) => {
+            const tried = tests[statusKey(s)];
+            const value = measures.statuses[s.id];
+            const testing = running?.what === s.id ? running : null;
+            return (
+              <div className="value-test" key={s.id}>
+                <p>
+                  <strong>{s.name}</strong>
+                  {value ? ` ${(value.points / step).toFixed(2)} fragments (${Math.round(value.points)} points, give or take ${(value.error / step).toFixed(2)} fragments)` : ' not measured'}
+                  {tried ? `. ${count(tried.n * 2)} matches here.` : stale.includes(s.id) ? '. Measured before it last changed: test it.' : '.'}
+                </p>
+                {testing ? (
+                  <button className="btn small" onClick={useValues.getState().stop}>
+                    Stop ({testing.done} / {testing.total})
+                  </button>
+                ) : (
+                  <button className="btn small" disabled={!!running} onClick={() => useValues.getState().testStatus(ctx, s)}>
+                    Test
+                  </button>
+                )}
+              </div>
+            );
+          })}
         </div>
       </section>
     </div>

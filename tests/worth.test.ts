@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { fit, row, WIDTH } from '../src/engine/fit';
 import { fieldCards, playTest } from '../src/engine/lab';
 import { DEFAULT_RULES } from '../src/engine/rules';
-import { abilityKey, advise, cardKey, combine, measured, PAR, price, UNIT_FEATURES, unitFeatures, verdict, worthOf, type Measures } from '../src/engine/worth';
+import { abilityKey, advise, cardKey, combine, measured, price, rounded, UNIT_FEATURES, unitFeatures, worthOf, type Measures } from '../src/engine/worth';
 import { PRACTICE } from './practice';
 import type { CardDef } from '../src/engine/types';
 
@@ -16,21 +16,20 @@ theta[1 + UNIT_FEATURES.length] = 2; // king life
 const made: Measures = { stamp: 'test', matches: 1, theta, info: [], dear: 0.4, fair: 1, kingFair: 2.2, kappa: 0.01, kappaKing: 0.01, abilities: {}, statuses: {} };
 
 const card = (more: Partial<CardDef>): CardDef => ({ ...PRACTICE.shu, id: 'c', type: 'unit', keywords: [], ability: null, extra: undefined, cost: 3, speed: 1, reach: 1, life: 60, strength: 25, ...more });
-const score = (more: Partial<CardDef>) => worthOf(made, card(more), PRACTICE).score;
+const worth = (more: Partial<CardDef>) => worthOf(made, card(more), PRACTICE);
 
-describe('a score', () => {
-  it('is 9.25 for a card worth exactly its price', () => {
-    const due = price(made, 3);
-    const c = worthOf(made, card({}), PRACTICE);
-    expect(c.price).toBeCloseTo(due);
-    expect((PAR * c.points) / c.price).toBeCloseTo(c.score);
+describe('a value in fragments', () => {
+  it('is the cost a card worth that much would have', () => {
+    const c = worth({});
+    expect(price(made, 1) + (c.fragments - 1) * (price(made, 2) - price(made, 1))).toBeCloseTo(c.points);
+    expect(c.due).toBe(3);
   });
 
-  it('rises with what a card does and falls with what it costs', () => {
-    expect(score({ life: 80 })).toBeGreaterThan(score({}));
-    expect(score({ strength: 35 })).toBeGreaterThan(score({}));
-    expect(score({ reach: 2 })).toBeGreaterThan(score({}));
-    expect(score({ cost: 4 })).toBeLessThan(score({}));
+  it('rises with what a card does, and suggests the nearest cost, a half going up', () => {
+    expect(worth({ life: 80 }).fragments).toBeGreaterThan(worth({}).fragments);
+    expect(worth({ strength: 35 }).fragments).toBeGreaterThan(worth({}).fragments);
+    expect([rounded(4.4), rounded(4.5), rounded(0.2), rounded(9.7)]).toEqual([4, 5, 1, 8]);
+    expect(worth({ cost: worth({}).suggested }).verdict).toBe('fair');
   });
 
   it('asks the same step more of a card for each fragment', () => {
@@ -45,12 +44,12 @@ describe('a score', () => {
     expect(parry(50) - parry(35)).toBeGreaterThan(parry(35) - parry(20));
   });
 
-  it('comes with changes that bring a card into the fair band', () => {
+  it('comes with changes that bring a card to its cost', () => {
     for (const bad of [card({ life: 20, strength: 5 }), card({ life: 150, strength: 45, cost: 2 })]) {
-      expect(verdict(worthOf(made, bad, PRACTICE).score)).not.toBe('fair');
+      expect(worthOf(made, bad, PRACTICE).verdict).not.toBe('fair');
       const tips = advise(made, bad, PRACTICE);
       expect(tips.length).toBeGreaterThan(0);
-      for (const tip of tips) expect(verdict(worthOf(made, { ...bad, ...tip.patch }, PRACTICE).score)).toBe('fair');
+      for (const tip of tips) expect(worthOf(made, { ...bad, ...tip.patch }, PRACTICE).verdict).toBe('fair');
     }
   });
 });

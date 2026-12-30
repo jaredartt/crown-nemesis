@@ -1,14 +1,12 @@
 # Card values
 
-Every card has a **worth** (what it does), a **price** (what its cost should buy) and a **score** (how the two compare). The Workshop shows them as you edit.
+Every card has **points** (what it does) and a **value in fragments** (the cost those points are worth). The Workshop shows them as you edit.
 
-## Reading a score
+## Reading a value
 
-- `score = 9.25 × worth ÷ price`. 9.25 is exactly the price.
-- **8.5 to 10** is fair. Below 8.5 the card is too weak for its cost. Above 10 it is a bargain that should cost more.
-- **Worth** and **price** are in points. One point is what one more life is worth on an ordinary unit (70 life, 25 attack).
-- **Value** is `worth − price`.
-- A card that costs more has to do more, so two cards with very different worth can have the same score.
+- One point is what one more life is worth on an ordinary unit (70 life, 25 attack).
+- The value in fragments is `1 + (points − price of 1 fragment) ÷ step`, to two decimals.
+- The suggested cost is that rounded to the nearest whole fragment, a half going up, from 1 to 8. The owner may set any other.
 - Kings have no cost, so they are compared with an average king.
 
 ## How other games do it
@@ -36,11 +34,11 @@ All matches are the computer at its hardest against itself (`src/engine/lab.ts`)
 
 4. **Head to head** corrects each published card. It meets a plain card of its cost that the formula calls exactly fair, and whatever it wins above or below half is turned into points and added to it (**In play** in the Workshop). Without this the fit alone was badly wrong for some cards.
 
-The score adds them: stats and traits from the fit, abilities from their mirror matches, and what the card showed head to head. Change a card and the last figure stays as an estimate (and is dropped if the ability changes) until it is checked again.
+The points add them: stats and traits from the fit, abilities from their mirror matches, and what the card showed head to head. Change a card and the last figure stays as an estimate (and is dropped if the ability changes) until it is checked again.
 
 An ability that has not been measured as it is now shows a rough guess and says so. **Test it** plays it on your device and keeps the result. Changing an ability's numbers makes it a new ability, so it asks to be tested again. **Play more matches** (Values tab) adds field matches to what shipped with the game.
 
-## What a score does not know
+## What a value does not know
 
 - It is the card's worth **in the computer's hands**. A trick the computer does not see is worth more to a good player.
 - It judges cards one at a time. Two cards that are strong together each look ordinary.
@@ -70,4 +68,4 @@ node tools/measure.mjs check 60     # then: apply. Empty .lab/check after changi
 node tools/measure.mjs apply
 ```
 
-The last one writes `src/data/worth.json` and prints the scores. Do this after changing the rules or the computer player.
+The last one writes `src/data/worth.json` and prints the values. Do this after changing the rules or the computer player.

@@ -1,6 +1,6 @@
 /**
- * Does a score hold up in play? Each published card meets a plain stand-in of the same cost that the
- * formula calls exactly fair, in mirror matches. A card scored above 9.25 should win more than half.
+ * Do the values hold up in play? Each published card meets a plain stand-in of the same cost that the
+ * formula calls exactly fair, in mirror matches. A card worth more than its cost should win more than half.
  * See docs/card-values.md.
  *
  *   node check.mjs play <worker> <workers> <pairs> <out.txt>
@@ -46,10 +46,11 @@ if (mode === 'play') {
     .filter((c) => won.has(c.id))
     .map((c) => {
       const r = won.get(c.id)!;
-      return { id: c.id, score: worthOf(measures, c, lib).score, share: r.reduce((s, x) => s + x, 0) / r.length, n: r.length };
+      const w = worthOf(measures, c, lib);
+      return { id: c.id, over: w.fragments - w.due, share: r.reduce((s, x) => s + x, 0) / r.length, n: r.length };
     })
     .sort((a, b) => b.share - a.share);
-  for (const r of rows) console.log(`${r.id.padEnd(16)} score ${r.score.toFixed(1).padStart(5)}  won ${(100 * r.share).toFixed(1)}% of ${r.n}`);
+  for (const r of rows) console.log(`${r.id.padEnd(16)} over cost ${r.over.toFixed(2).padStart(6)}  won ${(100 * r.share).toFixed(1)}% of ${r.n}`);
   if (mode === 'apply') {
     const matched = { ...measures.matched };
     for (const c of published.filter((c) => won.has(c.id))) {
@@ -61,9 +62,9 @@ if (mode === 'play') {
     console.log(`\nworth.json now holds what ${won.size} cards showed`);
   }
   const mean = (xs: number[]) => xs.reduce((s, x) => s + x, 0) / xs.length;
-  const [ms, mw] = [mean(rows.map((r) => r.score)), mean(rows.map((r) => r.share))];
-  const cov = mean(rows.map((r) => (r.score - ms) * (r.share - mw)));
-  const corr = cov / Math.sqrt(mean(rows.map((r) => (r.score - ms) ** 2)) * mean(rows.map((r) => (r.share - mw) ** 2)));
+  const [ms, mw] = [mean(rows.map((r) => r.over)), mean(rows.map((r) => r.share))];
+  const cov = mean(rows.map((r) => (r.over - ms) * (r.share - mw)));
+  const corr = cov / Math.sqrt(mean(rows.map((r) => (r.over - ms) ** 2)) * mean(rows.map((r) => (r.share - mw) ** 2)));
   const spread = Math.sqrt(mean(rows.map((r) => (r.share - mw) ** 2)));
-  console.log(`\nscore and win rate move together: ${corr.toFixed(2)} (1 is perfectly); average won ${(100 * mw).toFixed(1)}%, spread ${(100 * spread).toFixed(1)} points`);
+  console.log(`\nvalue over cost and win rate move together: ${corr.toFixed(2)} (1 is perfectly); average won ${(100 * mw).toFixed(1)}%, spread ${(100 * spread).toFixed(1)} points`);
 }

@@ -53,7 +53,7 @@ A change the owner asks for is meant to end up live. If this session works on a 
 - A fallen card never comes back.
 - A match lasts 40 turns at most (20 each): more cards alive wins, a tie costs both 1 MMR in Ranked. The last five are counted off under Pause. Matches should not pass about 20 minutes.
 - Status effects should each be worth about 2 fragments, stay until cured unless they last a single turn (no counting turns), and healing should not be cheap. A stunned card keeps only its basic attack.
-- Cards may cost 1 to 8 fragments and some are far stronger than others, but the stronger cost more. Every published card should score 8.5 to 10 (Workshop → Values); fix a score with cost first, then stats.
+- Cards cost 1 to 8 fragments. A card's value is shown in fragments to two decimals (Workbench → Values), never as a score; the suggested cost is that rounded, a half up, and the owner may override it. Moves and special moves never cost fragments.
 - Attacks and counterattacks go round rocks and enemy cards, never through them; your own cards are no bar (`reaches` in `query.ts`, switchable in the rules). Abilities ignore this. Flying changes movement only: no trait shoots over unless a card's own data says so.
 - A card with a status beats twice in its colour, then rests (never a steady pulse). The last seconds of your turn count down in a strip hanging under the top bar.
 - The game never ends a turn for you (only the clock does); End turn lights up when nothing is left to do.

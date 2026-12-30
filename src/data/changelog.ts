@@ -10,6 +10,14 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.62',
+    date: '2026-12-30',
+    notes: [
+      'The Workbench now gives each card’s value in fragments, with a suggested cost, in place of the score.',
+      'Each status effect can be tested there after you change it.',
+    ],
+  },
+  {
     version: '0.61',
     date: '2026-12-30',
     notes: [

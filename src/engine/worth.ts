@@ -4,14 +4,11 @@
  * Points are measured in life: one point is what one more life is worth on an ordinary unit. A card's
  * worth is what its numbers and traits come to (fitted from field matches, engine/fit.ts) plus what its
  * abilities were measured to add (mirror matches, engine/lab.ts). Its price is what the matches say a
- * card of that cost has to be worth. The score is worth over price, with 9.25 for exactly the price.
+ * card of that cost has to be worth. A card's value is said in fragments: what it would have to cost to be worth its price. The cost
+ * suggested for it is that rounded to the nearest whole fragment, a half going up.
  */
 import { abilitiesOf } from './query';
 import type { AbilityDef, CardDef, Effect, Library, Trigger, Who } from './types';
-
-export const PAR = 9.25; // the score of a card worth exactly its price
-export const FAIR_FROM = 8.5;
-export const FAIR_TO = 10;
 
 export const UNIT_FEATURES = [
   'life', 'attack', 'both', 'move2', 'move3', 'move4', 'reach2', 'reach3', 'reach4', 'moveAttack', 'reachAttack',
@@ -187,7 +184,10 @@ export interface Worth {
   points: number; // everything the card does
   price: number; // what its cost calls for
   value: number; // points over price
-  score: number;
+  fragments: number; // what it is worth, as a cost: 1 is the price of a 1-fragment card
+  due: number; // what it should come to: its cost, or for a king what an average king comes to
+  suggested: number; // the cost its worth calls for (a king has none, so its `due`)
+  verdict: 'weak' | 'fair' | 'strong'; // whether it is within half a fragment of what it should be
   parts: Record<Part, number>;
   ability: (Measured & { key: string }) | { points: number; key: string; matches: 0 } | null;
   /** Head to head matches of this very card are in the score. Without them it is an estimate. */
@@ -223,6 +223,12 @@ const PART_OF: Record<(typeof UNIT_FEATURES)[number], Part> = {
   attackSquared: 'attack', lifeRoot: 'life', rushAttack: 'traits', twiceLife: 'traits',
 };
 
+/** Points as fragments: each one past the first buys the same step. */
+export const inFragments = (m: Measures, points: number) => 1 + (points - price(m, 1)) / (price(m, 2) - price(m, 1));
+
+/** To the nearest whole fragment, a half going up, within the costs a card can have. */
+export const rounded = (fragments: number) => Math.min(8, Math.max(1, Math.floor(fragments + 0.5)));
+
 /** `more` holds what this device has measured for itself, added to what came with the game. */
 export function worthOf(m: Measures, card: CardDef, lib: Library, more: Record<string, Measured> = {}): Worth {
   const { units, kings, point } = column(m);
@@ -252,7 +258,15 @@ export function worthOf(m: Measures, card: CardDef, lib: Library, more: Record<s
     active: guess(m, card, lib, 0, 'ability'),
     passive: guess(m, card, lib, 0, 'passive'),
   };
-  return { raw, adjustment: points - raw.stats - raw.active - raw.passive, points, price: due, value: points - due, score: Math.max(0, (PAR * points) / due), parts, ability, played, trust: trustIn(card, lib, seen, ability?.matches === 0) };
+  const fragments = inFragments(m, points);
+  const level = king ? inFragments(m, due) : card.cost;
+  const off = king ? fragments - level : rounded(fragments) - card.cost;
+  const verdict = (king ? Math.abs(off) <= 0.5 : off === 0) ? 'fair' : off > 0 ? 'strong' : 'weak';
+  return {
+    raw, adjustment: points - raw.stats - raw.active - raw.passive, points, price: due, value: points - due,
+    fragments, due: level, suggested: king ? level : rounded(fragments), verdict,
+    parts, ability, played, trust: trustIn(card, lib, seen, ability?.matches === 0),
+  };
 }
 
 /**
@@ -266,24 +280,25 @@ export function shown(m: Measures, card: CardDef, plain: CardDef, lib: Library, 
   return { points: +(showed - formula).toFixed(1), matches, card: cardKey(card, lib), ability: abilityKey(card, lib) };
 }
 
-/** Worth showing a score for: a king, or anything with a price. */
+/** Worth showing a value for: a king, or anything with a price. */
 export const scored = (c: CardDef) => c.type === 'king' || c.cost > 0;
-export const verdict = (score: number) => (score < FAIR_FROM - 0.049 ? 'weak' : score > FAIR_TO + 0.049 ? 'strong' : 'fair');
-
 export interface Change {
   patch: Partial<CardDef>;
-  score: number;
+  fragments: number;
 }
 
 /**
- * The smallest changes that would bring a card into the fair band. Cost comes first: dearer for one that
+ * The smallest changes that would bring a card's value to its cost. Cost comes first: dearer for one that
  * is too good, cheaper for one that is not good enough. Then what its numbers would have to be.
  */
 export function advise(m: Measures, card: CardDef, lib: Library, more: Record<string, Measured> = {}): Change[] {
-  const at = (patch: Partial<CardDef>) => ({ patch, score: worthOf(m, { ...card, ...patch }, lib, more).score });
-  const now = verdict(worthOf(m, card, lib, more).score);
+  const at = (patch: Partial<CardDef>) => ({ patch, w: worthOf(m, { ...card, ...patch }, lib, more) });
+  const now = worthOf(m, card, lib, more).verdict;
   if (now === 'fair' || !scored(card)) return [];
-  const first = (patches: Partial<CardDef>[]) => patches.map(at).find((c) => verdict(c.score) === 'fair');
+  const first = (patches: Partial<CardDef>[]) => {
+    const found = patches.map(at).find((c) => c.w.verdict === 'fair');
+    return found && { patch: found.patch, fragments: found.w.fragments };
+  };
   const upTo = (n: number) => Array.from({ length: n }, (_, i) => i + 1);
   const king = card.type === 'king';
   const tries =

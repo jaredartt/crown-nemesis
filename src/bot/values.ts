@@ -8,9 +8,9 @@ import { create } from 'zustand';
 import shipped from '../data/worth.json';
 import { fit, row } from '../engine/fit';
 import { abilitiesOf } from '../engine/query';
-import { standIn } from '../engine/standin';
+import { standIn, statusProbe } from '../engine/standin';
 import { abilityKey, delivered, measured, shown, type Matched, type Measured, type Measures } from '../engine/worth';
-import type { CardDef, Ctx } from '../engine/types';
+import type { CardDef, Ctx, StatusDef } from '../engine/types';
 import { useApp } from '../store/app';
 import { Mind } from './client';
 
@@ -38,6 +38,7 @@ interface Kept {
 interface Values extends Kept {
   running: { what: string; done: number; total: number; started: number } | null; // a card id, or 'field'
   test: (ctx: Ctx, card: CardDef) => void;
+  testStatus: (ctx: Ctx, status: StatusDef) => void;
   more: (ctx: Ctx) => void;
   stop: () => void;
   forget: () => void;
@@ -131,6 +132,17 @@ export const useValues = create<Values>((set, get) => {
         () => set({ checks: { ...get().checks, [card.id]: shown(BASE, card, plain, ctx.lib, won / CHECK_PAIRS, CHECK_PAIRS * 2, ownFrom(get().tests)) } }),
       );
     },
+    testStatus: (ctx, status) => {
+      const key = statusKey(status);
+      const [a, b] = statusProbe(status.id);
+      const first = get().tests[key]?.n ?? 0; // each press adds new pairs to what is there
+      const lean = { lib: ctx.lib, rules: ctx.rules };
+      void spread(status.id, TEST_PAIRS, async (mind, i) => {
+        const result = await mind.ask<number>({ kind: 'mirror', ctx: lean, a, b, pair: 200_000 + first + i });
+        const t = get().tests[key] ?? { n: 0, sum: 0, squares: 0, king: false, share: delivered(BASE.dear, a.cost) };
+        set({ tests: { ...get().tests, [key]: { ...t, n: t.n + 1, sum: t.sum + result, squares: t.squares + result * result } } });
+      });
+    },
     more: (ctx) => {
       const lean = { lib: ctx.lib, rules: ctx.rules };
       const start = 10_000_000 + Math.floor(Math.random() * 1e9);
@@ -158,6 +170,9 @@ export const useValues = create<Values>((set, get) => {
   };
 });
 
+/** What a status does, without its looks: change that and it has to be measured again. */
+export const statusKey = ({ name: _n, icon: _i, color: _c, vfx: _v, ...does }: StatusDef) => `status:${JSON.stringify(does)}`;
+
 /** Mirror pairs an ability still needs before its card can be checked: none if it has been measured. */
 export const abilityPairs = (card: CardDef, lib: Ctx['lib'], tests: Kept['tests']): number => {
   const key = abilityKey(card, lib);
@@ -181,9 +196,14 @@ export function useMeasures(): { measures: Measures; own: Record<string, Measure
   const tests = useValues((s) => s.tests);
   const extra = useValues((s) => s.field.length);
   const checks = useValues((s) => s.checks);
+  const statuses = useApp((s) => s.rules.statuses);
   return useMemo(() => {
     const measures: Measures = { ...BASE, matched: { ...BASE.matched, ...checks } };
     if (theta) Object.assign(measures, { theta, matches: BASE.matches + extra });
-    return { measures, own: ownFrom(tests) };
-  }, [theta, tests, extra, checks]);
+    const own = ownFrom(tests);
+    // a status tested here, just as it now is, stands in for the shipped figure
+    const tried = statuses.flatMap((s) => (own[statusKey(s)] ? [[s.id, own[statusKey(s)]] as const] : []));
+    if (tried.length) measures.statuses = { ...measures.statuses, ...Object.fromEntries(tried) };
+    return { measures, own };
+  }, [theta, tests, extra, checks, statuses]);
 }
