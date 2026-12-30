@@ -557,6 +557,7 @@ export class Stage {
   setMode(mode: 'menu' | 'battle') {
     if (mode === 'battle' && this.rig.mode !== 'battle') this.rig.intro();
     this.rig.mode = mode;
+    this.rig.setInsets(this.rig.insets); // a match is framed with its flags
     this.board.visible = true;
   }
 
@@ -894,7 +895,11 @@ export class Stage {
       const y = -(rect.top + rect.height / 2 - box.top - box.height / 2) * unit;
       return this.cameraPose(x, y, distance, (rect.width * unit) / TOKEN);
     }
-    return this.cameraPose(0, (h / 2 + 90) * unit * (owner === 0 ? -1 : 1), distance, 0.75);
+    if (owner === 0) return this.cameraPose(0, -(h / 2 + 90) * unit, distance, 0.75);
+    // the rival's comes out from just under the top bar, never from behind it
+    const s = 0.34;
+    const y = (h / 2 - this.rig.insets.top - 8) * unit - (TOKEN * 1.4 * s) / 2;
+    return this.cameraPose(0, y, distance, s);
   }
 
   private async summon(e: Extract<GameEvent, { type: 'summon' }>, after: GameState) {

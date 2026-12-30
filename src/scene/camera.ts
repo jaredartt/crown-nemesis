@@ -248,12 +248,23 @@ export class CameraRig {
     const hw = (this.board.width / 2) * TILE + (portrait ? 0.14 : 0.12);
     const hd = (this.board.height / 2) * TILE + 0.08;
     const points = [-hw, hw].flatMap((x) => [new THREE.Vector3(x, 0, -hd), new THREE.Vector3(x, 0, hd), new THREE.Vector3(x, 0.45, -hd)]);
+    // what must never go behind the top bar: the flags at the far corners, and a card being played on the
+    // far row, at the top of its flourish (stage.ts)
+    const flag = this.mode === 'battle' ? (this.board.width / 2) * TILE + (portrait ? 0.33 : 0.79) : 0;
+    const high = [
+      ...[-flag, flag].map((x) => new THREE.Vector3(x, 1.45, -(this.board.height / 2) * TILE - (portrait ? 0.5 : 0))),
+      new THREE.Vector3(0, 2.15, -(this.board.height / 2) * TILE + TILE / 2 - 0.45),
+    ];
+    // and the feet of your own two flags, which must clear the hand
+    const feet = this.mode === 'battle' ? [-flag, flag].map((x) => new THREE.Vector3(x, 0, (this.board.height / 2) * TILE + (portrait ? 0.5 : 0))) : [];
     const probe = new THREE.Vector3();
     const fits = (d: number, tz: number) => {
       camera.position.set(0, Math.sin(pitch) * d, tz + Math.cos(pitch) * d);
       camera.lookAt(0, 0, tz);
       camera.updateMatrixWorld();
-      return points.every((p) => {
+      const low = high.every((p) => ((1 - probe.copy(p).project(camera).y) / 2) * H >= insets.top + (insets.top ? 8 : 0));
+      const clear = feet.every((p) => ((1 - probe.copy(p).project(camera).y) / 2) * H <= H - insets.bottom - 4);
+      return low && clear && points.every((p) => {
         probe.copy(p).project(camera);
         const px = ((probe.x + 1) / 2) * W;
         const py = ((1 - probe.y) / 2) * H;
@@ -277,7 +288,7 @@ export class CameraRig {
     const { tz } = best;
     fits(d, tz);
     if (insets.bottom) {
-      const lowest = Math.max(...points.map((p) => ((1 - probe.copy(p).project(camera).y) / 2) * H));
+      const lowest = Math.max(...[...points, ...feet].map((p) => ((1 - probe.copy(p).project(camera).y) / 2) * H));
       camera.setViewOffset(W, H, W / 2 - cx, H / 2 - cy - (H - insets.bottom - lowest), W, H);
       camera.updateProjectionMatrix();
     }

@@ -40,12 +40,16 @@ function Push({ colour, className = '', children }: { colour: string; className?
   );
 }
 
-const INTRO: Record<Panel, string> = { root: '', play: 'Who do you want to face?', bots: 'How hard should the bot be?' };
+const INTRO: Record<Panel, string> = { root: '', play: '', bots: 'How hard should the bot be?' };
 
 export function Menu() {
   const { go, fixDeck, decks, activeDeck, openSettings, openAccount, difficulty, setDifficulty, player, avatar } = useApp();
   const [panel, setPanel] = useState<Panel>('root');
   const [hint, setHint] = useState('');
+  // the phrase on show: kept after the pointer leaves, so that it can fade away; `turn` starts a new one from nothing
+  const [said, setSaid] = useState({ text: '', turn: 0 });
+  const phrase = hint || INTRO[panel];
+  if (phrase && phrase !== said.text) setSaid({ text: phrase, turn: said.turn + 1 });
   const [quitting, setQuitting] = useState(false);
   const deck = decks.find((d) => d.id === activeDeck) ?? decks[0];
   const ctx = currentCtx();
@@ -85,7 +89,7 @@ export function Menu() {
   const front = (key: keyof typeof FACES, icon: ReactNode, label: ReactNode, onClick: () => void, hintText: string) => {
     const face = ctx.lib[FACES[key]];
     return (
-      <Push colour={{ play: 'red', decks: 'blue', shop: 'yellow', social: 'green', watch: 'purple' }[key]}>
+      <Push colour={{ play: 'red', decks: 'green', shop: 'purple', social: 'blue', watch: 'yellow' }[key]}>
         <button className="btn big toned" onClick={onClick} {...tip(hintText)}>
           {face && <Art card={face} crop={{ ...face.art.token, zoom: 1 }} ratio={FACE_RATIO} className="face-in" />}
           {icon} {label}
@@ -118,7 +122,9 @@ export function Menu() {
         </div>
       </div>
       <div className="front">
-        <p className="tip" aria-live="polite">{hint || INTRO[panel]}</p>
+        <p className={`tip ${phrase ? 'on' : ''}`} aria-live="polite">
+          <span key={said.turn}>{said.text}</span>
+        </p>
         <nav key={panel}>
         {panel === 'root' && (
           <>
@@ -158,7 +164,7 @@ export function Menu() {
               </button>
             </Push>
             <Push colour="gray">
-              <button className="btn big ghost" onClick={() => open('root')}>
+              <button className="btn big ghost" onClick={() => open('root')} {...tip('Back to the main menu.')}>
                 <IconArrowLeft /> Back
               </button>
             </Push>
@@ -179,7 +185,7 @@ export function Menu() {
               </Push>
             ))}
             <Push colour="gray">
-              <button className="btn big ghost" onClick={() => open('play')}>
+              <button className="btn big ghost" onClick={() => open('play')} {...tip('Back to choosing who to face.')}>
                 <IconArrowLeft /> Back
               </button>
             </Push>
@@ -188,7 +194,7 @@ export function Menu() {
         </nav>
       </div>
 
-      <Push colour="white" className="me-push">
+      <Push colour="blue" className="me-push">
         <button className="me-card" onClick={() => openAccount(true)} aria-label="Your profile" {...tip('Modify your profile and see your stats.')}>
           {picture && <Avatar card={picture} />}
           {purse && (
@@ -211,30 +217,30 @@ export function Menu() {
       </Push>
 
       <div className="corner">
-        <Push colour="white">
+        <Push colour="purple">
           <button className="btn big ghost" onClick={() => go('season')} aria-label="Season pass" {...tip('Season pass: your level and Crowns.')}>
             <IconAward />
           </button>
         </Push>
-        <Push colour="white">
+        <Push colour="purple">
           <button className="btn big ghost" onClick={announce} aria-label="Music" {...tip('Music: see what is playing and pick another song.')}>
             <IconMusic />
           </button>
         </Push>
-        <Push colour="white">
+        <Push colour="purple">
           <button className="btn big ghost" onClick={() => openSettings(true)} aria-label="Settings" {...tip('Settings: sound, graphics and the tutorial.')}>
             <IconSettings />
           </button>
         </Push>
         {DISCORD_INVITE && (
-          <Push colour="white">
+          <Push colour="purple">
             <a className="btn big ghost" href={DISCORD_INVITE} target="_blank" rel="noopener noreferrer" aria-label="Discord" {...tip('Join the Crown Nemesis Discord server.')}>
               <IconBrandDiscord />
             </a>
           </Push>
         )}
         {(me ? me.admin : isAdmin(player)) && (
-          <Push colour="white">
+          <Push colour="purple">
             <button className="btn big ghost" onClick={() => go('workshop')} aria-label="Workbench" {...tip('Workbench: edit cards, abilities and rules.')}>
               <IconHammer />
             </button>

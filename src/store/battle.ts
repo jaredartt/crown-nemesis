@@ -33,7 +33,6 @@ export interface PreviewRef {
   cardId: string;
   uid?: number;
   entry?: number; // the history line it was opened from
-  full?: boolean; // the large card was asked for, from the little window of a card on the board
 }
 
 /** A card being dragged from the hand. `over` is the tile under the pointer, if it may be dropped there. */
@@ -1103,7 +1102,10 @@ async function clickTile(tile: Tile | null) {
   }
   if (state.phase === 'placeKing') {
     if (tile && !watching() && canPlaceKing(state, tile)) void runAction([{ type: 'placeKing', x: tile.x }]);
-    return;
+    // no orders to give yet: a click only shows the card under it, or puts a clicked one down
+    const at = tile ? unitAt(state, tile.x, tile.y) : undefined;
+    set({ selection: null, pinned: at ? { cardId: at.cardId, uid: at.uid } : null });
+    return refresh();
   }
   const u = tile ? unitAt(state, tile.x, tile.y) : undefined;
   const mine = state.phase === 'play' && state.active === 0 && !watching();
@@ -1360,9 +1362,6 @@ export function clickHand(cardId: string, element: HTMLElement) {
   stage?.setHandOrigin(again ? null : element.getBoundingClientRect());
   refresh();
 }
-
-/** The whole card behind the little window of one on the board. */
-export const openCard = (ref: PreviewRef) => set({ pinned: { ...ref, full: true } });
 
 /** Put the zoomed card away without dropping what is selected. */
 export const dismissZoom = () => set({ pinned: null, hoverCard: null });

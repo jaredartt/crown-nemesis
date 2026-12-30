@@ -31,7 +31,7 @@ import { openPlayer, send, useNet } from '../net/client';
 import { useApp } from '../store/app';
 import { useIntro } from '../store/intro';
 import {
-  answerDraw, cancel, canSwap, chooseMenu, chooseMove, chosenEnough, clearPinned, clickHand, confirm, endDrag, endTurn, holdCard, hoverHand, keepThrown, leaveBattle, menuOptions, moveDrag, openCard, pause, placeGhost, pressSwap,
+  answerDraw, cancel, canSwap, chooseMenu, chooseMove, chosenEnough, clearPinned, clickHand, confirm, endDrag, endTurn, holdCard, hoverHand, keepThrown, leaveBattle, menuOptions, moveDrag, pause, placeGhost, pressSwap,
   refresh, releaseHold, rematch, somethingLeft, startDrag, TURN_WARNING, useBattle,
 } from '../store/battle';
 import { Avatar } from './Avatar';
@@ -167,7 +167,12 @@ export function Battle({ stage }: { stage: Stage }) {
 
   // fingers and mice read cards differently
   useEffect(() => {
-    const on = (e: PointerEvent) => useBattle.setState({ touch: e.pointerType !== 'mouse' });
+    const on = (e: PointerEvent) => {
+      useBattle.setState({ touch: e.pointerType !== 'mouse' });
+      // clicking away puts a clicked card down (the board sorts out its own clicks)
+      const kept = (e.target as Element).closest?.('.slot, .zoom, .history, .held-veil, canvas');
+      if (!kept && useBattle.getState().pinned) useBattle.setState({ pinned: null });
+    };
     window.addEventListener('pointerdown', on, true);
     return () => {
       window.removeEventListener('pointerdown', on, true);
@@ -283,7 +288,6 @@ export function Battle({ stage }: { stage: Stage }) {
 
       {!duel && !over && <ActionMenu stage={stage} />}
       {!duel && <ForecastPanel />}
-      <UnitWindow />
       {duel && <DuelHud />}
 
       {banner && !over && (
@@ -827,62 +831,6 @@ function ForecastPanel() {
 }
 
 const KINDS = { king: 'King', unit: 'Unit', structure: 'Structure', item: 'Item' };
-
-/** The card on the board you are looking at, in brief: who it is, its health and its numbers. */
-function UnitWindow() {
-  const { shown, ctx, selection, tracked, hoverCard, pinned, busy, duel, drag, forecast, touch } = useBattle();
-  const uid = hoverCard?.uid ?? (selection?.kind === 'unit' ? selection.uid : selection ? undefined : (tracked ?? undefined));
-  if (busy || duel || drag || forecast || !shown || uid === undefined || pinned?.full) return null;
-  const unit = unitById(shown, uid);
-  if (!unit || unit.life <= 0) return null;
-  const card = cardOf(ctx, unit);
-  const max = maxLife(ctx, unit);
-  const statuses = statusesOf(ctx, unit);
-  const resting = unit.owner === 0 && shown.active === 0 && shown.phase === 'play' && !canAct(ctx, unit);
-  const numbers = [
-    ['Atk', stat(ctx, shown, unit, 'strength'), card.strength],
-    ['Mov', stat(ctx, shown, unit, 'speed'), card.speed],
-    ['Rng', stat(ctx, shown, unit, 'reach'), card.reach],
-  ] as const;
-  return (
-    <aside className={`unit-window ${unit.owner === 0 ? 'ally' : 'foe'}`} key={unit.uid}>
-      <Avatar card={card} />
-      <div className="about">
-        <h3>{card.name}</h3>
-        <small>
-          {[KINDS[card.type], ...card.tags].join(' · ')}
-          {/* why no orders come up for this one */}
-          {resting && <em>Resting this turn</em>}
-          {statuses.map((d) => (
-            <em key={d.id} style={{ color: d.color }}>
-              {d.name}
-            </em>
-          ))}
-          {!touch && (
-            <button className="more" onClick={() => openCard({ cardId: unit.cardId, uid: unit.uid })}>
-              See card
-            </button>
-          )}
-        </small>
-        <div className="hp">
-          <span>HP</span>
-          <b>{unit.life}</b>
-          <i>/ {max}</i>
-          <LifeBar life={unit.life} max={Math.max(max, unit.life)} side={unit.owner} />
-        </div>
-      </div>
-      <dl>
-        {numbers.map(([label, value, base]) => (
-          <div key={label}>
-            <dt>{label}</dt>
-            <dd className={value > base ? 'up' : value < base ? 'down' : ''}>{value}</dd>
-          </div>
-        ))}
-      </dl>
-      {card.ability && <p>{card.ability.name}</p>}
-    </aside>
-  );
-}
 
 function DuelHud() {
   const duel = useBattle((s) => s.duel)!;

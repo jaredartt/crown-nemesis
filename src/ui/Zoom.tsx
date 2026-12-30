@@ -21,20 +21,23 @@ export function Zooms({ stage, wide }: { stage: Stage; wide: boolean }) {
   // on a phone the command list needs the room
   if (!wide && selection?.kind === 'unit' && selection.mode !== 'move') return null;
 
-  // a card on the board has its own little window; the large copy opens only when asked for
-  const large = (r: PreviewRef | null) => (r && (r.uid === undefined || r.full) ? r : null);
-  const pin = large(pinned);
-  const over = large(hoverCard);
-
-  if (wide && pin)
-    return (
-      <>
-        <Zoom key="pinned" of={pin} dock="right" stage={stage} wide />
-        {over && !same(over, pin) && <Zoom key="compare" of={over} dock="left" stage={stage} wide />}
-      </>
-    );
-  const ref = pin ?? over;
-  return ref ? <Zoom of={ref} stage={stage} wide={wide} /> : null;
+  if (wide) {
+    // a card you click stays on the right and the one you point at stands beside it, on the left, so the
+    // two can be compared; with nothing clicked, the one you point at takes the right. A line of the
+    // history pointed at still opens beside the list.
+    if (pinned)
+      return (
+        <>
+          <Zoom key="pinned" of={pinned} dock="right" stage={stage} wide />
+          {hoverCard && !same(hoverCard, pinned) && <Zoom key="compare" of={hoverCard} dock="left" stage={stage} wide passing />}
+        </>
+      );
+    if (!hoverCard) return null;
+    return hoverCard.entry === undefined ? <Zoom key="pointed" of={hoverCard} dock="right" stage={stage} wide passing /> : <Zoom of={hoverCard} stage={stage} wide />;
+  }
+  // a narrow window has no room to dock it: it floats by the card in the hand
+  const ref = pinned ?? hoverCard;
+  return ref && ref.uid === undefined ? <Zoom of={ref} stage={stage} wide={wide} /> : null;
 }
 
 /** Where the small card being described is on screen. */
@@ -66,7 +69,8 @@ function place(anchor: DOMRect, w: number, h: number, wide: boolean, onBoard: bo
   return [right + w <= vw - edge ? right : clampX(anchor.left - gap - w), clampY(anchor.top + anchor.height / 2 - h / 2)];
 }
 
-function Zoom({ of, dock, stage, wide, held }: { of: PreviewRef; dock?: 'left' | 'right'; stage: Stage; wide: boolean; held?: boolean }) {
+/** `passing`: shown only while pointed at, so it never gets in the pointer's way. */
+function Zoom({ of, dock, stage, wide, held, passing }: { of: PreviewRef; dock?: 'left' | 'right'; stage: Stage; wide: boolean; held?: boolean; passing?: boolean }) {
   const { shown, ctx, busy, history } = useBattle();
   const box = useRef<HTMLElement>(null);
   const card = ctx.lib[of.cardId];
@@ -105,7 +109,7 @@ function Zoom({ of, dock, stage, wide, held }: { of: PreviewRef; dock?: 'left' |
   const large = (
     <aside
       ref={box}
-      className={`zoom ${held ? 'held' : dock ? `resting ${dock}` : 'float'} ${unit ? 'on-board' : ''}`}
+      className={`zoom ${held ? 'held' : dock ? `resting ${dock}` : 'float'} ${unit ? 'on-board' : ''} ${passing ? 'passing' : ''}`}
       // tapping it on a phone puts it away
       onClick={wide || held ? undefined : dismissZoom}
     >

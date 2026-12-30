@@ -117,7 +117,11 @@ svg { width: 1.1em; height: 1.1em; flex: none; }
   .menu .title, .menu .front { position: static; }
 }
 /* sits right above the buttons, always on one line, as far right as it needs */
-.menu .tip { display: flex; align-items: flex-end; min-height: 1.45em; white-space: nowrap; line-height: 1.45; opacity: 0.9; text-shadow: 0 1px 6px rgba(14, 10, 24, 0.9); }
+.menu .tip { display: flex; align-items: flex-end; min-height: 1.45em; white-space: nowrap; line-height: 1.45; opacity: 0; text-shadow: 0 1px 6px rgba(14, 10, 24, 0.9); transition: opacity 0.45s ease-out; }
+/* a phrase fades in from nothing, and away when left; the one before a new one is gone at once */
+.menu .tip.on { opacity: 0.9; transition: none; }
+.menu .tip span { animation: tip-in 0.45s ease-out backwards; }
+@keyframes tip-in { from { opacity: 0; } }
 .menu nav { display: flex; flex-direction: column; gap: 9px; }
 .menu nav .btn { min-width: 0; width: 100%; height: var(--row); padding-block: 0; }
 /* the whole row slides in, button and rhomboid together, so that pointing at it on the way in still eases */
@@ -183,11 +187,11 @@ svg { width: 1.1em; height: 1.1em; flex: none; }
 .me-card small.lv > span.of { opacity: 0.6; }
 
 /* ───────── pointing at a button of the menu pushes it aside, and a rhomboid grows where it was */
-.push { position: relative; display: block; --grow: 16px; }
-.push > .btn, .push > .me-card { transition: transform 0.35s var(--ease), opacity 0.25s; }
+.push { position: relative; display: block; --grow: 16px; --glide: 0.55s cubic-bezier(0.33, 1, 0.68, 1); }
+.push > .btn, .push > .me-card { transition: transform var(--glide), opacity 0.25s; }
 .menu .push > .btn:hover:not(:disabled), .menu .push > .me-card:hover { transform: none; filter: none; }
 .menu .push > .btn:active:not(:disabled), .menu .push > .me-card:active { scale: 0.97; }
-.push::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: var(--rhomb-x); background: var(--tone); clip-path: polygon(var(--rhomb-x) 0, 100% 0, calc(100% - var(--rhomb-x)) 100%, 0 100%); transition: width 0.35s var(--ease); cursor: pointer; }
+.push::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: var(--rhomb-x); background: var(--tone); clip-path: polygon(var(--rhomb-x) 0, 100% 0, calc(100% - var(--rhomb-x)) 100%, 0 100%); transition: width var(--glide); cursor: pointer; }
 .push { --rhomb-x: 15px; }
 .push.me-push { --rhomb-x: 18px; }
 .push.red { --tone: var(--red); }
@@ -208,7 +212,7 @@ svg { width: 1.1em; height: 1.1em; flex: none; }
 .corner .push:hover::after { content: ''; position: absolute; left: var(--rhomb-x); right: var(--rhomb-x); bottom: 0; height: 20px; pointer-events: auto; }
 /* the small ones go up along their own slant, and the rhomboid grows from beneath them */
 .corner .push { --rhomb-x: 15px; --lift: 14px; --lean: calc(15px * 14 / 46); }
-.corner .push::before { top: auto; width: auto; height: 9px; clip-path: polygon(3px 0, 100% 0, calc(100% - 3px) 100%, 0 100%); right: var(--rhomb-x); transform: scaleY(0); transform-origin: bottom; transition: transform 0.35s var(--ease); }
+.corner .push::before { top: auto; width: auto; height: 9px; clip-path: polygon(3px 0, 100% 0, calc(100% - 3px) 100%, 0 100%); right: var(--rhomb-x); transform: scaleY(0); transform-origin: bottom; transition: transform var(--glide); }
 @media (hover: hover) {
   .corner .push:hover::before, .corner .push:has(> :focus-visible)::before { width: auto; transform: scaleY(1); }
   .menu .corner .push:hover > .btn, .menu .corner .push:hover > .btn:hover, .menu .corner .push > .btn:focus-visible { transform: translate(var(--lean), calc(-1 * var(--lift))); }
@@ -379,6 +383,7 @@ button.key { font-weight: 500; padding: 0 0.3em; background: color-mix(in srgb, 
 .held-veil { position: fixed; inset: 0; z-index: 12; display: grid; place-items: center; background: rgba(8, 5, 16, 0.55); pointer-events: auto; touch-action: none; animation: fade 0.18s var(--ease); }
 .zoom.held { position: static; pointer-events: auto; }
 .zoom.resting.right { right: 16px; }
+.zoom.resting.passing { pointer-events: none; }
 .zoom.resting.left { left: 112px; }
 .zoom > div { animation: zoom-in 0.3s var(--ease), hover-float 3.4s ease-in-out 0.3s infinite alternate; }
 .zoom .card { box-shadow: 0 22px 48px rgba(8, 5, 16, 0.6); }
@@ -549,8 +554,8 @@ button.key { font-weight: 500; padding: 0 0.3em; background: color-mix(in srgb, 
 }
 @keyframes forecast-in { from { opacity: 0; translate: 22px 0; } }
 .fore-who { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: 8px; row-gap: 6px; padding: 9px 10px 10px; }
-.fore-who.ally, .unit-window.ally { background: linear-gradient(135deg, #2c52c8, #1d2a63); }
-.fore-who.foe, .unit-window.foe { background: linear-gradient(225deg, #b83350, #571c35); }
+.fore-who.ally { background: linear-gradient(135deg, #2c52c8, #1d2a63); }
+.fore-who.foe { background: linear-gradient(225deg, #b83350, #571c35); }
 .fore-who .avatar, .fore-who .rock { width: 34px; height: 34px; grid-row: span 2; }
 .fore-who .rock { background: #8e8a99; clip-path: polygon(50% 8%, 92% 45%, 76% 92%, 20% 88%, 6% 48%); }
 .fore-who strong { font-family: var(--title); font-weight: 500; font-size: 0.86rem; line-height: 1.15; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -570,28 +575,6 @@ button.key { font-weight: 500; padding: 0 0.3em; background: color-mix(in srgb, 
 .forecast td b.down { color: #ffd874; }
 .forecast p { grid-column: 1 / -1; padding: 5px 8px; font-size: 0.66rem; text-align: center; color: var(--mute); }
 
-/* the card you are looking at, in brief */
-.unit-window {
-  position: absolute; right: 14px; top: calc(var(--top-h) + 14px); width: 260px; z-index: 5; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 10px; padding: 10px 12px;
-  box-shadow: 0 14px 32px rgba(6, 3, 12, 0.45); animation: forecast-in 0.25s var(--ease);
-}
-.unit-window > .avatar { width: 56px; height: 56px; }
-.unit-window h3 { font-size: 0.95rem; line-height: 1.15; }
-.unit-window small { display: flex; flex-wrap: wrap; gap: 0 7px; font-size: 0.66rem; opacity: 0.85; }
-.unit-window small em { font-style: normal; filter: brightness(1.5); }
-.unit-window .hp { display: flex; align-items: baseline; gap: 5px; margin-top: 2px; }
-.unit-window .hp span { font-size: 0.62rem; letter-spacing: 0.12em; color: #ffd874; }
-.unit-window .hp b { font-weight: 400; font-size: 1.15rem; line-height: 1; }
-.unit-window .hp i { font-style: normal; font-size: 0.72rem; opacity: 0.65; }
-.unit-window .hp .lifebar { flex: 1; align-self: center; height: 8px; margin-left: 4px; }
-.unit-window dl { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; }
-.unit-window dl div { display: flex; justify-content: space-between; align-items: baseline; padding: 3px 8px; background: rgba(10, 6, 20, 0.38); }
-.unit-window dt { font-size: 0.62rem; letter-spacing: 0.12em; text-transform: uppercase; opacity: 0.7; }
-.unit-window dd { font-size: 0.95rem; }
-.unit-window dd.up { color: #7ff0b4; }
-.unit-window dd.down { color: #ffb0bc; }
-.unit-window p { grid-column: 1 / -1; font-size: 0.72rem; opacity: 0.85; }
-.unit-window .more { padding: 1px 10px; font-size: inherit; color: var(--white); background: rgba(255, 255, 255, 0.16); clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%); }
 
 .duel { position: absolute; left: 0; right: 0; bottom: 8%; display: flex; justify-content: center; gap: 4px; padding: 0 12px; animation: duel-in 0.45s var(--ease); z-index: 6; }
 @keyframes duel-in { from { opacity: 0; translate: 0 30px; } }
@@ -1003,12 +986,6 @@ ul { list-style: none; }
   .forecast td { font-size: 0.98rem; }
   .fore-who { padding: 7px 8px 8px; }
   /* a strip under the top bar, over the log */
-  .unit-window { left: 8px; right: 8px; top: calc(var(--top-h) + 4px); width: auto; grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; padding: 7px 8px; }
-  .unit-window > .avatar { width: 44px; height: 44px; align-self: center; }
-  .unit-window h3 { font-size: 0.84rem; }
-  .unit-window dl { grid-column: auto; grid-template-columns: repeat(3, 34px); align-self: center; }
-  .unit-window dl div { flex-direction: column; align-items: center; padding: 3px 0; }
-  .unit-window p { display: none; }
   .action-menu .list { min-width: 138px; max-width: 176px; }
   .action-menu button { gap: 8px; padding: 0.8em 0.9em; font-size: 0.8rem; }
   .action-menu p { font-size: 0.7rem; padding: 8px 10px; }
@@ -1135,7 +1112,7 @@ ul { list-style: none; }
 @keyframes unroll { from { transform: scaleY(0); opacity: 0; } }
 /* the log and the card window step down with it on a phone */
 /* and what hangs below the top bar makes room for it */
-.battle:has(.turn-clock) .history, .battle:has(.turn-clock) .unit-window { margin-top: 22px; }
+.battle:has(.turn-clock) .history { margin-top: 22px; }
 .turn-clock > div { width: min(520px, 70vw); height: 7px; background: rgba(255, 255, 255, 0.18); transform: skewX(-30deg); }
 .turn-clock i { display: block; height: 100%; background: var(--blue); transition: width 0.1s linear; }
 .turn-clock b { min-width: 2ch; text-align: right; font-weight: 400; font-size: 0.85rem; }
@@ -1276,7 +1253,7 @@ ul { list-style: none; }
   .coach::before { left: -8px; top: 22px; translate: none; width: 9px; height: 18px; clip-path: polygon(0 50%, 100% 0, 100% 100%); }
   .guide.right .coach::before { left: auto; right: -8px; clip-path: polygon(100% 50%, 0 0, 0 100%); }
   .coach p { font-size: 0.84rem; line-height: 1.38; }
-  .battle:has(.guide) .history, .battle:has(.guide) .unit-window { visibility: hidden; }
+  .battle:has(.guide) .history { visibility: hidden; }
 }
 @keyframes beckon { 50% { box-shadow: 0 0 26px 10px rgba(255, 216, 116, 0.75); } }
 .hand .slot.coach-card .card, .teach-swap .tray .swap, .teach-ability .action-menu .o-ability, .teach-defend .action-menu .o-defend { animation: beckon 1.3s ease-in-out infinite; }
@@ -1500,7 +1477,7 @@ ul { list-style: none; }
 }
 
 /* once it is decided, the hand and the turn's buttons make way for the result's */
-.battle.ended .dock .hand, .battle.ended .dock .tray, .battle.ended .status, .battle.ended .zoom-buttons, .battle.ended .unit-window { visibility: hidden; }
+.battle.ended .dock .hand, .battle.ended .dock .tray, .battle.ended .status, .battle.ended .zoom-buttons { visibility: hidden; }
 /* on a narrow screen the log lies under the top bar: put away with the rest */
 @media (max-width: 899px) { .battle.ended .history { visibility: hidden; } }
 
@@ -1546,7 +1523,6 @@ body:has(.menu) .now-playing.toast { right: clamp(20px, 5.5vw, 96px); bottom: au
   .battle .hand { margin-bottom: -44px; padding-bottom: 0; }
   .battle .tray { position: relative; z-index: 1; padding-block: 4px max(4px, env(safe-area-inset-bottom)); }
   .battle .dock .coins { font-size: 1.1rem; }
-  .battle .unit-window { right: auto; width: 272px; }
   .battle .history { left: max(8px, env(safe-area-inset-left)); translate: none; top: auto; bottom: calc(var(--dock-h) + 8px); }
   .battle .status { left: auto; right: max(8px, env(safe-area-inset-right)); width: 220px; top: calc(var(--top-h) + 6px); bottom: auto; }
   .battle .aim p { max-width: 220px; }
@@ -1558,7 +1534,6 @@ body:has(.menu) .now-playing.toast { right: clamp(20px, 5.5vw, 96px); bottom: au
    standing in for the card's strip while a target is chosen. */
 @media (min-width: 600px) and (max-width: 899px) and (orientation: portrait) {
   .battle .status { top: calc(var(--top-h) + 4px); flex-direction: row; justify-content: center; }
-  .battle:has(.aim) .unit-window { visibility: hidden; }
   .battle:has(.action-menu) .hint { display: none; }
 }
 .pill.kingdom { display: inline-flex; align-items: center; gap: 6px; background: var(--kingdom); opacity: 0.55; }

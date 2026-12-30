@@ -10,6 +10,15 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.72',
+    date: '2026-12-30',
+    notes: [
+      'New menu colours: Kingdoms green, Shop purple, Social blue, Watch yellow, your profile blue and the small buttons purple.',
+      'Buttons move a little slower and more gently when you point at them and away.',
+      'The phrases fade in and out, and Back has one too.',
+    ],
+  },
+  {
     version: '0.71',
     date: '2026-12-30',
     notes: ['The first soft blur is back: everything around the board, small islands too, goes softer the further it is.'],
