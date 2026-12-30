@@ -16,8 +16,16 @@ const LEVEL: Record<Sfx, number> = {
   magic: 0.55, heal: 0.55, status: 0.5, coins: 0.6, death: 0.9, turn: 0.45, tick: 0.6, win: 0.95, lose: 0.95,
 };
 
-type Track = Playlist | 'victory' | 'defeat';
-const TRACKS: Track[] = [...PLAYLISTS, 'victory', 'defeat'];
+type Track = Playlist | 'victory' | 'defeat' | 'training';
+const TRACKS: Track[] = [...PLAYLISTS, 'victory', 'defeat', 'training'];
+/** The training battle always sounds the same, whatever the battle list is on. */
+const TRAINING = { file: 'sauropod.mp3', gain: 0.62 };
+let training = false;
+export function setTraining(on: boolean) {
+  if (on === training) return;
+  training = on;
+  mix();
+}
 const isList = (track: Track): track is Playlist => (PLAYLISTS as readonly Track[]).includes(track);
 const MUSIC_LEVEL = 0.55; // music sits under the effects even with both sliders full
 /** A song of a list swells in, and dies away before the next begins, in seconds. */
@@ -87,7 +95,7 @@ export function hush(on: boolean) {
 }
 
 /** The menu, the battle and the shop each have a list to choose from; the two endings have one song each. */
-const fileOf = (track: Track) => urlOf(isList(track) ? (songOf(track)?.file ?? '') : `${track}.mp3`);
+const fileOf = (track: Track) => urlOf(isList(track) ? (songOf(track)?.file ?? '') : track === 'training' ? TRAINING.file : `${track}.mp3`);
 
 function play(track: Track) {
   const slot = music[track];
@@ -172,7 +180,7 @@ export function setEnding(next: typeof ending) {
 function mix(quick = false) {
   if (!ac) return;
   const { screen, volumes } = useApp.getState();
-  const current: Track | null = screen === 'battle' ? (ending ? (ringing ? null : ending) : 'battle') : screen === 'shop' && SONGS.shop.length ? 'shop' : 'menu';
+  const current: Track | null = screen === 'battle' ? (ending ? (ringing ? null : ending) : training ? 'training' : 'battle') : screen === 'shop' && SONGS.shop.length ? 'shop' : 'menu';
   const curve = (v: number) => v * v; // ears hear loudness roughly this way
   effects.gain.value = curve(volumes.sfx);
   // the two endings are fetched as a match begins, so there is no wait when the king falls
@@ -180,7 +188,7 @@ function mix(quick = false) {
   for (const track of TRACKS) {
     const slot = music[track];
     const wanted = track === current && screen !== 'loading';
-    const own = isList(track) ? (songOf(track)?.gain ?? 1) : 1;
+    const own = isList(track) ? (songOf(track)?.gain ?? 1) : track === 'training' ? TRAINING.gain : 1;
     slot.level = wanted ? curve(resumes(track) ? volumes.menu : volumes.battle) * MUSIC_LEVEL * own : 0;
     // an ending takes its time coming in, and the battle its time going out
     const slow = quick && slot.source ? 0.05 : !!ending && screen === 'battle' ? 0.9 : ease(track);

@@ -34,6 +34,9 @@ interface Env extends ProviderIds {
 }
 
 const TURN_MS = 75_000; // the client gives 60 s; the rest covers animations and slow networks
+const PLACE_MS = 30_000; // the client gives 15 s to put a king down, after the opening ceremony
+const PLACE_MIN = 14_000; // no sooner than this is a client believed about it
+const IDLE_MS = 60_000; // a turn ended this late with nothing done in it was left to run out
 const AWAY_MS = 45_000; // how long a player may be disconnected
 const NAME = /^[A-Za-z0-9_]{3,16}$/;
 const SEEKING_EVERY = 10 * 60_000; // how often the same match link is announced
@@ -162,6 +165,9 @@ interface Match {
   casual?: boolean; // informal: it pays as usual but moves no MMR and counts towards no rank
   again?: boolean; // the one rematch a computer allows
   deadline: number;
+  since?: number; // when the turn now running began
+  acted?: boolean; // whether anything has been done in it
+  idle?: [number, number]; // turns in a row each has let run out untouched
   away: [number, number]; // when each player vanished, 0 while connected
   offer?: { side: Side; turn: number; open: boolean }; // the last draw asked for
 }
@@ -660,6 +666,14 @@ export class Hub extends DurableObject<Env> {
       return this.draw(ws, match, seat.side, msg.accept === true);
     }
 
+    if (msg.t === 'idle') {
+      const match = this.match(String(msg.match));
+      if (!match || seat.match !== match.id || seat.side === undefined) return;
+      const game = this.game(match);
+      if (game.phase === 'placeKing' && toPlay(game) === seat.side && Date.now() - (match.since ?? 0) >= PLACE_MIN) return this.cancel(match, seat.side);
+      return;
+    }
+
     if (msg.t === 'action' || msg.t === 'resign') {
       const match = this.match(String(msg.match));
       if (!match || seat.match !== match.id || seat.side === undefined) return this.send(ws, { t: 'error', code: 'gone', message: 'That match has ended.' });
@@ -834,7 +848,8 @@ export class Hub extends DurableObject<Env> {
       again: setup.again,
       chat: [],
       setup: { ...setup, friendly, board: { width, height, obstacles }, match: id, seed: crypto.getRandomValues(new Uint32Array(1))[0] & 0x7fffffff, actions: [] },
-      deadline: Date.now() + TURN_MS,
+      deadline: Date.now() + PLACE_MS,
+      since: Date.now(),
       away: [0, 0],
     };
     this.wake(match, 2500);
@@ -920,14 +935,30 @@ export class Hub extends DurableObject<Env> {
     m.setup.actions.push(action);
     this.games.set(m.id, next);
     this.keep(m.id, n, { action, events: step.events, state: recorded(next) } satisfies Frame);
+    // a turn let run out with nothing done in it is counted; two in a row lose the match
+    let asleep = false;
+    if (game.phase === 'play') {
+      if (action.type !== 'endTurn') m.acted = true;
+      else {
+        const idle = (m.idle ??= [0, 0]);
+        const nothing = !m.acted && m.bot?.side !== game.active && Date.now() - (m.since ?? Date.now()) >= IDLE_MS;
+        idle[game.active] = nothing ? idle[game.active] + 1 : 0;
+        asleep = idle[game.active] >= 2;
+      }
+    }
     // a new turn, or a choice now being waited for, gets the full time
     if (next.active !== game.active || next.phase !== game.phase || !!next.pending !== !!game.pending) {
-      m.deadline = Date.now() + TURN_MS;
+      m.deadline = Date.now() + (next.phase === 'placeKing' ? PLACE_MS : TURN_MS);
+      if (next.active !== game.active || next.phase !== game.phase) {
+        m.since = Date.now();
+        m.acted = false;
+      }
       this.wake(m, pace(step.events) + 1000);
     }
     this.save(m);
     for (const ws of this.sockets((s) => s.match === m.id)) if (ws !== from) this.send(ws, { t: 'action', match: m.id, n, action });
     if (next.phase === 'over') this.finish(m, next.winner, next.byLimit ? 'limit' : 'king');
+    else if (asleep) this.finish(m, game.active === 0 ? 1 : 0, 'timeout');
     else {
       if (next.turn !== game.turn) this.publish();
       void this.schedule();
@@ -958,6 +989,19 @@ export class Hub extends DurableObject<Env> {
     m.offer = { side, turn: game.turn, open: true };
     this.save(m);
     for (const other of seats(side === 0 ? 1 : 0)) this.send(other, { t: 'draw', match: m.id, state: 'offered' });
+  }
+
+  /** A king was never put down: no match was played. In Ranked whoever did not move loses 1 MMR. */
+  private cancel(m: Match, idle: Side) {
+    const rows = m.players.map((k) => this.player(k));
+    const mmr = [...(m.setup.mmr ?? [0, 0])] as [number, number];
+    const r = rows[idle];
+    if (r && !m.friendly && !m.casual) {
+      const mu = r.mu - 1 / 20;
+      this.ctx.storage.sql.exec('UPDATE players SET mu = ? WHERE key = ?', mu, r.key);
+      mmr[idle] = mmrOf(mu);
+    }
+    this.close(m, null, 'cancelled', mmr, []);
   }
 
   private finish(m: Match, winner: Side | null, reason: OverReason) {
@@ -1351,7 +1395,11 @@ export class Hub extends DurableObject<Env> {
       }
       if (now < m.deadline) continue;
       const game = this.game(m);
-      const action: Action = game.phase === 'placeKing' ? { type: 'placeKing', x: Math.floor(rulesOf(m).rules.width / 2) } : { type: 'endTurn' };
+      if (game.phase === 'placeKing') {
+        this.cancel(m, toPlay(game));
+        continue;
+      }
+      const action: Action = { type: 'endTurn' };
       if (!this.play(m, action)) this.finish(m, game.active === 0 ? 1 : 0, 'timeout');
     }
     await this.schedule();

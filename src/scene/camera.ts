@@ -30,6 +30,7 @@ export interface Insets {
 export class CameraRig {
   camera = new THREE.PerspectiveCamera(34, 1, 0.1, 500);
   mode: 'menu' | 'battle' = 'menu';
+  pull = 1; // above 1 the view stands a little further back
   insets: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
   frozen = false;
   /** How far back the match camera sits: 1 on your turn, a little more while the enemy plays. */
@@ -308,7 +309,7 @@ export class CameraRig {
       target.set(0, 0.2, 0);
     }
     // a slow glide out for the enemy's turn and back in for yours
-    this.eased += (this.distance - this.eased) * (1 - Math.exp(-dt * 1.6));
+    this.eased += (this.distance * this.pull - this.eased) * (1 - Math.exp(-dt * 1.6));
     if (this.mode === 'battle') {
       const close = this.close;
       goal.sub(target).multiplyScalar(this.eased / Math.max(this.zoom, close?.zoom ?? 0)).add(target);

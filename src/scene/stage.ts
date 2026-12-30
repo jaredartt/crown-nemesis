@@ -561,6 +561,11 @@ export class Stage {
     this.board.visible = true;
   }
 
+  /** A match just decided: the view draws back a little. */
+  setOver(over: boolean) {
+    this.rig.pull = over ? 1.12 : 1;
+  }
+
   setInsets(insets: Insets) {
     this.rig.setInsets(insets);
   }

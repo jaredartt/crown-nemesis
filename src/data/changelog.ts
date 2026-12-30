@@ -10,6 +10,20 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.73',
+    date: '2026-12-30',
+    notes: [
+      'The battle view stands a little further out: the banners and cards being played never go behind the top bar.',
+      'On a computer the card you point at shows large on the right. With one clicked, the next one stands on the left to compare. Click anywhere else to put it away.',
+      'The small card window is gone.',
+      'After a few seconds your king tells you where to put it.',
+      'You have 15 seconds to place your king, or the match is cancelled (1 MMR for whoever did not). Let two turns in a row run out without doing anything and you lose; you are warned on the second.',
+      'The view draws back a little when a match ends.',
+      'Training now plays Sauropod Spotting.',
+      'The two sketched queens are a little darker, so their cards read better.',
+    ],
+  },
+  {
     version: '0.72',
     date: '2026-12-30',
     notes: [

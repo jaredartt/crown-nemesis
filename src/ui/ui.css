@@ -1541,3 +1541,23 @@ body:has(.menu) .now-playing.toast { right: clamp(20px, 5.5vw, 96px); bottom: au
 .pill.kingdom img { width: 16px; height: 16px; }
 .songs .song-row { justify-content: space-between; gap: 12px; flex-wrap: nowrap; }
 .songs .block > div { display: flex; flex-direction: column; gap: 10px; }
+
+/* what your king says when left waiting: a bubble over it, its tail on the card */
+.king-says { position: absolute; bottom: calc(100% + 12px); left: 50%; translate: -50% 0; z-index: 3; width: max-content; max-width: 210px; padding: 9px 15px; border-radius: 14px; background: var(--white); color: #1a1730; font-size: 0.82rem; line-height: 1.3; text-align: center; pointer-events: none; box-shadow: 0 6px 18px rgba(12, 8, 30, 0.28); animation: king-says 0.45s cubic-bezier(0.33, 1, 0.68, 1) both; }
+.king-says::after { content: ''; position: absolute; top: 100%; left: 50%; translate: -50% 0; border: 9px solid transparent; border-top-color: var(--white); border-bottom: 0; }
+.hand .slot.king { position: relative; }
+.slot.king:active .king-says { display: none; }
+@keyframes king-says { from { opacity: 0; transform: translateY(6px); } }
+
+/* left a turn to run out: said under the pause button until something is done */
+.idle-warning { position: absolute; z-index: 8; top: calc(var(--top-h) + 10px); left: 50%; translate: -50% 0; display: flex; flex-direction: column; align-items: center; gap: 2px; width: max-content; max-width: calc(100vw - 24px); padding: 10px 22px 11px; background: var(--white); color: var(--ink); border-radius: 6px; box-shadow: 0 12px 26px rgba(8, 5, 16, 0.4); text-align: center; pointer-events: none; animation: idle-warning 0.4s var(--ease) both; }
+.idle-warning b { font-family: var(--title); font-weight: 500; font-size: 1.15rem; }
+.idle-warning small { font-size: 0.76rem; color: #c9314d; }
+.battle:has(.turn-clock) .idle-warning { margin-top: 22px; }
+.battle:has(.idle-warning) .turns-left { margin-top: 66px; }
+@keyframes idle-warning { from { opacity: 0; transform: translateY(-10px); } }
+/* a phone held sideways has no room above the card: the bubble stands beside it */
+@media (orientation: landscape) and (max-height: 500px) {
+  .king-says { bottom: auto; top: 6px; left: calc(100% + 12px); translate: none; max-width: 180px; padding: 7px 12px; font-size: 0.74rem; }
+  .king-says::after { top: 12px; left: auto; right: 100%; translate: none; border: 8px solid transparent; border-right-color: var(--white); border-left: 0; }
+}

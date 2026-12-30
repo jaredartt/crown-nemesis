@@ -32,7 +32,7 @@ import { useApp } from '../store/app';
 import { useIntro } from '../store/intro';
 import {
   answerDraw, cancel, canSwap, chooseMenu, chooseMove, chosenEnough, clearPinned, clickHand, confirm, endDrag, endTurn, holdCard, hoverHand, keepThrown, leaveBattle, menuOptions, moveDrag, pause, placeGhost, pressSwap,
-  refresh, releaseHold, rematch, somethingLeft, startDrag, TURN_WARNING, useBattle,
+  refresh, releaseHold, rematch, somethingLeft, startDrag, PLACE_WARNING, TURN_WARNING, useBattle,
 } from '../store/battle';
 import { Avatar } from './Avatar';
 import { Art, CardFace } from './CardFace';
@@ -129,7 +129,7 @@ function useCardDrag() {
 }
 
 export function Battle({ stage }: { stage: Stage }) {
-  const { state, shown, ctx, busy, selection, banner, duel, swapping, clock, drag, online, coach, replay, paused, offer } = useBattle();
+  const { state, shown, ctx, busy, selection, banner, duel, swapping, clock, drag, online, coach, replay, paused, offer, pinned, idle } = useBattle();
   const { duels, danger } = useApp();
   const unread = useUnread();
   const lesson = coach ? LESSONS[coach.step] : null;
@@ -195,18 +195,25 @@ export function Battle({ stage }: { stage: Stage }) {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
+  // your king has waited a few seconds to be put down: it says how
+  const placing = !!state && online?.side !== null && state.phase === 'placeKing' && state.active === 0;
+  const [waited, setWaited] = useState(false);
+  useEffect(() => {
+    if (!placing || busy || presenting) return void setWaited(false);
+    const timer = setTimeout(() => setWaited(true), 4000);
+    return () => clearTimeout(timer);
+  }, [placing, busy, presenting]);
+
   if (!state || !shown) return null;
   const me = state.players[0];
   const watching = online?.side === null;
   const myTurn = !watching && state.phase === 'play' && state.active === 0 && !busy;
   const over = shown.phase === 'over';
   const selectedCard = selection?.kind === 'hand' ? ctx.lib[selection.cardId] : null;
-  const placing = !watching && state.phase === 'placeKing' && state.active === 0;
 
   let hint = '';
   if (watching) hint = '';
   else if (online && state.phase === 'placeKing' && !placing) hint = 'Waiting for your rival';
-  else if (placing) hint = 'Drag your king onto your front row';
   else if (drag?.swap) hint = 'Let go to swap';
   else if (swapping) hint = 'Pick a card to swap';
   else if (selectedCard && selectedCard.cost > me.coins) hint = `${selectedCard.name} needs ${selectedCard.cost} fragments`;
@@ -238,7 +245,7 @@ export function Battle({ stage }: { stage: Stage }) {
         {clock !== null && !over && (
           <div className={`turn-clock ${clock <= 5 ? 'urgent' : ''}`} role="timer" aria-label="Time left in your turn">
             <div>
-              <i style={{ width: `${(clock / TURN_WARNING) * 100}%` }} />
+              <i style={{ width: `${(clock / (state.phase === 'placeKing' ? PLACE_WARNING : TURN_WARNING)) * 100}%` }} />
             </div>
             <b>{Math.ceil(clock)}</b>
           </div>
@@ -250,6 +257,13 @@ export function Battle({ stage }: { stage: Stage }) {
         <div key={turnsLeft} className="turns-left" role="status">
           <b>{turnsLeft === 1 ? 'Last turn' : `${turnsLeft} turns left`}</b>
           <small>Most cards alive wins</small>
+        </div>
+      )}
+      {/* a turn was left to run out: this one must not be */}
+      {idle > 0 && !over && !watching && state.phase === 'play' && state.active === 0 && (
+        <div className="idle-warning" role="alert">
+          <b>Are you still there?</b>
+          <small>Do nothing this turn and you lose the match</small>
         </div>
       )}
       {paused && <PauseMenu />}
@@ -318,6 +332,8 @@ export function Battle({ stage }: { stage: Stage }) {
               onPointerLeave={() => hoverHand(null)}
             >
               <CardFace card={ctx.lib[me.kingId]} ctx={ctx} />
+              {/* not while the king is being pressed, read or carried */}
+              {waited && !coach && !drag && pinned?.cardId !== me.kingId && <span className="king-says">Drag your king onto your front row</span>}
             </button>
           )}
           {state.phase !== 'placeKing' && me.hand.map((id) => {
@@ -399,7 +415,7 @@ function Change({ mmr, delta, bot }: { mmr: number; delta: number; bot: boolean 
   );
 }
 
-const ENDINGS = { resign: 'resigned', left: 'left the match', timeout: 'ran out of time', draw: 'agreed to a draw' };
+const ENDINGS = { resign: 'resigned', left: 'left the match', timeout: 'ran out of time', draw: 'agreed to a draw', cancelled: 'did not place a king' };
 
 /** Your fragments. When more come in, as they do at the start of your turn, the whole piece swells, a light
  *  crosses it and the number gained floats up, so it is not missed. */
@@ -428,7 +444,7 @@ function Wallet({ coins }: { coins: number }) {
 
 /** The end of a match, laid over the board as the last blow left it. */
 function Result() {
-  const { shown, online, coach, gaveUp, again } = useBattle();
+  const { shown, online, coach, gaveUp, timedOut, again } = useBattle();
   if (coach)
     return (
       <div className="result won">
@@ -450,10 +466,13 @@ function Result() {
   const drawn = winner === null;
   const won = winner === 0;
   const loser = online ? online.names[won ? 1 : 0] : '';
-  const reason = online?.ended?.reason ?? (gaveUp ? 'resign' : 'king');
-  const title = drawn ? 'Draw' : watching ? `${online!.names[winner]} wins` : won ? 'Victory' : 'Defeat';
+  const reason = online?.ended?.reason ?? timedOut ?? (gaveUp ? 'resign' : 'king');
+  const title = reason === 'cancelled' ? 'Match cancelled' : drawn ? 'Draw' : watching ? `${online!.names[winner]} wins` : won ? 'Victory' : 'Defeat';
   let line = won ? 'The enemy king has fallen.' : 'Your king has fallen.';
-  if (shown!.byLimit) {
+  if (reason === 'cancelled') {
+    // it was the turn of whoever never moved
+    line = watching ? 'A king was never placed.' : shown!.active === 0 ? 'You did not place your king in time.' : 'Your rival did not place a king in time.';
+  } else if (shown!.byLimit) {
     const more = drawn ? 'Both sides kept as many cards.' : watching ? `${online!.names[winner]} kept more cards.` : won ? 'You kept more cards.' : 'Your rival kept more cards.';
     line = `The turns ran out. ${more}`;
   } else if (drawn) line = 'Both sides agreed to a draw.';

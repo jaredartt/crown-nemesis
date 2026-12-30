@@ -3,7 +3,7 @@ import { create } from 'zustand';
 import type { Gain } from '../net/season';
 import { LESSONS, TUTORIAL_CTX, tutorialStart } from './tutorial';
 import { LIFE_PER_TILE, tilesOf } from '../engine/obstacles';
-import { setEnding, sfx } from '../audio/audio';
+import { setEnding, setTraining, sfx } from '../audio/audio';
 import { nextMove } from '../bot/client';
 import { weightsOf } from '../data/botWeights';
 import { botTakesDraw, randomDeck } from '../engine/ai';
@@ -135,6 +135,8 @@ interface BattleState {
   offer: 'mine' | 'theirs' | null; // a draw waiting for an answer
   offered: number; // the turn you last asked for one
   gaveUp: boolean; // you forfeited a match against the computer
+  timedOut: OverReason | null; // how the clock ended a match against the computer
+  idle: number; // your turns in a row that ran out with nothing done
   again: boolean; // this is the rematch a computer allows, so there is no other
 }
 
@@ -167,6 +169,8 @@ const initial = (): BattleState => ({
   offer: null,
   offered: -1,
   gaveUp: false,
+  timedOut: null,
+  idle: 0,
   again: false,
 });
 
@@ -181,6 +185,7 @@ let entryId = 0;
 
 useBattle.subscribe(({ shown, replay, online }) => {
   const decided = !replay && shown?.phase === 'over' && shown.winner !== null; // a draw has no jingle
+  stage?.setOver(!replay && shown?.phase === 'over');
   setEnding(decided ? (shown.winner === 0 || online?.side === null ? 'victory' : 'defeat') : null);
 });
 
@@ -722,12 +727,16 @@ async function runReplay() {
 
 const TURN_SECONDS = 60;
 export const TURN_WARNING = 15;
+const PLACE_SECONDS = 15; // to put your king down
+export const PLACE_WARNING = 5;
+let actedTurn = -1; // the last turn you did anything in
 let ticking: ReturnType<typeof setInterval> | undefined;
 
-/** One minute to think. It waits while things animate or the settings are open. */
+/** A minute to think, and much less to put your king down. It waits while things animate or the settings are open. */
 function startClock() {
   stopClock();
-  let turn = -1;
+  actedTurn = -1;
+  let turn = '';
   let left = TURN_SECONDS;
   let last = performance.now();
   ticking = setInterval(() => {
@@ -735,13 +744,14 @@ function startClock() {
     const { state, busy, clock, online } = get();
     const passed = online ? (now - last) / 1000 : Math.min(0.5, (now - last) / 1000); // a sleeping tab only pauses solo games
     last = now;
-    if (!state || state.phase !== 'play' || state.active !== 0) {
+    const placing = state?.phase === 'placeKing';
+    if (!state || (state.phase !== 'play' && !placing) || state.active !== 0 || watching()) {
       if (clock !== null) set({ clock: null });
       return;
     }
-    if (state.turn !== turn) {
-      turn = state.turn;
-      left = TURN_SECONDS;
+    if (`${state.phase}${state.turn}` !== turn) {
+      turn = `${state.phase}${state.turn}`;
+      left = placing ? PLACE_SECONDS : TURN_SECONDS;
       if (clock !== null) set({ clock: null });
     }
     const app = useApp.getState();
@@ -749,13 +759,37 @@ function startClock() {
     const before = left;
     left -= passed;
     if (left <= 0) {
+      left = Infinity; // once
       set({ clock: null });
-      endTurn();
-    } else if (left <= TURN_WARNING) {
+      timeUp();
+    } else if (left <= (placing ? PLACE_WARNING : TURN_WARNING)) {
       if (left <= 5 && Math.ceil(left) !== Math.ceil(before)) sfx('tick');
       set({ clock: Math.round(left * 10) / 10 });
     }
   }, 100);
+}
+
+/**
+ * The clock has run out. A king never put down cancels the match. A turn with nothing done in it passes,
+ * and a second one in a row loses; online the server is the judge of both.
+ */
+function timeUp() {
+  const { state, online, idle } = get();
+  if (!state) return;
+  if (state.phase === 'placeKing') {
+    if (online) return send({ t: 'idle', match: online.match });
+    set({ timedOut: 'cancelled' });
+    return conclude(null);
+  }
+  const nothing = actedTurn !== state.turn;
+  if (nothing && idle && !online) {
+    set({ timedOut: 'timeout' });
+    return conclude(1);
+  }
+  if (!myTurn()) return;
+  release();
+  set({ idle: nothing ? 1 : 0 });
+  void runAction([{ type: 'endTurn' }]);
 }
 
 function stopClock() {
@@ -796,6 +830,10 @@ function callPlacing(action: Action, state: GameState) {
 
 async function runAction(actions: Action[]) {
   if (get().coach) return coached(actions);
+  if (actions.some((a) => a.type !== 'endTurn')) {
+    actedTurn = get().state!.turn;
+    set({ idle: 0 });
+  }
   const mine = session;
   if (get().online) await inLane(async () => void (mine === session && (await perform(actions))));
   else {
@@ -1377,12 +1415,14 @@ export function clearPinned() {
 /** Leave a card you could throw right where it is. */
 export function keepThrown() {
   if (get().state?.pending?.side !== 0 || get().busy || watching()) return;
+  set({ idle: 0 });
   void runAction([{ type: 'endTurn' }]);
 }
 
 export function endTurn() {
   if (!myTurn()) return;
   release();
+  set({ idle: 0 });
   void runAction([{ type: 'endTurn' }]);
 }
 
@@ -1572,3 +1612,6 @@ export function refresh() {
   stage.setCursor(state && !busy ? (hover ?? aimed ?? commanded?.to ?? null) : null);
 }
 
+useBattle.subscribe((now, before) => {
+  if (!!now.coach !== !!before.coach) setTraining(!!now.coach);
+});

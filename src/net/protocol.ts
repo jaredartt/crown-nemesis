@@ -13,7 +13,7 @@ import type { PlayerCard, Profile, Relation, Social } from './social';
 /** Online matches are always played with the published cards, never with Workshop edits. */
 export const ONLINE_CTX: Ctx = { lib: DEFAULT_LIBRARY, rules: DEFAULT_RULES };
 
-const PROTOCOL = 10; // raise when the messages below change shape
+const PROTOCOL = 11; // raise when the messages below change shape
 
 /** Changes whenever a card, a rule or a message does, so two different builds never play each other. */
 export const CARDS_VERSION = (() => {
@@ -84,7 +84,8 @@ export interface MatchSetup {
   actions: Action[]; // empty for a new match, the story so far when joining late
 }
 
-export type OverReason = 'king' | 'resign' | 'left' | 'timeout' | 'draw' | 'limit'; // limit: the turns ran out
+// limit: the turns ran out; cancelled: a king was never put down
+export type OverReason = 'king' | 'resign' | 'left' | 'timeout' | 'draw' | 'limit' | 'cancelled';
 
 export const CHAT_MAX = 140; // characters in one message
 export const BIO_MAX = 160;
@@ -115,6 +116,7 @@ export type ClientMessage =
   | { t: 'wear'; title: string } // empty for none
   | { t: 'action'; match: string; n: number; action: Action }
   | { t: 'resign'; match: string }
+  | { t: 'idle'; match: string } // your time to put your king down ran out
   | { t: 'draw'; match: string; accept: boolean } // offer one, or answer theirs
   | { t: 'rematch'; match: string; deck: Deck; version: string } // the same two again, from the result screen
   | { t: 'chat'; match: string; text: string }
