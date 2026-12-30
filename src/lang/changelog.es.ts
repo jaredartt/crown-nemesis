@@ -1,5 +1,6 @@
 /** The update notes in Spanish, by version. A version missing here shows in English. */
 export const CHANGELOG_ES: Record<string, string[]> = {
+  '0.80': ['Una versión nueva nunca interrumpe una partida. En cuanto termina, hay que actualizar antes de volver a jugar.'],
   '0.79': ['Las cartas y reglas cambiadas en el Taller ahora llegan solas a todos los jugadores. Las partidas ya empezadas siguen con las cartas de antes.'],
   '0.78': ['Eva ahora cuesta 8 fragmentos en vez de 7.'],
   '0.77': ['Una carta protegida ahora recibe un cuarto menos de daño, en vez de la mitad.', 'Una carta aturdida puede hacer todo como siempre, excepto contraatacar.'],

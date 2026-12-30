@@ -1,8 +1,8 @@
-/** "A new version is ready": asked between matches, never during one. */
-import { IconRefresh, IconX } from '@tabler/icons-react';
+/** A new version must be taken before playing on: asked the moment no match is being played, never during one. */
+import { IconRefresh } from '@tabler/icons-react';
 import { useEffect, useState } from 'react';
 import { boot } from '../boot';
-import { useNet } from '../net/client';
+import { stopSearching, unchallenge, useNet } from '../net/client';
 import { useApp } from '../store/app';
 import { useBattle } from '../store/battle';
 import { tr } from '../lang';
@@ -11,11 +11,11 @@ const EVERY = 3 * 60_000;
 
 export function Update() {
   const [next, setNext] = useState('');
-  const [later, setLater] = useState('');
   const screen = useApp((s) => s.screen);
-  const over = useBattle((s) => s.state?.phase === 'over');
+  const over = useBattle((s) => s.shown?.phase === 'over');
   const searching = useNet((s) => s.searching);
 
+  // looked for on every change of screen and as a match ends, too, so nobody slips into another one
   useEffect(() => {
     if (import.meta.env.DEV) return;
     const check = async () => {
@@ -35,29 +35,36 @@ export function Update() {
       clearInterval(timer);
       document.removeEventListener('visibilitychange', check);
     };
-  }, []);
+  }, [screen, over]);
 
-  // a match, or the search for one, is finished first
-  if (!next || next === later || screen === 'loading' || (screen === 'battle' && !over) || searching) return null;
+  const due = !!next && screen !== 'loading' && (screen !== 'battle' || over);
+
+  // nobody is matched with an old version
+  useEffect(() => {
+    if (!due) return;
+    if (searching) stopSearching();
+    unchallenge();
+  }, [due, searching]);
+
+  if (!due) return null;
 
   return (
-    <div className="update" role="status">
-      <span>{tr('A new version is ready')}</span>
-      <button
-        className="btn primary small"
-        onClick={() => {
-          // the loading screen goes up at once, so the wait for the new page never looks frozen
-          boot.update();
-          setNext('');
-          // a new address, so a cached page is not served again
-          setTimeout(() => location.replace(`${location.pathname}?v=${next}`), 850);
-        }}
-      >
-        <IconRefresh />{' '}{tr('Update')}
-      </button>
-      <button className="icon-btn" onClick={() => setLater(next)} title={tr('Later')}>
-        <IconX />
-      </button>
+    <div className="modal update">
+      <div className="sheet quit" role="alertdialog" aria-label={tr('A new version is ready')}>
+        <p className="why">{tr('A new version is ready')}</p>
+        <button
+          className="btn primary"
+          autoFocus
+          onClick={() => {
+            // the loading screen goes up at once, so the wait for the new page never looks frozen
+            boot.update();
+            // a new address, so a cached page is not served again
+            setTimeout(() => location.replace(`${location.pathname}?v=${next}`), 850);
+          }}
+        >
+          <IconRefresh />{' '}{tr('Update')}
+        </button>
+      </div>
     </div>
   );
 }

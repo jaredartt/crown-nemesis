@@ -91,7 +91,7 @@ A change the owner asks for is meant to end up live. If this session works on a 
 - `src/data/worth.json` is what card scores are worked out from. It is measured, not typed: after changing rules or the computer player, measure again (`docs/card-values.md`).
 - Cards and rules changed in the Workbench are shared with everyone through the server (`src/net/cards.ts`), except matches already being played. Only what differs from `src/data/cards.ts` is kept, and it wins over that file: before changing a card in the code, check the game server's `/cards` for an override of it.
 - `server/` is the online server (accounts, Ranked, Watch). Every push to `main` makes Cloudflare build and publish it (Workers Builds: root `server`, `npm run deploy`, which waits for running matches and does nothing if the code is unchanged). After changing cards, rules or the server, check the `Workers Builds: crown-nemesis` check on the commit.
-- A player is never interrupted mid-match, by an update or anything else.
+- A player is never interrupted mid-match, by an update or anything else. The moment no match is being played, a new version must be taken before playing on (`Update.tsx`, no "Later").
 - The Workshop button only shows to the player named `jaredartt`.
 - `public/` holds the finished art and models. The original drawings are not in this repository.
 - `blender/` renders card drawings and needs Blender. It is not needed to build the game.

@@ -10,6 +10,11 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.80',
+    date: '2026-12-30',
+    notes: ['A new version never interrupts a match. As soon as the match is over, you update before playing again.'],
+  },
+  {
     version: '0.79',
     date: '2026-12-30',
     notes: ['Cards and rules changed in the Workbench now reach every player by themselves. Matches already being played keep the cards they started with.'],
