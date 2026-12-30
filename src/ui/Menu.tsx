@@ -122,13 +122,13 @@ export function Menu() {
         <nav key={panel}>
         {panel === 'root' && (
           <>
-            {front('play', <IconPlayerPlayFilled />, 'Play', () => open('play'), 'Face another player or a bot.')}
-            {front('decks', <IconCards />, 'Kingdoms', () => go('decks'), 'Choose your king and the cards you bring.')}
-            {front('shop', <IconBuildingStore />, 'Shop', () => go('shop'), 'Card backs, and what other players are selling.')}
-            {front('social', <IconUsers />, <>Social {waiting > 0 && <i className="count">{waiting}</i>}</>, () => go('social'), 'Friends, challenges and past matches.')}
-            {front('watch', <IconEye />, 'Watch', () => go('watch'), 'Follow matches being played right now.')}
+            {front('play', <IconPlayerPlayFilled />, 'Play', () => open('play'), 'Fight for your kingdom.')}
+            {front('decks', <IconCards />, 'Kingdoms', () => go('decks'), 'Build your kingdom.')}
+            {front('shop', <IconBuildingStore />, 'Shop', () => go('shop'), 'Buy cards, cosmetics, and more.')}
+            {front('social', <IconUsers />, <>Social {waiting > 0 && <i className="count">{waiting}</i>}</>, () => go('social'), 'Add friends and challenge them.')}
+            {front('watch', <IconEye />, 'Watch', () => go('watch'), 'Watch players fight for glory.')}
             <Push colour="white" className="half">
-              <button className="btn big quit" onClick={() => setQuitting(true)} {...tip('Leave Crown Nemesis.')}>
+              <button className="btn big quit" onClick={() => setQuitting(true)} {...tip('It closes the tab.')}>
                 <IconPower /> Quit game
               </button>
             </Push>
@@ -189,7 +189,7 @@ export function Menu() {
       </div>
 
       <Push colour="white" className="me-push">
-        <button className="me-card" onClick={() => openAccount(true)} aria-label="Your profile" {...tip('Your profile: picture, name and bio.')}>
+        <button className="me-card" onClick={() => openAccount(true)} aria-label="Your profile" {...tip('Modify your profile and see your stats.')}>
           {picture && <Avatar card={picture} />}
           {purse && (
             <span className="crowns" aria-label={`${purse.crowns} Crowns`}>
