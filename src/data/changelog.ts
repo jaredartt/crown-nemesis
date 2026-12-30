@@ -10,6 +10,16 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.66',
+    date: '2026-12-30',
+    notes: [
+      'The soft blur is back to how it was before 0.64.',
+      'No more holes in the rock under the islands.',
+      'The board casts a shade on the ground, and stones keep their distance from it.',
+      'Buttons on the menu ease as they should, even while a screen is still sliding in.',
+    ],
+  },
+  {
     version: '0.65',
     date: '2026-12-30',
     notes: ['Shorter descriptions on the main menu, each on one line.'],

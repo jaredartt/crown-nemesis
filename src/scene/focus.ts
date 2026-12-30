@@ -25,18 +25,16 @@ uniform mat4 uInverse;
 uniform vec3 uEye;
 uniform vec2 uBoard;
 uniform float uLens;
-float softness(vec2 uv, float solid) {
+float softness(vec2 uv) {
   vec4 far = uInverse * vec4(uv * 2.0 - 1.0, 1.0, 1.0);
   vec3 ray = normalize(far.xyz / far.w - uEye);
   float away = 1.0; // open sky
   if (ray.y < -0.02) {
     vec2 at = uEye.xz + ray.xz * ((0.05 - uEye.y) / ray.y);
-    // measured in board widths, so it sits the same on every board and screen
-    away = smoothstep(0.3 * uBoard.x, 1.7 * uBoard.x, length(max(abs(at) - uBoard, 0.0)));
+    away = smoothstep(2.8, 8.0, length(max(abs(at) - uBoard, 0.0)));
   }
   float rim = smoothstep(0.42, 0.74, length(uv - 0.5)) * uLens;
-  // the sky marks itself in the alpha, and is left nearly sharp: its clouds are the picture
-  return max(away, rim) * (solid < 0.998 ? 0.12 : 1.0);
+  return max(away, rim);
 }`;
 
 const prefilter = /* glsl */ `
@@ -46,7 +44,7 @@ vec3 take(vec2 at) { return pow(texture2D(uMap, at).rgb, vec3(2.2)); }
 void main() {
   vec3 c = take(vUv + uTexel * vec2(-0.5, -0.5)) + take(vUv + uTexel * vec2(0.5, -0.5))
          + take(vUv + uTexel * vec2(-0.5, 0.5)) + take(vUv + uTexel * vec2(0.5, 0.5));
-  gl_FragColor = vec4(c * 0.25, softness(vUv, texture2D(uMap, vUv).a));
+  gl_FragColor = vec4(c * 0.25, softness(vUv));
 }`;
 
 const gather = /* glsl */ `
@@ -82,7 +80,7 @@ const composite = /* glsl */ `
 uniform sampler2D uMap; uniform sampler2D uSoft; uniform float uRadius; varying vec2 vUv;
 ${SOFTNESS}
 void main() {
-  float k = smoothstep(0.08, 0.5, softness(vUv, texture2D(uMap, vUv).a));
+  float k = smoothstep(0.5, 2.6, softness(vUv) * uRadius);
   if (k <= 0.0) discard; // the board keeps the frame exactly as it was drawn
   vec3 sharp = pow(texture2D(uMap, vUv).rgb, vec3(2.2));
   vec3 c = mix(sharp, texture2D(uSoft, vUv).rgb, k);
@@ -148,7 +146,7 @@ export class Focus {
     this.shared.uEye.value.setFromMatrixPosition(camera.matrixWorld);
     this.shared.uLens.value = closeness * 0.36;
     // the widest the disc gets, in half-size pixels: a share of the screen, so every screen looks alike
-    const radius = (this.height / 2) * 0.014 * strength;
+    const radius = (this.height / 2) * 0.011 * strength;
 
     renderer.setRenderTarget(null);
     renderer.copyFramebufferToTexture(this.frame);

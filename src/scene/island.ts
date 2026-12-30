@@ -60,8 +60,8 @@ export function coast(hw: number, hd: number, rand: Dice, swell: number, bite: n
 }
 
 /** The torn-off rock under an island: ragged ledges that close in, unevenly, to a point off the middle. */
-export function underside(edge: THREE.Vector2[], top: number, depth: number, rand: Dice) {
-  const around = Math.ceil(edge.length / 4);
+export function underside(edge: THREE.Vector2[], top: number, depth: number, rand: Dice, lip = 0.945) {
+  const around = Math.ceil(edge.length / 2);
   const rows = 7;
   const tip = new THREE.Vector2(rand.range(-0.22, 0.22), rand.range(-0.22, 0.22));
   const wide = edge.reduce((m, p) => Math.max(m, Math.abs(p.x)), 0);
@@ -70,11 +70,11 @@ export function underside(edge: THREE.Vector2[], top: number, depth: number, ran
   const rings = Array.from({ length: rows }, (_, r) => {
     const t = r / rows;
     return Array.from({ length: around }, (_, i) => {
-      const p = edge[(i * 4) % edge.length];
-      const in_ = (1 - t) ** 0.85 * (r ? rand.range(0.76, 1.14) : 0.985);
+      const p = edge[(i * 2) % edge.length];
+      const in_ = (1 - t) ** 0.85 * (r ? rand.range(0.86, 1.08) : lip); // flush under the ground's lip
       return new THREE.Vector3(
         p.x * in_ + tip.x * wide * t,
-        top - depth * t ** 1.15 * hang[i] + (r ? rand.range(-0.2, 0.2) * depth * 0.3 : 0),
+        top - depth * t ** 1.15 * hang[i] + (r ? rand.range(-0.2, 0.2) * depth * 0.18 : 0),
         p.y * in_ + tip.y * deep * t,
       );
     });
@@ -99,6 +99,14 @@ export function underside(edge: THREE.Vector2[], top: number, depth: number, ran
         face([rings[r][i], r], [rings[r + 1][j], r + 1], [rings[r + 1][i], r + 1]);
       }
     }
+  // a lid, so that nothing can ever be seen through it
+  const lid = rings[0];
+  for (const [a, b, c] of THREE.ShapeUtils.triangulateShape(lid.map((v) => new THREE.Vector2(v.x, v.z)), [])) {
+    const e1 = lid[b].clone().sub(lid[a]);
+    const e2 = lid[c].clone().sub(lid[a]);
+    const up = e1.z * e2.x - e1.x * e2.z > 0;
+    face(...(up ? [a, b, c] : [a, c, b]).map((i): [THREE.Vector3, number] => [lid[i], 0]));
+  }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geometry.setAttribute('color', new THREE.Float32BufferAttribute(colours, 3));
@@ -197,6 +205,28 @@ export function falls(width: number, height: number, snug: boolean, rand: Dice) 
   return list;
 }
 
+/** The shade a heavy slab throws on the ground round its foot: darkest against it, gone a step away. */
+function footShade(halfW: number, halfD: number, spread = 0.34) {
+  const material = new THREE.ShaderMaterial({
+    uniforms: { uHalf: { value: new THREE.Vector2(halfW, halfD) }, uSpread: { value: spread }, uTint: { value: new THREE.Color('#3f3766') } },
+    vertexShader: 'varying vec2 vAt; void main() { vAt = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: /* glsl */ `
+      uniform vec2 uHalf; uniform float uSpread; uniform vec3 uTint; varying vec2 vAt;
+      void main() {
+        float away = length(max(abs(vAt) - uHalf, 0.0));
+        float k = 1.0 - clamp(away / uSpread, 0.0, 1.0);
+        gl_FragColor = vec4(uTint, k * k * 0.6);
+        #include <colorspace_fragment>
+      }`,
+    transparent: true,
+    depthWrite: false,
+  });
+  const shade = new THREE.Mesh(new THREE.PlaneGeometry((halfW + spread) * 2, (halfD + spread) * 2).rotateX(-Math.PI / 2), material);
+  shade.position.y = GROUND + 0.008;
+  shade.renderOrder = 1;
+  return shade;
+}
+
 export interface Island {
   group: THREE.Group;
   /** How far from the middle anything stands, for the shadow camera. */
@@ -267,6 +297,7 @@ export function buildIsland(renderer: THREE.WebGLRenderer, width: number, height
   // ───── the plinth under the board, with a rhombus floating at each corner
 
   shading(add(new RoundedBoxGeometry(bw * 2 + 0.42, 0.2, bh * 2 + 0.42, 3, 0.035), white, 0, -0.2, 0));
+  group.add(footShade(bw + 0.21, bh + 0.21));
   // a hair of light framing the field
   const light = new THREE.MeshBasicMaterial({ color: '#ffffff', toneMapped: false });
   for (const [w, d, x, z] of [[bw * 2 + 0.24, 0.018, 0, bh + 0.12], [bw * 2 + 0.24, 0.018, 0, -bh - 0.12], [0.018, bh * 2 + 0.24, bw + 0.12, 0], [0.018, bh * 2 + 0.24, -bw - 0.12, 0]]) {
@@ -297,7 +328,16 @@ export function buildIsland(renderer: THREE.WebGLRenderer, width: number, height
 
   const spray = glowTexture();
   const stay: { x: number; z: number; r: number }[] = poles.map((p) => ({ x: p.x, z: p.z, r: 0.45 }));
-  const pebble = (x: number, z: number, r: number) => {
+  /** Every stone keeps its distance from the board's plinth: one that would come near is moved out. */
+  const clear = (x: number, z: number, r: number) => {
+    const keep = 0.21 + r * 1.6 + 0.14; // the plinth's rim, the stone's own girth, and a little air
+    const inX = bw + keep - Math.abs(x);
+    const inZ = bh + keep - Math.abs(z);
+    if (inX <= 0 || inZ <= 0) return { x, z };
+    return inX < inZ ? { x: Math.sign(x || 1) * (bw + keep), z } : { x, z: Math.sign(z || 1) * (bh + keep) };
+  };
+  const pebble = (atX: number, atZ: number, r: number) => {
+    const { x, z } = clear(atX, atZ, r);
     const stone = add(boulder(rand, r), facet, x, GROUND + r * 0.5, z);
     stone.rotation.set(rand.range(0, 6), rand.range(0, 6), rand.range(0, 6));
   };
@@ -383,7 +423,7 @@ export function buildIsland(renderer: THREE.WebGLRenderer, width: number, height
     const r = rand.range(0.85, 1.15);
     const top = coast(r, r * 0.85, rand, 0.26, 0.14, 64, 0.62);
     shading(add(slab(top, GROUND * 0.38, GROUND * 0.38 - 0.18, 1, 0.97, rand, 0), white, 0, 0, 0, islet));
-    add(underside(top, GROUND * 0.38 - 0.18, 1.7, rand), porcelain({ flatShading: true, vertexColors: true }), 0, 0, 0, islet);
+    add(underside(top, GROUND * 0.38 - 0.18, 1.7, rand, 0.97), porcelain({ flatShading: true, vertexColors: true }), 0, 0, 0, islet);
     const s = rand.range(0.16, 0.26);
     const gem = lamp('#c4d4ff', 0.45, rhombus, rand.range(-0.2, 0.2), 0.55, -0.15, islet);
     gem.scale.set(s, s * 1.8, s);

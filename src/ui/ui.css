@@ -111,7 +111,9 @@ svg { width: 1.1em; height: 1.1em; flex: none; }
 /* sits right above the buttons, always on one line, as far right as it needs */
 .menu .tip { display: flex; align-items: flex-end; min-height: 1.45em; white-space: nowrap; line-height: 1.45; opacity: 0.9; text-shadow: 0 1px 6px rgba(14, 10, 24, 0.9); }
 .menu nav { display: flex; flex-direction: column; gap: 9px; }
-.menu nav .btn { min-width: 0; width: 100%; height: var(--row); padding-block: 0; animation: slide-in 0.6s var(--ease) backwards; }
+.menu nav .btn { min-width: 0; width: 100%; height: var(--row); padding-block: 0; }
+/* the whole row slides in, button and rhomboid together, so that pointing at it on the way in still eases */
+.menu nav > * { animation: slide-in 0.6s var(--ease) backwards; }
 .menu nav > :nth-child(2) { animation-delay: 0.05s; }
 .menu nav > :nth-child(3) { animation-delay: 0.1s; }
 .menu nav > :nth-child(4) { animation-delay: 0.15s; }
@@ -189,10 +191,6 @@ svg { width: 1.1em; height: 1.1em; flex: none; }
 .push.gray { --tone: #9a95a8; }
 .menu nav .push.half { width: 50%; min-width: max-content; }
 .menu nav .push.half .btn.quit { width: 100%; }
-.menu nav .push:nth-child(2) > .btn { animation-delay: 0.05s; }
-.menu nav .push:nth-child(3) > .btn { animation-delay: 0.1s; }
-.menu nav .push:nth-child(4) > .btn { animation-delay: 0.15s; }
-.menu nav .push:nth-child(5) > .btn { animation-delay: 0.2s; }
 @media (hover: hover) {
   .push:hover::before, .push:has(> :focus-visible)::before { width: calc(var(--rhomb-x) + var(--grow)); }
   .push:hover > .btn:not(:disabled), .push:hover > .me-card, .push > :focus-visible { transform: translateX(calc(var(--grow) + 6px)); }
@@ -218,7 +216,7 @@ svg { width: 1.1em; height: 1.1em; flex: none; }
 .pips { display: inline-flex; gap: 3px; }
 .pips i { width: 7px; height: 16px; background: currentColor; opacity: 0.22; transform: skewX(-15deg); }
 .pips i.on { opacity: 1; }
-@keyframes slide-in { from { opacity: 0; transform: translateX(-40px); } }
+@keyframes slide-in { from { opacity: 0; translate: -40px 0; } } /* not `transform`: that is what pointing at it moves */
 @keyframes fade { from { opacity: 0; } }
 
 /* ───────── cards */

@@ -28,7 +28,7 @@ A change the owner asks for is meant to end up live. If this session works on a 
 - White and one dark blue (#1a1730, "Crown Nemesis black"; never a pure black) with a blue accent, rhomboid shapes. Titles in Cinzel 500, text in Lexend 400, Tabler icons. No underlined text.
 - A button grows a little lighter under the pointer, smoothly, and never moves up; it never turns blue. Except on the main menu: there a pointed-at button is pushed aside (small ones up along their slant) and a rhomboid grows where it was, never darkening. Play red, Kingdoms blue, Shop yellow, Social green, Watch purple, Quit white, Back gray, Ranked red, Informal blue, Vs bots and its levels green, the small ones white, your profile white.
 - Change only what was asked; ask before anything else. Use the filled icon wherever one exists.
-- The skies are sharp: the depth of field nearly spares them. Songs fade in and out.
+- The depth of field is as it was in 0.63 (`scene/focus.ts`): the owner likes that one, leave it. Songs fade in and out.
 - On a computer your profile is top right (Crowns as a yellow icon in its corner) and the small buttons bottom right.
 - Songs are added in Workbench → Music and kept on the server; the built-in ones are in `data/music.ts`.
 - The main menu's long buttons are white with a drawing clipped in (full strength on phones); the small ones and Quit game are dark. On a computer Quit game is half as wide and as tall as the rest. On a phone it, the small buttons and your banner are smaller still, and the logo stands on the left, in line with the buttons. On a computer the logo and buttons keep together half way up.
