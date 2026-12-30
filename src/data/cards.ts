@@ -57,7 +57,7 @@ const CARDS: CardDef[] = [
   card('dorme', 'Dorme', 'unit', ['Rogue'], [4, 2, 2, 65, 25], art('dorme', [0.52, 0.5, 1], [0.53, 0.31, 1.8]), null, { keywords: ['strikeFirst'] }),
   card('keidos', 'Keidos', 'unit', ['Knight'], [3, 1, 1, 90, 20], art('keidos', [0.46, 0.5, 1.05], [0.44, 0.38, 2.1]),
     passive('Breakthrough', 'onParried', 'foe', 'enemy', [{ type: 'strike', percent: 200 }], { vfx: 'tktk02_Spear1' })),
-  card('eva', 'Eva', 'unit', ['Rogue'], [7, 2, 2, 80, 20], art('eva', [0.5, 0.5, 1], [0.49, 0.29, 1.75]),
+  card('eva', 'Eva', 'unit', ['Rogue'], [8, 2, 2, 80, 20], art('eva', [0.5, 0.5, 1], [0.49, 0.29, 1.75]),
     ability("Nature's Whisper", 'chosen', 'ally', [{ type: 'heal', amount: 20 }], { vfx: 'MAGICALxSPIRAL_Sylph13' })),
   card('fey', 'Fey', 'unit', ['Mage'], [7, 2, 3, 85, 15], art('fey', [0.47, 0.5, 1], [0.46, 0.31, 1.6]),
     ability('Embers', 'chosen', 'enemy', [

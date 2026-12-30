@@ -10,6 +10,11 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.78',
+    date: '2026-12-30',
+    notes: ['Eva now costs 8 fragments instead of 7.'],
+  },
+  {
     version: '0.77',
     date: '2026-12-30',
     notes: [
