@@ -3,9 +3,9 @@ import { IconChevronRight, IconEye, IconSearch, IconSwords, IconUserPlus, IconX 
 import { useEffect, useState, type ReactNode } from 'react';
 import { acceptChallenge, challenge, connect, openPlayer, send, unchallenge, useNet } from '../net/client';
 import { online } from '../net/config';
-import { ONLINE_CTX, validDeck } from '../net/protocol';
+import { validDeck } from '../net/protocol';
 import { type PlayerCard, type Relation } from '../net/social';
-import { useApp } from '../store/app';
+import { useApp, currentCtx } from '../store/app';
 import { SignIn } from './Account';
 import { Avatar } from './Avatar';
 import { Page } from './Pages';
@@ -16,7 +16,7 @@ import { tr } from '../lang';
 export function useDeck() {
   const { decks, activeDeck, fixDeck } = useApp();
   const deck = decks.find((d) => d.id === activeDeck) ?? decks[0];
-  return (use: (d: typeof deck) => void) => (validDeck(ONLINE_CTX, deck) ? use(deck) : fixDeck());
+  return (use: (d: typeof deck) => void) => (validDeck(currentCtx(), deck) ? use(deck) : fixDeck());
 }
 
 export function Social() {
@@ -161,7 +161,7 @@ export const STATUS = { offline: 'Offline', online: 'Online', playing: 'In a mat
 
 /** Their picture, or their initial when they never chose one. */
 export function Face({ p }: { p: Pick<PlayerCard, 'avatar' | 'name'> }) {
-  const card = ONLINE_CTX.lib[p.avatar];
+  const card = currentCtx().lib[p.avatar];
   return card ? <Avatar card={card} /> : <span className="avatar blank">{p.name[0]}</span>;
 }
 

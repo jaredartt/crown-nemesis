@@ -10,6 +10,11 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.79',
+    date: '2026-12-30',
+    notes: ['Cards and rules changed in the Workbench now reach every player by themselves. Matches already being played keep the cards they started with.'],
+  },
+  {
     version: '0.78',
     date: '2026-12-30',
     notes: ['Eva now costs 8 fragments instead of 7.'],

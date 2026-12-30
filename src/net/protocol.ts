@@ -10,10 +10,11 @@ import type { Gain, Purse } from './season';
 import type { Board, GameConfig } from './settings';
 import type { PlayerCard, Profile, Relation, Social } from './social';
 
-/** Online matches are always played with the published cards, never with Workshop edits. */
+import type { Custom } from './custom';
+/** The game as it comes, without the owner's shared changes (`custom.ts` adds those). */
 export const ONLINE_CTX: Ctx = { lib: DEFAULT_LIBRARY, rules: DEFAULT_RULES };
 
-const PROTOCOL = 11; // raise when the messages below change shape
+const PROTOCOL = 12; // raise when the messages below change shape
 
 /** Changes whenever a card, a rule or a message does, so two different builds never play each other. */
 export const CARDS_VERSION = (() => {
@@ -74,6 +75,7 @@ export interface MatchSetup {
   names: [string, string];
   mmr: [number, number];
   board: Board; // as it was when the match began
+  custom?: Custom; // the owner's card and rule changes, as they were then
   bot?: Side; // the chair a computer sits in
   friendly?: boolean; // a challenge between friends: nothing at stake
   casual?: boolean; // informal: found like a ranked match, but MMR stays put
@@ -141,6 +143,7 @@ export type ClientMessage =
 export type ServerMessage =
   | { t: 'welcome'; me: Account | null; config: GameConfig }
   | { t: 'config'; config: GameConfig }
+  | { t: 'cards' } // the cards everyone plays with have changed
   | { t: 'queued'; invite?: string; posted?: boolean } // informal: the match it will be, and whether Discord was told
   | { t: 'invite'; match: string; name: string } // somebody is waiting on that link
   | { t: 'edited'; error: string } // empty when your profile was saved

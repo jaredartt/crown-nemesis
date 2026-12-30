@@ -552,7 +552,6 @@ export const ES: Record<string, string> = {
   Duplicate: 'Duplicar',
   Reset: 'Restaurar',
   Delete: 'Borrar',
-  'Changes save by themselves and apply from your next match.': 'Los cambios se guardan solos y valen desde tu próxima partida.',
   'New ability': 'Habilidad nueva',
   Identity: 'Identidad',
   Name: 'Nombre',
@@ -869,4 +868,9 @@ export const ES: Record<string, string> = {
   'Press a button…': 'Pulsa un botón…',
   'Pointer speed': 'Velocidad del puntero',
   'Default buttons': 'Botones de serie',
+  'Changes save by themselves, for everyone.': 'Los cambios se guardan solos, para todos.',
+  'Saving for everyone…': 'Guardando para todos…',
+  'Saved for everyone. Matches already being played keep the old cards.': 'Guardado para todos. Las partidas ya empezadas siguen con las cartas de antes.',
+  'Sign in as jaredartt to share your changes.': 'Inicia sesión como jaredartt para compartir tus cambios.',
+  'Not shared yet: the server cannot be reached. It will try again.': 'Aún sin compartir: no se puede contactar con el servidor. Se volverá a intentar.',
 };

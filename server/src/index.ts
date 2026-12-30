@@ -6,6 +6,8 @@
 import { DurableObject } from 'cloudflare:workers';
 import { toPlay } from '../../src/engine/query';
 import { weightsOf } from '../../src/data/botWeights';
+import type { Ctx } from '../../src/engine/types';
+import { ctxWith, type Custom } from '../../src/net/custom';
 import { botTakesDraw, chooseActions, randomDeck } from '../../src/engine/ai';
 import { apply, newGame } from '../../src/engine/game';
 import type { Action, GameEvent, GameState, Side } from '../../src/engine/types';
@@ -20,7 +22,7 @@ import {
 import { matchLink } from '../../src/net/invite';
 import { identify, type ProviderIds } from './signin';
 import {
-  BIO_MAX, CARDS_VERSION, CHAT_MAX, LOOK_MAX, ONLINE_CTX, validDeck,
+  BIO_MAX, CARDS_VERSION, CHAT_MAX, LOOK_MAX, validDeck,
   type Account, type ChatLine, type ClientMessage, type Deck, type LiveMatch, type Look, type MatchSetup, type OverReason, type Provider, type ServerMessage,
 } from '../../src/net/protocol';
 
@@ -43,6 +45,8 @@ const SEEKING_EVERY = 10 * 60_000; // how often the same match link is announced
 const ADMIN = 'jaredartt'; // the one account that may change the board and the season for everyone
 const CHAT_KEPT = 40; // lines shown to someone who joins late
 const SONG_LIMIT = 10 * 1024 * 1024;
+const CARDS_LIMIT = 8 * 1024 * 1024; // as sent, pictures and all
+const ROW_LIMIT = 1.5 * 1024 * 1024; // one row holds at most 2 MB
 const SONGS_KEPT = 40;
 const PART = 1024 * 1024; // a song is stored in pieces: one row holds at most 2 MB
 
@@ -60,6 +64,13 @@ export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     // asked by deploy.mjs, to leave an unchanged server alone
     if (new URL(request.url).pathname === '/version') return Response.json({ build: env.BUILD ?? '' });
+    // a card picture from the Workbench: a plain image tag sends no origin, so anyone may have it
+    const asked = new URL(request.url);
+    if (request.method === 'GET' && asked.pathname === '/art') {
+      const art = await env.HUB.get(env.HUB.idFromName('hub')).art(asked.searchParams.get('id') ?? '');
+      if (!art) return new Response('Not found', { status: 404 });
+      return new Response(art.data, { headers: { 'Access-Control-Allow-Origin': '*', 'Content-Type': art.type, 'Cache-Control': 'public, max-age=31536000, immutable' } });
+    }
     const origin = request.headers.get('Origin');
     if (!originAllowed(env, origin)) return new Response('Not allowed', { status: 403 });
     const cors = {
@@ -107,6 +118,16 @@ export default {
       if (!data.byteLength || data.byteLength > SONG_LIMIT) return refuse('That song is over 10 MB.', 413);
       const error = await hub.addSong({ list, title, author, licence: tidy(query.get('licence') ?? '', 30), gain, type }, data);
       return error ? refuse(error, 400) : Response.json({}, { headers: cors });
+    }
+    // cards and rules changed in the Workbench: everyone plays with them, only the admin may change them
+    if (request.method === 'GET' && path === '/cards') return Response.json(await hub.publishedCards(), { headers: { ...cors, 'Cache-Control': 'no-store' } });
+    if (request.method === 'POST' && path === '/api/cards') {
+      const session = (request.headers.get('Authorization') ?? '').replace(/^Bearer /, '');
+      const refuse = (error: string, status: number) => Response.json({ error }, { status, headers: cors });
+      if (!(await hub.isAdmin(session))) return refuse('Only jaredartt can change the cards. Sign in and try again.', 403);
+      if (Number(request.headers.get('Content-Length') ?? Infinity) > CARDS_LIMIT) return refuse('Those cards are too large.', 413);
+      const kept = await hub.publishCards(await request.text(), asked.origin);
+      return kept ? Response.json(kept, { headers: cors }) : refuse('Those cards could not be read.', 400);
     }
     if (request.method !== 'POST' || !['/api/register', '/api/login', '/api/oauth'].includes(path)) return new Response('Not found', { status: 404, headers: cors });
     const text = await request.text();
@@ -189,7 +210,7 @@ const PLAYED = 8;
 const NEW_PLAYER = `INSERT INTO players (key, name, salt, hash, mu, sigma, wins, losses) VALUES (?, ?, ?, ?, ${START.mu}, ${START.sigma}, 0, 0)`;
 
 /** A match is played on the board it began with, whatever is changed later. */
-const rulesOf = (m: Match) => onBoard(ONLINE_CTX, m.setup.board ?? { ...DEFAULT_CONFIG, obstacles: 0 });
+const rulesOf = (m: Match) => onBoard(ctxWith(m.setup.custom), m.setup.board ?? { ...DEFAULT_CONFIG, obstacles: 0 });
 
 /** No control or direction-changing characters, one space at a time. */
 const tidy = (raw: string, max: number) => [...raw.replace(/[\p{Cc}\p{Cf}\s]+/gu, ' ').trim()].slice(0, max).join('');
@@ -224,6 +245,7 @@ export class Hub extends DurableObject<Env> {
     sql.exec(`CREATE TABLE IF NOT EXISTS matches (id TEXT PRIMARY KEY, data TEXT)`);
     sql.exec(`CREATE TABLE IF NOT EXISTS identities (id TEXT PRIMARY KEY, key TEXT)`);
     sql.exec(`CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT)`);
+    sql.exec(`CREATE TABLE IF NOT EXISTS arts (id TEXT PRIMARY KEY, type TEXT, data BLOB)`);
     sql.exec(`CREATE TABLE IF NOT EXISTS songs (id INTEGER PRIMARY KEY AUTOINCREMENT, list TEXT, title TEXT, author TEXT, licence TEXT, gain REAL, type TEXT)`);
     sql.exec(`CREATE TABLE IF NOT EXISTS song_parts (id INTEGER, n INTEGER, data BLOB, PRIMARY KEY (id, n))`);
     // friends are kept both ways round; requests and blocks only from the one who made them
@@ -505,6 +527,49 @@ export class Hub extends DurableObject<Env> {
     return !!session && (await this.sessionKey(session)) === ADMIN;
   }
 
+  publishedCards(): Custom | null {
+    const row = this.ctx.storage.sql.exec<{ value: string }>("SELECT value FROM settings WHERE key = 'cards'").toArray()[0];
+    return row ? (JSON.parse(row.value) as Custom) : null;
+  }
+
+  art(id: string) {
+    return this.ctx.storage.sql.exec<{ type: string; data: ArrayBuffer }>('SELECT type, data FROM arts WHERE id = ?', id).toArray()[0] ?? null;
+  }
+
+  /** Keep the owner's cards and rules; pictures sent inside them are stored apart. Null if unreadable. */
+  async publishCards(text: string, origin: string): Promise<Custom | null> {
+    let raw: Partial<Custom>;
+    try {
+      raw = JSON.parse(text);
+    } catch {
+      return null;
+    }
+    if (typeof raw?.v !== 'number' || !raw.cards || typeof raw.cards !== 'object') return null;
+    const cards = Object.entries(raw.cards);
+    if (cards.length > 300) return null;
+    for (const [id, c] of cards) {
+      if (!c || c.id !== id || typeof c.name !== 'string' || !c.art || typeof c.art.src !== 'string' || !Array.isArray(c.keywords)) return null;
+      const picture = /^data:(image\/(?:webp|jpeg|png));base64,(.+)$/.exec(c.art.src);
+      if (!picture) continue;
+      const data = Uint8Array.from(atob(picture[2]), (ch) => ch.charCodeAt(0));
+      if (data.byteLength > ROW_LIMIT) return null;
+      const name = (await sha(picture[2])).slice(0, 32);
+      this.ctx.storage.sql.exec('INSERT OR IGNORE INTO arts VALUES (?, ?, ?)', name, picture[1], data.buffer);
+      c.art = { ...c.art, src: `${origin}/art?id=${name}` };
+    }
+    const kept: Custom = { v: raw.v, cards: Object.fromEntries(cards), rules: raw.rules ?? {} };
+    const value = JSON.stringify(kept);
+    if (value.length > ROW_LIMIT) return null;
+    this.ctx.storage.sql.exec("INSERT OR REPLACE INTO settings VALUES ('cards', ?)", value);
+    for (const other of this.sockets(() => true)) this.send(other, { t: 'cards' });
+    return kept;
+  }
+
+  /** The cards and rules a new match is played with. */
+  private liveCtx(): Ctx {
+    return ctxWith(this.publishedCards());
+  }
+
   songs() {
     return this.ctx.storage.sql.exec('SELECT id, list, title, author, licence, gain FROM songs ORDER BY id').toArray();
   }
@@ -620,7 +685,7 @@ export class Hub extends DurableObject<Env> {
 
     if (msg.t === 'avatar') {
       const card = String(msg.card);
-      if (!Object.hasOwn(ONLINE_CTX.lib, card)) return;
+      if (!Object.hasOwn(this.liveCtx().lib, card)) return;
       this.ctx.storage.sql.exec('UPDATE players SET avatar = ? WHERE key = ?', card, seat.name);
       return this.welcome(ws, this.profile(seat.name));
     }
@@ -736,7 +801,7 @@ export class Hub extends DurableObject<Env> {
 
   private async queue(ws: WebSocket, name: string, deck: Deck, version: string, casual: boolean) {
     if (version !== CARDS_VERSION) return this.send(ws, { t: 'error', code: 'version', message: 'The game and its server are on different versions. Reload, or try again soon.' });
-    if (!validDeck(ONLINE_CTX, deck)) return this.send(ws, { t: 'error', code: 'deck', message: 'This kingdom cannot be played online.' });
+    if (!validDeck(this.liveCtx(), deck)) return this.send(ws, { t: 'error', code: 'deck', message: 'This kingdom cannot be played online.' });
     if (this.matches().some((m) => m.players.includes(name))) return this.send(ws, { t: 'error', code: 'gone', message: 'You are already in a match.' });
     this.withdraw(name);
     const clean = this.ownDeck(name, deck);
@@ -781,7 +846,7 @@ export class Hub extends DurableObject<Env> {
     if (them === me) return this.send(ws, { t: 'notice', message: 'That is your own link.' });
     if (!me || !deck) return this.send(ws, { t: 'invite', match: id, name: this.player(them).name });
     if (version !== CARDS_VERSION) return this.send(ws, { t: 'error', code: 'version', message: 'The game and its server are on different versions. Reload, or try again soon.' });
-    if (!validDeck(ONLINE_CTX, deck)) return this.send(ws, { t: 'error', code: 'deck', message: 'This kingdom cannot be played online.' });
+    if (!validDeck(this.liveCtx(), deck)) return this.send(ws, { t: 'error', code: 'deck', message: 'This kingdom cannot be played online.' });
     if (this.matches().some((m) => m.players.includes(me))) return this.send(ws, { t: 'error', code: 'gone', message: 'You are already in a match.' });
     this.withdraw(me);
     await this.meet(host, ws, me, this.ownDeck(me, deck), true);
@@ -817,7 +882,7 @@ export class Hub extends DurableObject<Env> {
     const dice = () => crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296;
     // as sure of itself as you are of yourself, so it counts exactly half of an equal person
     const skill = { mu: row.mu + (dice() - 0.5) * 3, sigma: row.sigma };
-    const theirs = randomDeck(ONLINE_CTX, dice);
+    const theirs = randomDeck(this.liveCtx(), dice);
     await this.start([ws], [name, ''], {
       decks: [deck, theirs],
       names: [me.name, botName(dice())],
@@ -847,7 +912,7 @@ export class Hub extends DurableObject<Env> {
       casual: setup.casual,
       again: setup.again,
       chat: [],
-      setup: { ...setup, friendly, board: { width, height, obstacles }, match: id, seed: crypto.getRandomValues(new Uint32Array(1))[0] & 0x7fffffff, actions: [] },
+      setup: { ...setup, friendly, custom: this.publishedCards() ?? undefined, board: { width, height, obstacles }, match: id, seed: crypto.getRandomValues(new Uint32Array(1))[0] & 0x7fffffff, actions: [] },
       deadline: Date.now() + PLACE_MS,
       since: Date.now(),
       away: [0, 0],
@@ -1087,7 +1152,7 @@ export class Hub extends DurableObject<Env> {
     const gone = () => this.send(ws, { t: 'rematch', match: id, state: 'gone' });
     if (!last || last.match !== id) return gone();
     if (version !== CARDS_VERSION) return this.send(ws, { t: 'error', code: 'version', message: 'The game and its server are on different versions. Reload, or try again soon.' });
-    if (!validDeck(ONLINE_CTX, deck)) return this.send(ws, { t: 'error', code: 'deck', message: 'This kingdom cannot be played online.' });
+    if (!validDeck(this.liveCtx(), deck)) return this.send(ws, { t: 'error', code: 'deck', message: 'This kingdom cannot be played online.' });
     if (this.matches().some((m) => m.players.includes(me))) return gone();
     const mine = this.ownDeck(me, deck);
 
@@ -1304,7 +1369,7 @@ export class Hub extends DurableObject<Env> {
   private challenge(ws: WebSocket, me: string, them: string, deck: Deck, version: string) {
     const no = (message: string) => this.send(ws, { t: 'notice', message });
     if (version !== CARDS_VERSION) return this.send(ws, { t: 'error', code: 'version', message: 'The game and its server are on different versions. Reload, or try again soon.' });
-    if (!validDeck(ONLINE_CTX, deck)) return no('This kingdom cannot be played online.');
+    if (!validDeck(this.liveCtx(), deck)) return no('This kingdom cannot be played online.');
     if (!this.has('friends', me, them)) return no('You can only challenge friends.');
     const theirs = this.cardOf(them);
     if (theirs.presence === 'offline') return no(`${theirs.name} is not online.`);
@@ -1330,7 +1395,7 @@ export class Hub extends DurableObject<Env> {
   private async accept(ws: WebSocket, me: string, them: string, deck: Deck, version: string) {
     const no = (message: string) => this.send(ws, { t: 'notice', message });
     if (version !== CARDS_VERSION) return this.send(ws, { t: 'error', code: 'version', message: 'The game and its server are on different versions. Reload, or try again soon.' });
-    if (!validDeck(ONLINE_CTX, deck)) return no('This kingdom cannot be played online.');
+    if (!validDeck(this.liveCtx(), deck)) return no('This kingdom cannot be played online.');
     const rival = this.sockets((s) => s.name === them && s.challenge?.to === me && Date.now() - s.challenge.at < CHALLENGE_MS)[0];
     if (!rival) {
       this.showSocial(me);

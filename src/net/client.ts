@@ -1,4 +1,5 @@
 /** The line to the game server: signing in, finding a rival, watching. Reconnects by itself. */
+import { syncCards } from './cards';
 import { create } from 'zustand';
 import { useApp } from '../store/app';
 import { SERVER, online } from './config';
@@ -76,6 +77,7 @@ export function connect() {
     if (socket !== ws) return;
     const msg = JSON.parse(e.data) as ServerMessage;
     if (msg.t === 'config') useApp.setState({ config: msg.config });
+    else if (msg.t === 'cards') void syncCards();
     else if (msg.t === 'market') set({ market: msg.list });
     else if (msg.t === 'welcome') {
       set({ me: msg.me, connected: true });

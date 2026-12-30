@@ -5,8 +5,8 @@ import { connect, findMatch, finishSignIn, openInvite, stopSearching, useNet } f
 import { matchLink } from '../net/invite';
 import { BOT_WAIT_MS } from '../net/mmr';
 import type { SignInReturn } from '../net/oauth';
-import { ONLINE_CTX, validDeck } from '../net/protocol';
-import { useApp } from '../store/app';
+import { validDeck } from '../net/protocol';
+import { useApp, currentCtx } from '../store/app';
 import { NAME_HINT, NAME_RULE, SignIn } from './Account';
 import { Art } from './CardFace';
 import { Copy } from './Copy';
@@ -20,8 +20,8 @@ export function Ranked({ casual = false }: { casual?: boolean }) {
   const invite = useNet((s) => (casual ? s.invite : null)); // opened from somebody's link
   const { decks, activeDeck, selectDeck, go } = useApp();
   const deck = decks.find((d) => d.id === activeDeck) ?? decks[0];
-  const playable = useMemo(() => validDeck(ONLINE_CTX, deck), [deck]);
-  const king = ONLINE_CTX.lib[deck.kingId];
+  const playable = useMemo(() => validDeck(currentCtx(), deck), [deck]);
+  const king = currentCtx().lib[deck.kingId];
   const turn = (by: number) => selectDeck(decks[(decks.indexOf(deck) + by + decks.length) % decks.length].id);
 
   useEffect(() => {
@@ -91,7 +91,7 @@ export function Ranked({ casual = false }: { casual?: boolean }) {
             </header>
             <div className="faces">
               {[deck.kingId, ...deck.cards].map((id) => {
-                const card = ONLINE_CTX.lib[id];
+                const card = currentCtx().lib[id];
                 return card && <Art key={id} card={card} crop={card.art.token} ratio={1} />;
               })}
             </div>

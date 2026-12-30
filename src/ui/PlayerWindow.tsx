@@ -3,9 +3,8 @@ import { IconEye, IconPencil, IconPlayerPlayFilled, IconUserPlus, IconX } from '
 import { useEffect, useState } from 'react';
 import { closePlayer, connect, fetchReplay, send, useNet } from '../net/client';
 import { online } from '../net/config';
-import { ONLINE_CTX } from '../net/protocol';
 import { flipReplay, type Profile, type ReplayMeta } from '../net/social';
-import { useApp } from '../store/app';
+import { useApp, currentCtx } from '../store/app';
 import { startReplay } from '../store/battle';
 import { Avatar } from './Avatar';
 import { Copy } from './Copy';
@@ -53,7 +52,7 @@ export function PlayerWindow() {
 
   if (!viewing) return null;
   const p = asked && profile && profile.name.toLowerCase() === viewing.toLowerCase() ? profile : null;
-  const bot = computer ? ONLINE_CTX.lib[viewingFace] : null;
+  const bot = computer ? currentCtx().lib[viewingFace] : null;
 
   return (
     <div className="modal player-window" onClick={(e) => e.target === e.currentTarget && closePlayer()}>

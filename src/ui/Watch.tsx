@@ -1,10 +1,10 @@
 /** Matches being played right now. Pick one to spectate. */
+import { currentCtx } from '../store/app';
 import { IconEye } from '@tabler/icons-react';
 import { useEffect, useState } from 'react';
 import { online } from '../net/config';
 import { connect, openPlayer, send, useNet } from '../net/client';
 import { readMatchId } from '../net/invite';
-import { ONLINE_CTX } from '../net/protocol';
 import { openMatch } from '../store/battle';
 import { Avatar } from './Avatar';
 import { Page } from './Pages';
@@ -83,4 +83,4 @@ function ById() {
 }
 
 /** A player's picture, or nothing if they never chose one. */
-const Face = ({ id }: { id?: string }) => (id && ONLINE_CTX.lib[id] ? <Avatar card={ONLINE_CTX.lib[id]} /> : null);
+const Face = ({ id }: { id?: string }) => (id && currentCtx().lib[id] ? <Avatar card={currentCtx().lib[id]} /> : null);

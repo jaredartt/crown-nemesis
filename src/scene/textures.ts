@@ -46,6 +46,8 @@ export function loadImage(src: string): Promise<HTMLImageElement> {
         resolve(img);
       };
       img.onerror = () => resolve(img);
+      // a picture kept on the game server must say it may be painted on the board
+      if (src.startsWith('http')) img.crossOrigin = 'anonymous';
       img.src = src;
     });
     pending.set(src, p);

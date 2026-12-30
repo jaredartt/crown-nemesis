@@ -3,8 +3,7 @@ import { IconPencil, IconX } from '@tabler/icons-react';
 import { useEffect } from 'react';
 import type { CardDef } from '../engine/types';
 import { chooseAvatar } from '../net/client';
-import { ONLINE_CTX } from '../net/protocol';
-import { useApp } from '../store/app';
+import { useApp, currentCtx } from '../store/app';
 import { Art } from './CardFace';
 import { tr } from '../lang';
 import { cardName } from '../lang/card';
@@ -17,7 +16,7 @@ export const Avatar = ({ card, className = '' }: { card: CardDef; className?: st
 export function AvatarButton({ fallback, large }: { fallback: string; large?: boolean }) {
   const avatar = useApp((s) => s.avatar);
   const open = useApp((s) => s.openAvatar);
-  const card = ONLINE_CTX.lib[avatar] ?? ONLINE_CTX.lib[fallback];
+  const card = currentCtx().lib[avatar] ?? currentCtx().lib[fallback];
   if (!card) return null;
   return (
     <button type="button" className={`avatar-button ${large ? 'large' : ''}`} onClick={() => open(true)} aria-label={tr('Change profile picture')} title={tr('Change profile picture')}>
@@ -60,7 +59,7 @@ export function AvatarPicker() {
         </header>
         <div className="faces">
           <div>
-            {Object.values(ONLINE_CTX.lib).map((card, i) => (
+            {Object.values(currentCtx().lib).map((card, i) => (
               <button key={card.id} style={seat(i)} className={card.id === avatar ? 'on' : ''} onClick={() => chooseAvatar(card.id)} aria-label={cardName(card)} aria-pressed={card.id === avatar} title={card.name}>
                 <Avatar card={card} />
               </button>

@@ -1,4 +1,5 @@
 /** The card builder: every property of every card (and the rules) is edited here as pills. */
+import { useShared } from '../net/cards';
 import { IconArrowBackUp, IconChevronLeft, IconCopy, IconDownload, IconEye, IconPhotoUp, IconPlus, IconRestore, IconTrash, IconUpload, IconX } from '@tabler/icons-react';
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { DEFAULT_LIBRARY } from '../data/cards';
@@ -212,7 +213,7 @@ export function Workshop() {
                 </button>
               )}
             </div>
-            <small className="note">{tr('Changes save by themselves and apply from your next match.')}</small>
+            <SharedState />
           </aside>
           {peek && (
             <div className="peek" onClick={() => setPeek(false)}>
@@ -700,6 +701,19 @@ function Conditions({ ctx, list, onChange, title = tr('Only if') }: { ctx: Ctx; 
 }
 
 // ───────────────────────── the board, shared by everyone
+
+/** Where a change made to cards or rules has got to. */
+function SharedState() {
+  const state = useShared((s) => s.state);
+  const words = {
+    idle: 'Changes save by themselves, for everyone.',
+    saving: 'Saving for everyone…',
+    saved: 'Saved for everyone. Matches already being played keep the old cards.',
+    signin: 'Sign in as jaredartt to share your changes.',
+    failed: 'Not shared yet: the server cannot be reached. It will try again.',
+  };
+  return <small className="note">{tr(words[state])}</small>;
+}
 
 /** A word on who sees a change made here. */
 function Shared() {

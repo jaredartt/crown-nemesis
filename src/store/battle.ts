@@ -18,7 +18,8 @@ import type { Action, Ctx, GameEvent, GameState, Side, Unit } from '../engine/ty
 import { askRematch, fetchReplay, hasSession, listenToMatches, openInvite, send, unchallenge } from '../net/client';
 import { forgetArrival } from '../net/arrival';
 import { online as serverUp } from '../net/config';
-import { ONLINE_CTX, type ChatLine, type MatchSetup, type OverReason, type ServerMessage } from '../net/protocol';
+import { ctxWith } from '../net/custom';
+import { type ChatLine, type MatchSetup, type OverReason, type ServerMessage } from '../net/protocol';
 import { onBoard } from '../net/settings';
 import { flipReplay, stateAt, turnStops, type Replay } from '../net/social';
 import type { Banner, DuelSide, Stage, Tile } from '../scene/stage';
@@ -494,7 +495,7 @@ function startOnline(match: MatchSetup, side: Side | null) {
   setup = match;
   forgetLooks();
   stage.reset();
-  const ctx = onBoard(ONLINE_CTX, match.board);
+  const ctx = onBoard(ctxWith(match.custom), match.board);
   stage.ctx = ctx;
   stage.setBoard(ctx.rules.width, ctx.rules.height, match.seed);
   stage.duels = app.duels;

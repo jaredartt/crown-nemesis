@@ -1,3 +1,4 @@
+import { startCardSync } from './net/cards';
 import '@fontsource/cinzel/500.css';
 import '@fontsource/lexend/400.css';
 import { createRoot } from 'react-dom/client';
@@ -11,4 +12,5 @@ if (import.meta.env.DEV) void import('./devtools');
 
 initAudio();
 void loadSongs();
+startCardSync();
 createRoot(document.getElementById('root')!).render(<App />);
