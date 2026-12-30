@@ -2,7 +2,7 @@
  * The shop: card backs sold for Crowns, the market where players sell each other the season rewards,
  * and the rewards you hold yourself.
  */
-import { IconArrowRight, IconCheck, IconCrown } from '@tabler/icons-react';
+import { IconArrowRight, IconCheck, IconCrownFilled } from '@tabler/icons-react';
 import { useEffect, useState } from 'react';
 import { connect, hasSession, send, useNet } from '../net/client';
 import { CARD_BACKS } from '../net/backs';
@@ -35,7 +35,7 @@ export function Shop() {
     <Page title="Shop">
       <div className="empty shop">
         <div className="purse">
-          <IconCrown />
+          <IconCrownFilled />
           <b>{crowns}</b>
           <small>Crowns</small>
         </div>
@@ -73,7 +73,7 @@ function Buy({ price, disabled, onBuy }: { price: number; disabled: boolean; onB
       }}
       onBlur={() => setSure(false)}
     >
-      {sure ? 'Buy?' : <IconCrown />} {price}
+      {sure ? 'Buy?' : <IconCrownFilled />} {price}
     </button>
   );
 }

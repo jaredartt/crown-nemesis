@@ -1,5 +1,5 @@
 /** The season pass: your level, what each level pays, and your Crowns. Free, and the same for everyone. */
-import { IconArrowRight, IconCheck, IconCrown } from '@tabler/icons-react';
+import { IconArrowRight, IconCheck, IconCrownFilled } from '@tabler/icons-react';
 import { useEffect, useRef } from 'react';
 import { connect, hasSession, useNet } from '../net/client';
 import { online } from '../net/config';
@@ -43,7 +43,7 @@ export function Season() {
     <Page title={`Season ${season}`}>
       <div className="empty season">
         <div className="purse">
-          <IconCrown />
+          <IconCrownFilled />
           <b>{purse?.crowns ?? 0}</b>
           <small>Crowns</small>
         </div>
@@ -61,7 +61,7 @@ export function Season() {
             <li key={r.level} className={r.level <= level ? 'got' : r === next ? 'next' : ''}>
               <small>Level {r.level}</small>
               <span>
-                <IconCrown /> {r.crowns}
+                <IconCrownFilled /> {r.crowns}
               </span>
               {r.level <= level && <IconCheck className="tick" />}
             </li>

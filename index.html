@@ -48,8 +48,8 @@
       /* the logo, the same here and on the main menu: the crest behind the name at twice its height, the
          version standing on the same line as its last word */
       :root { --logo: clamp(2.3rem, min(7vw, 9vh), 5rem); }
-      @media (min-width: 900px) and (min-height: 640px) { :root { --logo: clamp(3rem, min(7.6vw, 10.5vh), 6.6rem); } }
-      @media (max-height: 640px) { :root { --logo: 2rem; } }
+      @media (min-width: 900px) and (min-height: 481px) { :root { --logo: clamp(3rem, min(7.6vw, 10.5vh), 6.6rem); } }
+      @media (max-height: 640px) and (max-width: 899px), (max-height: 480px) { :root { --logo: 2rem; } }
       .lockup { position: relative; isolation: isolate; margin-top: 0.98em; font-size: var(--logo); color: #fff; }
       .lockup h1 { margin: 0; font: 500 1em / 1.02 'BootTitle', serif; letter-spacing: 0.04em; text-transform: uppercase; white-space: nowrap; }
       .lockup h1 > span { display: block; }

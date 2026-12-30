@@ -10,6 +10,19 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.64',
+    date: '2026-12-30',
+    notes: [
+      'The island and the islets beside it have ragged coasts and torn rock underneath.',
+      'New skies: northern lights at night, warm clouds at sunrise and sunset, and a sharper day.',
+      'The soft blur starts nearer to the board and looks the same on every screen. The sky stays sharp.',
+      'Songs swell in and fade away instead of stopping short.',
+      'Buttons grow a little lighter under the pointer instead of rising. The small ones on the menu push up over white.',
+      'A computer window that is not very tall keeps the large logo and the roomy layout.',
+      'The song pop-up sits below your profile, and the crowns are filled in.',
+    ],
+  },
+  {
     version: '0.63',
     date: '2026-12-30',
     notes: [

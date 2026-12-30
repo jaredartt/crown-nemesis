@@ -42,6 +42,70 @@ export function outline(hw: number, hd: number, rand: Dice, points = 56, square 
   });
 }
 
+/**
+ * A coast like a real island's: bays and headlands of every size. It mostly swells outwards, and only
+ * `bite` of the way in, so whatever stands on the land keeps its ground.
+ */
+export function coast(hw: number, hd: number, rand: Dice, swell: number, bite: number, points = 128, square = 0.5) {
+  const waves = [2, 3, 5, 8, 13].map((n) => ({ n, turn: rand.range(0, 6.3), high: rand.range(0.7, 1.3) / Math.sqrt(n) }));
+  const whole = waves.reduce((sum, w) => sum + w.high, 0) * 0.62;
+  return Array.from({ length: points }, (_, i) => {
+    const a = (i / points) * Math.PI * 2;
+    const c = Math.cos(a);
+    const s = Math.sin(a);
+    const wave = THREE.MathUtils.clamp(waves.reduce((sum, w) => sum + Math.sin(a * w.n + w.turn) * w.high, 0) / whole, -1, 1);
+    const lump = 1 + (wave > 0 ? wave * swell : wave * bite) + rand.range(-0.016, 0.016);
+    return new THREE.Vector2(Math.sign(c) * Math.abs(c) ** square * hw * lump, Math.sign(s) * Math.abs(s) ** square * hd * lump);
+  });
+}
+
+/** The torn-off rock under an island: ragged ledges that close in, unevenly, to a point off the middle. */
+export function underside(edge: THREE.Vector2[], top: number, depth: number, rand: Dice) {
+  const around = Math.ceil(edge.length / 4);
+  const rows = 7;
+  const tip = new THREE.Vector2(rand.range(-0.22, 0.22), rand.range(-0.22, 0.22));
+  const wide = edge.reduce((m, p) => Math.max(m, Math.abs(p.x)), 0);
+  const deep = edge.reduce((m, p) => Math.max(m, Math.abs(p.y)), 0);
+  const hang = Array.from({ length: around }, () => rand.range(0.7, 1.35)); // each side of it reaches its own depth
+  const rings = Array.from({ length: rows }, (_, r) => {
+    const t = r / rows;
+    return Array.from({ length: around }, (_, i) => {
+      const p = edge[(i * 4) % edge.length];
+      const in_ = (1 - t) ** 0.85 * (r ? rand.range(0.76, 1.14) : 0.985);
+      return new THREE.Vector3(
+        p.x * in_ + tip.x * wide * t,
+        top - depth * t ** 1.15 * hang[i] + (r ? rand.range(-0.2, 0.2) * depth * 0.3 : 0),
+        p.y * in_ + tip.y * deep * t,
+      );
+    });
+  });
+  const point = new THREE.Vector3(tip.x * wide, top - depth * 1.3, tip.y * deep);
+  const positions: number[] = [];
+  const colours: number[] = [];
+  const face = (...corners: [THREE.Vector3, number][]) => {
+    const shade = rand.range(0.86, 1); // each face of the rock catches its own
+    for (const [v, r] of corners) {
+      positions.push(v.x, v.y, v.z);
+      const k = shade * (1 - 0.45 * (r / rows));
+      colours.push(k, k, k);
+    }
+  };
+  for (let r = 0; r < rows; r++)
+    for (let i = 0; i < around; i++) {
+      const j = (i + 1) % around;
+      if (r === rows - 1) face([rings[r][i], r], [rings[r][j], r], [point, rows]);
+      else {
+        face([rings[r][i], r], [rings[r][j], r], [rings[r + 1][j], r + 1]);
+        face([rings[r][i], r], [rings[r + 1][j], r + 1], [rings[r + 1][i], r + 1]);
+      }
+    }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colours, 3));
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
 /** A slab cut to the outline, tapering downwards, darker towards its underside. */
 export function slab(edge: THREE.Vector2[], top: number, bottom: number, wide: number, narrow: number, rand: Dice, rough: number) {
   const upper = edge.map((p) => new THREE.Vector3(p.x * wide, top, p.y * wide));
@@ -171,24 +235,22 @@ export function buildIsland(renderer: THREE.WebGLRenderer, width: number, height
   };
   const rhombus = new THREE.OctahedronGeometry(1);
 
-  /** A pyramid on its head, four sided, so that from above it is a rhombus. */
-  const keel = (w: number, d: number, tall: number, top: number, into: THREE.Object3D) => {
-    const cone = add(new THREE.ConeGeometry(1, 1, 4, 1), facet, 0, top - tall / 2, 0, into);
-    cone.rotation.x = Math.PI;
-    cone.scale.set(w, tall, d);
-  };
+  // ───── the island: ground with a ragged coast, a line of light, and the rock it was torn off with
 
-  // ───── the island: a clean slab, a line of light, two steps and a point
-
-  const edge = outline(hw, hd, rand, 112, snug ? 0.22 : 0.34, 0);
+  const edge = coast(hw, hd, rand, snug ? 0.07 : 0.17, snug ? 0.035 : 0.06, 128, snug ? 0.24 : 0.42);
   shading(add(slab(edge, GROUND, GROUND - 0.2, 1, 0.99, rand, 0), white));
   add(slab(edge, GROUND - 0.2, GROUND - 0.29, 0.945, 0.945, rand, 0), white);
   const seam = add(slab(edge, GROUND - 0.225, GROUND - 0.25, 0.962, 0.962, rand, 0), new THREE.MeshBasicMaterial({ color: '#ffffff', toneMapped: false }));
   seam.castShadow = false;
   glowing(seam, '#a9c2ff', 0.5);
-  add(slab(edge, GROUND - 0.29, -1.05, 0.93, 0.84, rand, 0), white);
-  add(slab(edge, -1.16, -1.75, 0.74, 0.55, rand, 0), white);
-  keel(hw * 0.72, hd * 0.72, 2.3, -1.86, group);
+  const stone = porcelain({ flatShading: true, vertexColors: true });
+  add(underside(edge, GROUND - 0.29, 3.6, rand), stone);
+  // smaller crags hanging off the big one
+  for (let i = 0; i < 4; i++) {
+    const x = (i % 2 ? 1 : -1) * rand.range(0.25, 0.55) * hw;
+    const z = (i < 2 ? 1 : -1) * rand.range(0.15, 0.5) * hd;
+    add(underside(coast(rand.range(0.4, 0.75), rand.range(0.4, 0.75), rand, 0.3, 0.2, 40, 0.9), GROUND - 0.7, rand.range(1.4, 2.4), rand), stone, x, 0, z);
+  }
   for (let i = 0; i < 6; i++) {
     const s = rand.range(0.1, 0.26);
     const x = rand.range(-0.7, 0.7) * hw;
@@ -319,9 +381,9 @@ export function buildIsland(renderer: THREE.WebGLRenderer, width: number, height
     islet.userData.adrift = true;
     const at = new THREE.Vector3(sx * (hw + (snug ? rand.range(0.7, 1.2) : rand.range(1.5, 2.3))), lift, -hd * (snug ? back + 0.45 : back));
     const r = rand.range(0.85, 1.15);
-    const top = outline(r, r * 0.85, rand, 64, 0.34, 0);
-    shading(add(slab(top, GROUND * 0.38, GROUND * 0.38 - 0.18, 1, 0.98, rand, 0), white, 0, 0, 0, islet));
-    keel(r * 0.85, r * 0.72, 1.5, GROUND * 0.38 - 0.26, islet);
+    const top = coast(r, r * 0.85, rand, 0.26, 0.14, 64, 0.62);
+    shading(add(slab(top, GROUND * 0.38, GROUND * 0.38 - 0.18, 1, 0.97, rand, 0), white, 0, 0, 0, islet));
+    add(underside(top, GROUND * 0.38 - 0.18, 1.7, rand), porcelain({ flatShading: true, vertexColors: true }), 0, 0, 0, islet);
     const s = rand.range(0.16, 0.26);
     const gem = lamp('#c4d4ff', 0.45, rhombus, rand.range(-0.2, 0.2), 0.55, -0.15, islet);
     gem.scale.set(s, s * 1.8, s);

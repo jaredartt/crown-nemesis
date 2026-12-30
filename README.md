@@ -108,7 +108,8 @@ node scripts/compose-renders.mjs
 ## Credits
 
 - Character art: the Crown Nemesis project. All rights reserved; not for reuse.
-- Sky photographs and lighting: [Poly Haven](https://polyhaven.com), CC0 (Kloofendal 48d, Belfast Sunset, Qwantani Night, Kloppenheim 06)
+- Sky photographs and lighting: [Poly Haven](https://polyhaven.com), CC0 (Kloofendal 48d, Citrus Orchard Road for sunrise and sunset; lighting also from Belfast Sunset, Qwantani Night, Kloppenheim 06)
+- Northern lights at night: [upsidedown astronomer](https://commons.wikimedia.org/wiki/File:Sunday_night%27s_aurora_action_-_Flickr_-_upsidedown_astronomer.jpg), CC0
 - Menu music, all by RandomMind, CC0: [The Old Tower Inn](https://opengameart.org/content/medieval-the-old-tower-inn), [The Bard's Tale](https://opengameart.org/content/medieval-the-bards-tale), [Minstrel Dance](https://opengameart.org/content/medieval-minstrel-dance), [Market Day](https://opengameart.org/content/medieval-market-day), [King's Feast](https://opengameart.org/content/medieval-kings-feast)
 - Battle music, all CC0: [Heartfelt Battle](https://opengameart.org/content/heartfelt-battle-loopable-fantasy-stringspianohorn) by request, [Medieval: Battle](https://opengameart.org/content/medieval-battle) by RandomMind, [Battle Theme A](https://opengameart.org/content/battle-theme-a) by cynicmusic, [Determined Pursuit](https://opengameart.org/content/determined-pursuit-epic-orchestra-loop) by Emma_MA
 - Victory and defeat music: [Medieval: Victory Theme](https://opengameart.org/content/medieval-victory-theme) and [Medieval: Defeat Theme](https://opengameart.org/content/medieval-defeat-theme) by RandomMind, CC0

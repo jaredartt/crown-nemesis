@@ -99,7 +99,7 @@ void main() {
     float twinkle = 0.65 + 0.35 * sin(uTime * (1.0 + h * 3.0) + h * 90.0);
     col += glow * twinkle * uStars * 0.8;
   }
-  gl_FragColor = vec4(col, 1.0);
+  gl_FragColor = vec4(col, 254.0 / 255.0); // tells the depth of field that this is sky (focus.ts)
 }`;
 
 const envFragment = /* glsl */ `
@@ -209,9 +209,11 @@ export class Sky {
       }),
     );
     const loader = new THREE.TextureLoader();
+    // computers get the sky at twice the detail; a phone's memory keeps the lighter one
+    const fine = window.matchMedia('(pointer: fine)').matches && window.innerWidth >= 900;
     await Promise.all(
       (Object.keys(LOOKS) as Name[]).map(async (name) => {
-        const texture = await loader.loadAsync(`sky/${name}.jpg`);
+        const texture = await loader.loadAsync(`sky/${name}${fine ? '-8k' : ''}.jpg`);
         texture.wrapS = THREE.RepeatWrapping;
         // no mipmaps: they would draw a seam where the panorama wraps
         texture.generateMipmaps = false;

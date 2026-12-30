@@ -56,7 +56,7 @@ svg { width: 1.1em; height: 1.1em; flex: none; }
   transition: transform 0.35s var(--ease), background 0.25s, color 0.25s, opacity 0.25s, filter 0.2s;
   white-space: nowrap;
 }
-.btn:hover:not(:disabled) { transform: translateY(-2px); filter: brightness(0.84); } /* darker, whatever its colour */
+.btn:hover:not(:disabled) { filter: brightness(1.18); } /* a little lighter, never moving up */
 .btn:active:not(:disabled) { transform: translateY(0) scale(0.97); }
 .btn.primary { background: var(--blue); color: var(--white); }
 .btn.ghost { background: var(--raised); color: var(--white); }
@@ -104,7 +104,7 @@ svg { width: 1.1em; height: 1.1em; flex: none; }
 .menu .title { left: var(--side); top: var(--pad); }
 .menu .front { left: var(--side); bottom: var(--pad); display: flex; flex-direction: column; gap: 10px; width: 254px; }
 /* on a computer the logo and the buttons keep together, half way up the screen */
-@media (min-width: 900px) and (min-height: 640px) {
+@media (min-width: 900px) and (min-height: 481px) {
   .menu { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 1vh; padding-left: var(--side); }
   .menu .title, .menu .front { position: static; }
 }
@@ -208,7 +208,7 @@ svg { width: 1.1em; height: 1.1em; flex: none; }
   .menu .corner .push:hover > .btn, .menu .corner .push:hover > .btn:hover, .menu .corner .push > .btn:focus-visible { transform: translate(var(--lean), calc(-1 * var(--lift))); }
 }
 /* narrow or short screens: one column, everything the same, only stacked */
-@media (max-width: 720px), (max-height: 560px) {
+@media (max-width: 720px), (max-height: 560px) and (max-width: 899px), (max-height: 480px) {
   .menu { display: flex; flex-direction: column; align-items: flex-start; gap: 14px; overflow-y: auto; pointer-events: auto; padding: max(var(--pad), env(safe-area-inset-top)) var(--side) max(var(--pad), env(safe-area-inset-bottom)); }
   .menu > * { position: static; flex: none; }
   .menu > :first-child { margin-top: auto; }
@@ -307,7 +307,7 @@ svg { width: 1.1em; height: 1.1em; flex: none; }
 .key svg { width: 0.95em; height: 0.95em; vertical-align: -0.1em; margin-right: 0.15em; }
 /* a word that can be asked about wears a slanted tint of its own colour */
 button.key { font-weight: 500; padding: 0 0.3em; background: color-mix(in srgb, currentColor 18%, transparent); clip-path: polygon(0.25em 0, 100% 0, calc(100% - 0.25em) 100%, 0 100%); transition: filter 0.2s; }
-.card button.key:hover { filter: brightness(1.15); }
+.card button.key:hover { filter: brightness(1.18); }
 /* what a word means, in a speech bubble whose tail stands on the word */
 .bubble {
   --w: 62cqw; --left: clamp(3cqw, var(--x) - var(--w) / 2, 100cqw - var(--w) - 3cqw);
@@ -345,7 +345,7 @@ button.key { font-weight: 500; padding: 0 0.3em; background: color-mix(in srgb, 
 .topbar .king-bar.side-1 h3 { justify-content: flex-end; }
 .lifebar.side-1 i { left: auto; right: 0; }
 .battle .pause { position: relative; display: grid; place-items: center; width: var(--h); height: var(--h); color: var(--white); background: var(--control); clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); transition: background 0.25s var(--ease); }
-.battle .pause:hover { filter: brightness(0.75); }
+.battle .pause:hover { filter: brightness(1.18); }
 .pause svg { width: 18px; height: 18px; }
 .pause .unread, .pause-window .unread { width: 8px; height: 8px; rotate: 45deg; background: var(--blue); }
 .pause .unread { position: absolute; top: 9px; left: calc(50% - 4px); }
@@ -520,7 +520,7 @@ button.key { font-weight: 500; padding: 0 0.3em; background: color-mix(in srgb, 
 .action-menu button svg { color: var(--blue); transition: color 0.16s; }
 .action-menu button.go:not(:disabled) { background: var(--blue); color: var(--white); }
 .action-menu button.go:not(:disabled) svg { color: var(--white); }
-.action-menu button:hover:not(:disabled) { filter: brightness(0.84); }
+.action-menu button:hover:not(:disabled) { filter: brightness(1.18); }
 .action-menu button:disabled { opacity: 0.45; }
 .action-menu button.back { background: var(--paper); color: var(--mute); }
 .action-menu p { font-size: 0.76rem; line-height: 1.5; padding: 10px 14px; text-align: center; white-space: pre-line; }
@@ -798,7 +798,7 @@ ul { list-style: none; }
 .stepper > span, .select > span { font-size: 0.66rem; color: #bdb6cc; }
 .stepper div { display: flex; align-items: center; background: rgba(255, 255, 255, 0.1); }
 .stepper button { width: 28px; height: 30px; }
-.stepper button:hover { filter: brightness(0.75); }
+.stepper button:hover { filter: brightness(1.18); }
 .stepper input { width: 46px; min-width: 0; padding: 0; border: 0; background: transparent; text-align: center; }
 .select.wide { align-self: stretch; }
 .select input[type='color'] { height: 30px; width: 52px; padding: 2px; }
@@ -863,7 +863,7 @@ ul { list-style: none; }
 .by-id .field { flex: 1; min-width: 0; }
 .matches small.id { user-select: all; opacity: 0.7; overflow-wrap: anywhere; }
 .matches .copy { flex: none; align-self: stretch; display: grid; place-items: center; padding: 0 6px; background: none; color: var(--mute); }
-.matches .copy:hover { filter: brightness(0.75); }
+.matches .copy:hover { filter: brightness(1.18); }
 .watching { justify-self: center; display: flex; align-items: center; gap: 8px; padding: 6px 18px; font-size: 0.82rem; background: var(--panel); clip-path: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%); }
 .watching svg { width: 17px; height: 17px; }
 .dock [hidden] { display: none; }
@@ -1220,7 +1220,8 @@ ul { list-style: none; }
 .deck-backs button { width: 40px; padding: 2px; border-radius: 4px; transition: transform 0.25s var(--ease); }
 .deck-backs button:not(.on) { opacity: 0.5; }
 .deck-backs button.on { transform: translateY(-4px); }
-.deck-backs button:hover { transform: translateY(-2px); }
+.deck-backs button { transition: filter 0.25s var(--ease); }
+.deck-backs button:hover { filter: brightness(1.18); }
 .deck-backs .more { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; height: 56px; font-size: 0.62rem; opacity: 0.7; background: rgba(255, 255, 255, 0.08); }
 .deck-backs .more svg { width: 16px; height: 16px; }
 .page:has(> .season), .page:has(> .shop) { background: #1a1730; }
@@ -1365,10 +1366,11 @@ ul { list-style: none; }
 
 /* short screens (small phones with the browser bars showing): everything closer together */
 @media (max-height: 640px) {
-  .menu { --row: 41px; --pad: 14px; }
+  .menu { --row: 41px; }
   .menu .tip { min-height: 1.45em; }
   .menu nav { gap: 7px; }
 }
+@media (max-height: 640px) and (max-width: 899px), (max-height: 480px) { .menu { --pad: 14px; } }
 /* narrow screens: one column, your profile at the top, everything looking the same */
 @media (max-width: 620px) {
   .menu { display: flex; flex-direction: column; align-items: flex-start; gap: 16px; overflow-y: auto; pointer-events: auto; padding: max(var(--pad), env(safe-area-inset-top)) var(--side) max(var(--pad), env(safe-area-inset-bottom)); }
@@ -1379,7 +1381,7 @@ ul { list-style: none; }
   .menu .corner { margin-bottom: auto; }
 }
 /* on a phone your banner is just your picture and your name, in the top right corner, and the lesser buttons are smaller */
-@media (max-width: 620px), (max-height: 560px) {
+@media (max-width: 620px), (max-height: 560px) and (max-width: 899px), (max-height: 480px) {
   .menu .me-push { position: absolute; bottom: auto; top: max(var(--pad), env(safe-area-inset-top)); right: max(var(--side), env(safe-area-inset-right)); }
   .menu .me-card { width: auto; max-width: calc(100vw - 2 * var(--side)); gap: 8px; padding: 5px 18px 7px 14px; clip-path: polygon(13px 0, 100% 0, calc(100% - 13px) 100%, 0 100%); }
   .menu .me-card :is(.deck, .xp, .lv, .crowns) { display: none; }
@@ -1430,7 +1432,7 @@ ul { list-style: none; }
 .deck-pick header > div { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .deck-pick b { font-family: var(--title); font-weight: 500; font-size: 1.1rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .deck-pick header button { width: 40px; height: 40px; flex: none; display: grid; place-items: center; background: var(--control); color: var(--white); clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
-.deck-pick header button:hover:not(:disabled) { filter: brightness(0.75); }
+.deck-pick header button:hover:not(:disabled) { filter: brightness(1.18); }
 .deck-pick header button:disabled { opacity: 0.35; }
 .deck-pick .faces { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 4px; }
 .deck-pick .faces .art { width: 100%; height: auto; aspect-ratio: 1; border-radius: 3px; }
@@ -1443,7 +1445,7 @@ ul { list-style: none; }
   font-family: var(--title); font-size: 1.35rem; letter-spacing: 0.12em; text-transform: uppercase;
   clip-path: polygon(22px 0, 100% 0, calc(100% - 22px) 100%, 0 100%); transition: transform 0.3s var(--ease), background 0.25s, color 0.25s, filter 0.2s;
 }
-.find:hover:not(:disabled) { filter: brightness(0.84); }
+.find:hover:not(:disabled) { filter: brightness(1.18); }
 .find:active:not(:disabled) { transform: scale(0.98); }
 .find:disabled { background: #24386f; color: #a9bbe8; }
 .find.searching { justify-content: space-between; background: var(--white); color: var(--ink); font-family: 'Lexend', sans-serif; font-size: 0.95rem; letter-spacing: 0; text-transform: none; text-align: left; font-variant-numeric: tabular-nums; }
@@ -1510,9 +1512,9 @@ ul { list-style: none; }
 .now-playing.toast { position: fixed; z-index: 30; right: max(12px, env(safe-area-inset-right)); bottom: max(14px, env(safe-area-inset-bottom)); translate: calc(100% + 28px) 0; opacity: 0; visibility: hidden; transition: translate 0.55s cubic-bezier(0.22, 0.8, 0.25, 1), opacity 0.55s cubic-bezier(0.22, 0.8, 0.25, 1), visibility 0s 0.55s; }
 .now-playing.toast.in { translate: 0 0; opacity: 1; visibility: visible; pointer-events: auto; transition-delay: 0s; }
 /* on the menu the song comes out under the small buttons, where the music button is */
-body:has(.menu) .now-playing.toast { right: clamp(20px, 5.5vw, 96px); bottom: auto; top: calc(clamp(18px, 5vmin, 56px) + var(--logo) * 1.075 + 58px); }
+body:has(.menu) .now-playing.toast { right: clamp(20px, 5.5vw, 96px); bottom: auto; top: calc(clamp(18px, 5vmin, 56px) + var(--logo) * 1.075 + 122px); }
 /* stacked layouts have nothing bottom right, and your picture top right */
-@media (max-width: 720px), (max-height: 560px) {
+@media (max-width: 720px), (max-height: 560px) and (max-width: 899px), (max-height: 480px) {
   body:has(.menu) .now-playing.toast { top: auto; right: max(12px, env(safe-area-inset-right)); bottom: max(14px, env(safe-area-inset-bottom)); }
 }
 .settings .now-playing { justify-content: space-between; background: var(--raised); box-shadow: none; }

@@ -3,7 +3,7 @@ import {
   IconArrowRight,
   IconCards,
   IconCheck,
-  IconCrown,
+  IconCrownFilled,
   IconEye,
   IconHourglass,
   IconLogout,
@@ -477,7 +477,7 @@ function Result() {
                 +{gain.xp} XP
                 {gain.crowns > 0 && (
                   <b>
-                    <IconCrown /> +{gain.crowns}
+                    <IconCrownFilled /> +{gain.crowns}
                   </b>
                 )}
                 {gain.levelUp && <em>Level {gain.level}!</em>}

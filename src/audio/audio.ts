@@ -19,6 +19,9 @@ const LEVEL: Record<Sfx, number> = {
 type Track = 'menu' | 'battle' | 'victory' | 'defeat';
 const TRACKS: Track[] = ['menu', 'battle', 'victory', 'defeat'];
 const MUSIC_LEVEL = 0.55; // music sits under the effects even with both sliders full
+/** A song of a list swells in, and dies away before the next begins, in seconds. */
+const SWELL = 2;
+const DIE_AWAY = 5;
 
 let ac: AudioContext | null = null;
 let effects: GainNode;
@@ -89,14 +92,26 @@ function play(track: Track) {
     const source = ac.createBufferSource();
     source.buffer = b;
     [source.loopStart, source.loopEnd] = loopPoints(b);
+    const listed = track === 'menu' || track === 'battle';
+    // the fades at a song's two ends have a knob of their own, apart from the volume
+    const edge = ac.createGain();
     // the menu and the battle go through their lists, one song after the other; an ending repeats
-    if (track === 'menu' || track === 'battle') source.onended = () => slot.source === source && stepSong(track, 1);
+    if (listed) source.onended = () => slot.source === source && stepSong(track, 1);
     else source.loop = true;
     const gain = ac.createGain();
     gain.gain.value = 0;
     gain.gain.setTargetAtTime(slot.level, ac.currentTime, ease(track));
-    source.connect(gain).connect(ac.destination);
+    source.connect(edge).connect(gain).connect(ac.destination);
     source.start(0, source.loopStart);
+    if (listed) {
+      const now = ac.currentTime;
+      const end = now + (source.loopEnd - source.loopStart);
+      edge.gain.setValueAtTime(0, now);
+      edge.gain.linearRampToValueAtTime(1, now + SWELL);
+      edge.gain.setValueAtTime(1, Math.max(now + SWELL, end - DIE_AWAY));
+      edge.gain.linearRampToValueAtTime(0, end);
+      source.stop(end);
+    }
     slot.source = source;
     slot.gain = gain;
     if (track === 'menu') announce();

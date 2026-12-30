@@ -1,6 +1,6 @@
 /** The front door. The line above the buttons says what the thing under your pointer does. */
 import {
-  IconArrowLeft, IconAward, IconBrandDiscord, IconBuildingStore, IconCards, IconCrown, IconEye, IconHammer, IconMusic, IconPlayerPlayFilled, IconPower, IconRobot, IconSettings, IconSwords, IconTrophy, IconUsers,
+  IconArrowLeft, IconAward, IconBrandDiscord, IconBuildingStore, IconCards, IconCrownFilled, IconEye, IconHammer, IconMusic, IconPlayerPlayFilled, IconPower, IconRobot, IconSettings, IconSwords, IconTrophy, IconUsers,
 } from '@tabler/icons-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { VERSION } from '../data/changelog';
@@ -193,7 +193,7 @@ export function Menu() {
           {picture && <Avatar card={picture} />}
           {purse && (
             <span className="crowns" aria-label={`${purse.crowns} Crowns`}>
-              <IconCrown /> {purse.crowns}
+              <IconCrownFilled /> {purse.crowns}
             </span>
           )}
           <span>
@@ -211,30 +211,30 @@ export function Menu() {
       </Push>
 
       <div className="corner">
-        <Push colour="blue">
+        <Push colour="white">
           <button className="btn big ghost" onClick={() => go('season')} aria-label="Season pass" {...tip('Season pass: your level and Crowns.')}>
             <IconAward />
           </button>
         </Push>
-        <Push colour="blue">
+        <Push colour="white">
           <button className="btn big ghost" onClick={announce} aria-label="Music" {...tip('Music: see what is playing and pick another song.')}>
             <IconMusic />
           </button>
         </Push>
-        <Push colour="blue">
+        <Push colour="white">
           <button className="btn big ghost" onClick={() => openSettings(true)} aria-label="Settings" {...tip('Settings: sound, graphics and the tutorial.')}>
             <IconSettings />
           </button>
         </Push>
         {DISCORD_INVITE && (
-          <Push colour="blue">
+          <Push colour="white">
             <a className="btn big ghost" href={DISCORD_INVITE} target="_blank" rel="noopener noreferrer" aria-label="Discord" {...tip('Join the Crown Nemesis Discord server.')}>
               <IconBrandDiscord />
             </a>
           </Push>
         )}
         {(me ? me.admin : isAdmin(player)) && (
-          <Push colour="blue">
+          <Push colour="white">
             <button className="btn big ghost" onClick={() => go('workshop')} aria-label="Workbench" {...tip('Workbench: edit cards, abilities and rules.')}>
               <IconHammer />
             </button>
