@@ -10,6 +10,11 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.81',
+    date: '2026-12-30',
+    notes: ['The main menu now greets you above its buttons.'],
+  },
+  {
     version: '0.80',
     date: '2026-12-30',
     notes: ['A new version never interrupts a match. As soon as the match is over, you update before playing again.'],

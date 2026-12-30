@@ -267,6 +267,7 @@ export const ES: Record<string, string> = {
   Hard: 'Difícil',
   'How hard should the bot be?': '¿Cómo de difícil quieres el bot?',
   'Version {version}: see what changed': 'Versión {version}: mira qué ha cambiado',
+  'Long live your kingdom!': '¡Larga vida a tu reino!',
   'Fight for your kingdom.': 'Lucha por tu reino.',
   Kingdoms: 'Reinos',
   'Build your kingdom.': 'Construye tu reino.',
