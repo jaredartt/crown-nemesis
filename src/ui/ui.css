@@ -57,6 +57,14 @@ svg { width: 1.1em; height: 1.1em; flex: none; }
   white-space: nowrap;
 }
 .btn:hover:not(:disabled) { filter: brightness(1.18); } /* a little lighter, never moving up */
+/* a white button cannot get any lighter: a gray line fades in round it instead, following its slants */
+:where(.btn) { position: relative; }
+.btn:not(.primary):not(.ghost):not(.menu .btn)::after {
+  content: ''; position: absolute; inset: 0; background: #a7a1b8; opacity: 0; pointer-events: none; transition: opacity 0.25s var(--ease);
+  clip-path: polygon(evenodd, var(--rhomb-x) 0, 100% 0, calc(100% - var(--rhomb-x)) 100%, 0 100%, var(--rhomb-x) 0,
+    calc(var(--rhomb-x) + 1.6px) 2px, calc(2.6px) calc(100% - 2px), calc(100% - var(--rhomb-x) - 1.6px) calc(100% - 2px), calc(100% - 2.6px) 2px, calc(var(--rhomb-x) + 1.6px) 2px);
+}
+@media (hover: hover) { .btn:not(.primary):not(.ghost):not(.menu .btn):hover:not(:disabled)::after { opacity: 1; } }
 .btn:active:not(:disabled) { transform: translateY(0) scale(0.97); }
 .btn.primary { background: var(--blue); color: var(--white); }
 .btn.ghost { background: var(--raised); color: var(--white); }
@@ -518,7 +526,9 @@ button.key { font-weight: 500; padding: 0 0.3em; background: color-mix(in srgb, 
 .action-menu button svg { color: var(--blue); transition: color 0.16s; }
 .action-menu button.go:not(:disabled) { background: var(--blue); color: var(--white); }
 .action-menu button.go:not(:disabled) svg { color: var(--white); }
+.action-menu button:not(.go) { box-shadow: inset 0 0 0 2px transparent; transition: box-shadow 0.25s var(--ease), color 0.16s, background 0.16s; }
 .action-menu button:hover:not(:disabled) { filter: brightness(1.18); }
+@media (hover: hover) { .action-menu button:not(.go):hover:not(:disabled) { box-shadow: inset 0 0 0 2px #a7a1b8; } }
 .action-menu button:disabled { opacity: 0.45; }
 .action-menu button.back { background: var(--paper); color: var(--mute); }
 .action-menu p { font-size: 0.76rem; line-height: 1.5; padding: 10px 14px; text-align: center; white-space: pre-line; }

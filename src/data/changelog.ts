@@ -10,6 +10,11 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.67',
+    date: '2026-12-30',
+    notes: ['White buttons draw a gray line round themselves under the pointer.'],
+  },
+  {
     version: '0.66',
     date: '2026-12-30',
     notes: [
