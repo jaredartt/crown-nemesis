@@ -1,6 +1,6 @@
 /**
- * The songs, in the order the arrows walk through them. All CC0, from OpenGameArt; where each one
- * came from is in the README. `gain` evens out how loudly they were recorded.
+ * The songs, in the order the arrows walk through them. CC0 from OpenGameArt, unless the author line
+ * says otherwise; where each one came from is in the README. `gain` evens out how loudly they were recorded.
  */
 export interface Song {
   file: string;
@@ -33,9 +33,9 @@ export const SONGS = {
     { file: 'medbattle.m4a', title: 'Medieval Battle', author: 'RandomMind', gain: 0.32 },
     { file: 'themea.m4a', title: 'Battle Theme A', author: 'cynicmusic', gain: 0.26 },
     { file: 'pursuit.m4a', title: 'Determined Pursuit', author: 'Emma_MA', gain: 0.32 },
+    { file: 'sauropod.mp3', title: 'Sauropod Spotting', author: 'Kevin MacLeod · CC BY 4.0', gain: 0.62 },
   ],
-  // none of its own yet: until one is added from the Workbench, the menu's music plays on in the shop
-  shop: [],
+  shop: [{ file: 'morning.mp3', title: 'Morning', author: 'Kevin MacLeod · CC BY 4.0', gain: 1.02 }],
 } satisfies Record<string, Song[]> as Record<'menu' | 'battle' | 'shop', Song[]>;
 
 export const PLAYLISTS = ['menu', 'battle', 'shop'] as const;

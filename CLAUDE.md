@@ -28,7 +28,8 @@ A change the owner asks for is meant to end up live. If this session works on a 
 - White and one dark blue (#1a1730, "Crown Nemesis black"; never a pure black) with a blue accent, rhomboid shapes. Titles in Cinzel 500, text in Lexend 400, Tabler icons. No underlined text.
 - A button grows a little lighter under the pointer, smoothly, and never moves up; it never turns blue. A white one, which cannot get lighter, fades in a gray line round itself. Except on the main menu: there a pointed-at button is pushed aside (small ones up along their slant) and a rhomboid grows where it was, never darkening. Play red, Kingdoms blue, Shop yellow, Social green, Watch purple, Quit white, Back gray, Ranked red, Informal blue, Vs bots and its levels green, the small ones white, your profile white.
 - Change only what was asked; ask before anything else. Use the filled icon wherever one exists.
-- The depth of field is as it was in 0.63 (`scene/focus.ts`): the owner likes that one, leave it. Songs fade in and out.
+- Depth of field (`scene/focus.ts`): a screen oval through the banners is sharp, softer gradually outward; never the sky. Songs fade in and out.
+- Your profile on the main menu is white (on trial since 0.69).
 - On a computer your profile is top right (Crowns as a yellow icon in its corner) and the small buttons bottom right.
 - Songs are added in Workbench → Music and kept on the server; the built-in ones are in `data/music.ts`.
 - The main menu's long buttons are white with a drawing clipped in (full strength on phones); the small ones and Quit game are dark. On a computer Quit game is half as wide and as tall as the rest. On a phone it, the small buttons and your banner are smaller still, and the logo stands on the left, in line with the buttons. On a computer the logo and buttons keep together half way up.
@@ -65,7 +66,7 @@ A change the owner asks for is meant to end up live. If this session works on a 
 - Clicking your own card puts its orders up at once, Move first: it puts them away so the whole board shows while a tile is picked. With a target chosen they are only Confirm and Cancel.
 - No ability is hard-coded: everything about a card is data that the Workshop can edit.
 - Music, sounds, skies and effects are downloaded open-source CC0 assets, credited in the README.
-- A song that ends is followed by the next of its list; only the menu announces it. The shop has its own list (empty until the owner adds to it, then the menu's plays there); menu and shop songs resume where they were left.
+- A song that ends is followed by the next of its list; only the menu announces it. The shop has its own list; menu and shop songs resume where they were left.
 - The first deck is called My Kingdom.
 - Players read "kingdom", never "deck" (the code still says deck). The starter is My Kingdom.
 - Every match has a 16-character ID; `crownnemesis.com/game/<ID>` opens it. Only informal searches are posted to Discord, as that link: the first to open it plays, later ones watch, afterwards it replays. Informal searches get no bot.

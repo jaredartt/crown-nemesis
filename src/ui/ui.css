@@ -163,7 +163,7 @@ svg { width: 1.1em; height: 1.1em; flex: none; }
 .menu .me-push { position: absolute; right: var(--side); top: calc(var(--pad) + var(--logo) * 1.075); display: flex; justify-content: flex-end; }
 .me-card {
   position: relative; display: flex; align-items: center; gap: 14px; width: min(340px, calc(100vw - 40px)); padding: 14px 28px 12px 22px;
-  text-align: left; color: var(--white); background: var(--bar);
+  text-align: left; color: var(--ink); background: var(--white);
   clip-path: polygon(18px 0, 100% 0, calc(100% - 18px) 100%, 0 100%); transition: transform 0.35s var(--ease);
 }
 .me-card .avatar { width: 62px; height: 62px; }
@@ -172,11 +172,11 @@ svg { width: 1.1em; height: 1.1em; flex: none; }
 .me-card .crowns svg { width: 16px; height: 16px; color: #f1c04a; }
 .me-card b { font-family: var(--title); font-weight: 500; font-size: 1.1rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-right: 52px; }
 .me-card small { font-size: 0.7rem; opacity: 0.75; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.me-card .xp { display: block; height: 8px; margin: 3px 0; background: rgba(255, 255, 255, 0.16); transform: skewX(-15deg); }
+.me-card .xp { display: block; height: 8px; margin: 3px 0; background: rgba(26, 23, 48, 0.14); transform: skewX(-15deg); }
 .me-card .xp i { position: relative; display: block; height: 100%; background: var(--blue); transition: width 0.5s var(--ease); }
 /* the glint at the tip of what you have, as Rocket League has it: a white sliver that stands out of the bar, in a soft glow */
 .me-card .xp i.lit::before { content: ''; position: absolute; top: 50%; right: -17px; width: 34px; height: 18px; translate: 0 -50%; pointer-events: none; background: radial-gradient(closest-side, rgba(215, 232, 255, 0.95), rgba(95, 150, 255, 0.55) 45%, transparent); animation: glint 2.4s ease-in-out infinite alternate; }
-.me-card .xp i.lit::after { content: ''; position: absolute; top: -4px; bottom: -4px; right: -1.5px; width: 3px; background: var(--white); transform: skewX(-12deg); box-shadow: 0 0 6px 1px rgba(190, 216, 255, 0.95); }
+.me-card .xp i.lit::after { content: ''; position: absolute; top: -4px; bottom: -4px; right: -1.5px; width: 3px; background: var(--white); transform: skewX(-12deg); box-shadow: 0 0 6px 2px rgba(95, 150, 255, 0.95); }
 @keyframes glint { from { opacity: 0.7; } to { opacity: 1; } }
 .me-card small.lv { display: flex; justify-content: space-between; gap: 8px; opacity: 1; }
 .me-card small.lv > span { opacity: 0.75; }

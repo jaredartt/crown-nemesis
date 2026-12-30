@@ -10,6 +10,15 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.69',
+    date: '2026-12-30',
+    notes: [
+      'The soft blur is an oval from the banners outward, growing gently, and the sky stays sharp.',
+      'Trying your profile on the main menu in white.',
+      'Two new songs by Kevin MacLeod: Sauropod Spotting in battle and Morning in the shop.',
+    ],
+  },
+  {
     version: '0.68',
     date: '2026-12-30',
     notes: [
