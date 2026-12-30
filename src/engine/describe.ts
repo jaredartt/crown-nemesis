@@ -1,6 +1,9 @@
 /** Turns ability pills into a plain sentence, so edited cards always describe themselves correctly. */
 import { abilitiesOf } from './query';
 import type { AbilityDef, CardDef, Condition, Ctx, Effect, Keyword, StatusDef, Trigger, Who } from './types';
+import { spanish, tr } from '../lang';
+import { abilityName } from '../lang/card';
+import { describeOneEs, describeStatusEs } from '../lang/describe.es';
 
 export const KEYWORDS: Record<Keyword, { name: string; icon: string; text: string }> = {
   strikeFirst: { name: 'Quick', icon: 'bolt', text: 'Counters before the attack lands.' },
@@ -145,6 +148,7 @@ function effectText(ctx: Ctx, e: Effect, to: string, one: boolean): string {
 
 /** What a status does to whoever has it, read from its own numbers. */
 export function describeStatus(d: StatusDef): string {
+  if (spanish()) return describeStatusEs(d);
   const parts: string[] = [];
   if (d.turnStartDamage) parts.push(`takes ${d.turnStartDamage} damage at the start of its turn`);
   if (d.turnStartPct) parts.push(`loses ${d.turnStartPct}% of its life at the start of its turn`);
@@ -165,6 +169,7 @@ export function describeStatus(d: StatusDef): string {
 
 /** One ability or passive as a sentence. */
 export function describeOne(ctx: Ctx, type: CardDef['type'], ab: AbilityDef): string {
+  if (spanish()) return describeOneEs(ctx, type, ab);
   if (ab.text) return ab.text;
   const item = type === 'item';
   let target = targetText(ab, item);
@@ -222,21 +227,33 @@ export function specialsOf(ctx: Ctx, card: CardDef): Special[] {
     : odd.length === 2 && odd[0].own === odd[1].own && odd[0].word === odd[1].word
       ? `${odd[0].word}(${odd[0].own}%) critical and parry chance.`
       : `${odd.map((o) => `${o.word}(${o.own}%) ${o.what}`).join(' and ')} chance.`;
+  const es = spanish();
+  const odds = (what: 'critical' | 'parry') => (what === 'critical' ? 'crítico' : 'parada');
+  const sharpEs = !odd.length
+    ? ''
+    : `${odd.map((o) => `${o.word === 'more' ? 'más' : 'menos'}(${o.own}%) probabilidad de ${odds(o.what)}`).join(' y ')}.`;
+  const times = card.maxHits === 1 ? 'una vez' : `${card.maxHits} veces`;
   const traits: [string, string][] = [
-    ...card.keywords.map((k) => [KEYWORDS[k].name, KEYWORDS[k].text] as [string, string]),
-    ...(sharp ? [['Sharp', sharp.charAt(0).toUpperCase() + sharp.slice(1)] as [string, string]] : []),
-    ...(card.maxHits ? [['Elusive', `Can only be attacked ${card.maxHits === 1 ? 'once' : `${card.maxHits} times`} a turn.`] as [string, string]] : []),
-    ...(card.walkable ? [['Underfoot', card.oneUse ? 'Cards can end a move on it, which uses it up.' : 'Cards can end a move on it.'] as [string, string]] : []),
+    ...card.keywords.map((k) => [KEYWORDS[k].name, tr(KEYWORDS[k].text)] as [string, string]),
+    ...(sharp ? [['Sharp', es ? sharpEs.charAt(0).toUpperCase() + sharpEs.slice(1) : sharp.charAt(0).toUpperCase() + sharp.slice(1)] as [string, string]] : []),
+    ...(card.maxHits ? [['Elusive', es ? `Solo se le puede atacar ${times} por turno.` : `Can only be attacked ${card.maxHits === 1 ? 'once' : `${card.maxHits} times`} a turn.`] as [string, string]] : []),
+    ...(card.walkable ? [['Underfoot', tr(card.oneUse ? 'Cards can end a move on it, which uses it up.' : 'Cards can end a move on it.')] as [string, string]] : []),
   ];
   return [
-    ...abilitiesOf(card).map((ab, i) => ({
-      key: `${i}`,
-      name: ab.name,
-      text: describeOne(ctx, card.type, ab),
-      written: ab.text,
-      ability: ab,
-      hits: ab.kind === 'passive' ? null : ab.effects.reduce((n, e) => n + (e.type === 'damage' ? e.amount : 0), 0) || null,
-    })),
-    ...traits.map(([name, text]) => ({ key: name, name, text: card.traitText?.[name] || text, written: card.traitText?.[name], hits: null })),
+    ...abilitiesOf(card).map((ab, i) => {
+      const text = (es && card.es?.abilities?.[i]?.text) || describeOne(ctx, card.type, ab);
+      return {
+        key: `${i}`,
+        name: abilityName(card, i),
+        text,
+        written: es ? card.es?.abilities?.[i]?.text : ab.text,
+        ability: ab,
+        hits: ab.kind === 'passive' ? null : ab.effects.reduce((n, e) => n + (e.type === 'damage' ? e.amount : 0), 0) || null,
+      };
+    }),
+    ...traits.map(([name, text]) => {
+      const own = es ? card.es?.traitText?.[name] : card.traitText?.[name];
+      return { key: name, name: tr(name), text: own || text, written: own, hits: null };
+    }),
   ];
 }

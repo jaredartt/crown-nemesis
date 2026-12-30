@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { loudness, urlOf, PLAYLISTS, SONGS, type Playlist } from '../data/music';
 import { addSong, removeSong } from '../net/songs';
 import { useMusic } from '../store/music';
+import { tr, heard } from '../lang';
 
 const LICENCES = ['CC BY 4.0', 'CC0', 'CC BY 3.0', 'CC BY-SA 4.0'];
 
@@ -32,7 +33,7 @@ export function SongsEditor() {
   const add = async () => {
     if (!file) return;
     setBusy(true);
-    setSaid('Adding…');
+    setSaid(tr('Adding…'));
     try {
       const data = await file.arrayBuffer();
       // the first menu song is the yardstick
@@ -40,13 +41,13 @@ export function SongsEditor() {
       const own = await level(data.slice(0));
       const gain = Math.min(1.5, Math.max(0.05, usual / (own || usual)));
       const wrong = await addSong({ list, title: title.trim(), author: author.trim(), licence, gain }, file, data);
-      setSaid(wrong ?? `Added to the ${list} music.`);
+      setSaid(wrong ?? tr('Added to the {list} music.', { list: tr(NAMES[list]) }));
       if (!wrong) {
         setTitle('');
         setFile(null);
       }
     } catch {
-      setSaid('That file could not be read. Use an MP3 or M4A.');
+      setSaid(tr('That file could not be read. Use an MP3 or M4A.'));
     }
     setBusy(false);
   };
@@ -54,18 +55,18 @@ export function SongsEditor() {
   return (
     <div className="editor rules songs">
       <section className="block">
-        <h3>Add a song</h3>
+        <h3>{tr('Add a song')}</h3>
         <div>
-          <p>MP3 or M4A, up to 10 MB. Its volume is matched to the others by itself. Name the author: most free licences ask for it.</p>
+          <p>{tr('MP3 or M4A, up to 10 MB. Its volume is matched to the others by itself. Name the author: most free licences ask for it.')}</p>
           <div className="pills">
             {PLAYLISTS.map((l) => (
               <button key={l} className={`pill ${list === l ? 'on' : ''}`} onClick={() => setList(l)}>
-                {NAMES[l]}
+                {tr(NAMES[l])}
               </button>
             ))}
           </div>
           <label className="btn small file">
-            <IconUpload /> {file ? file.name : 'Choose the file'}
+            <IconUpload /> {file ? file.name : tr('Choose the file')}
             <input
               type="file"
               accept="audio/mpeg,audio/mp4,audio/x-m4a,.mp3,.m4a"
@@ -79,8 +80,8 @@ export function SongsEditor() {
               }}
             />
           </label>
-          <input className="name-input" placeholder="Title" value={title} maxLength={60} onChange={(e) => setTitle(e.target.value)} />
-          <input className="name-input" placeholder="Author" value={author} maxLength={60} onChange={(e) => setAuthor(e.target.value)} />
+          <input className="name-input" placeholder={tr('Title')} value={title} maxLength={60} onChange={(e) => setTitle(e.target.value)} />
+          <input className="name-input" placeholder={tr('Author')} value={author} maxLength={60} onChange={(e) => setAuthor(e.target.value)} />
           <div className="pills">
             {LICENCES.map((l) => (
               <button key={l} className={`pill ${licence === l ? 'on' : ''}`} onClick={() => setLicence(l)}>
@@ -89,16 +90,16 @@ export function SongsEditor() {
             ))}
           </div>
           <button className="btn small primary" disabled={busy || !file || !title.trim() || !author.trim()} onClick={add}>
-            Add song
+            {tr('Add song')}
           </button>
-          {said && <p role="status">{said}</p>}
+          {said && <p role="status">{heard(said)}</p>}
         </div>
       </section>
       {PLAYLISTS.map((l) => (
         <section className="block" key={l}>
-          <h3>{NAMES[l]}</h3>
+          <h3>{tr(NAMES[l])}</h3>
           <div>
-            {!SONGS[l].length && <p>None yet: the main menu’s music plays here.</p>}
+            {!SONGS[l].length && <p>{tr('None yet: the main menu’s music plays here.')}</p>}
             {SONGS[l].map((s) => (
               <div className="row song-row" key={s.file}>
                 <p>
@@ -107,9 +108,9 @@ export function SongsEditor() {
                 {s.id !== undefined && (
                   <button
                     className="icon-btn"
-                    title="Remove this song"
+                    title={tr('Remove this song')}
                     onClick={async () => {
-                      if (confirm(`Remove “${s.title}”?`)) setSaid((await removeSong(s.id!)) ?? '');
+                      if (confirm(tr('Remove “{title}”?', { title: s.title }))) setSaid((await removeSong(s.id!)) ?? '');
                     }}
                   >
                     <IconTrash />

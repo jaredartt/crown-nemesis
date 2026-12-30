@@ -11,6 +11,7 @@ import { leagueOf } from '../net/mmr';
 import { Back } from './Back';
 import { Title } from './Title';
 import { Page } from './Pages';
+import { tr } from '../lang';
 
 export function Season() {
   const go = useApp((s) => s.go);
@@ -45,21 +46,21 @@ export function Season() {
         <div className="purse">
           <IconCrownFilled />
           <b>{purse?.crowns ?? 0}</b>
-          <small>Crowns</small>
+          <small>{tr('Crowns')}</small>
         </div>
         <div className="level">
-          <h3>Level {level}</h3>
+          <h3>{tr('Level')}{' '}{level}</h3>
           <div className="xp" role="progressbar" aria-valuemin={0} aria-valuemax={XP_PER_LEVEL} aria-valuenow={into}>
             <i style={{ width: `${level >= MAX_LEVEL ? 100 : (into / XP_PER_LEVEL) * 100}%` }} />
           </div>
           <small>
-            {level >= MAX_LEVEL ? 'Top level' : `${into} / ${XP_PER_LEVEL} XP`} · {days} {days === 1 ? 'day' : 'days'} left
+            {level >= MAX_LEVEL ? tr('Top level') : `${into} / ${XP_PER_LEVEL} XP`} · {tr(days === 1 ? '{n} day left' : '{n} days left', { n: days })}
           </small>
         </div>
         <ol className="track" ref={track}>
           {rewards.map((r) => (
             <li key={r.level} className={r.level <= level ? 'got' : r === next ? 'next' : ''}>
-              <small>Level {r.level}</small>
+              <small>{tr('Level')}{' '}{r.level}</small>
               <span>
                 <IconCrownFilled /> {r.crowns}
               </span>
@@ -68,27 +69,27 @@ export function Season() {
           ))}
         </ol>
         <p className="fine">
-          Ranked only: a win gives {XP_WIN} XP and 1 Crown, a loss {XP_LOSS} XP. Up to {DAILY_CROWNS} Crowns a day from wins
-          {purse ? ` (${purse.today} today)` : ''}. Levels start again each season; your Crowns stay.
+          {tr('Ranked only: a win gives {win} XP and 1 Crown, a loss {loss} XP. Up to {max} Crowns a day from wins', { win: XP_WIN, loss: XP_LOSS, max: DAILY_CROWNS })}
+          {purse ? ` (${tr('{n} today', { n: purse.today })})` : ''}{tr('. Levels start again each season; your Crowns stay.')}
         </p>
         <section className="reward-card">
           <Back id={prize} />
           <div>
-            <h3>Season {season} rewards</h3>
+            <h3>{tr('Season {n} rewards', { n: season })}</h3>
             <p>
-              A card back and the title <Title id={prize} />, in the colour of your best league this season.
+              {tr('A card back and the title')}{' '}<Title id={prize} />{tr(', in the colour of your best league this season.')}
             </p>
-            <div className="xp" role="progressbar" aria-label="Ranked wins towards the season rewards" aria-valuemin={0} aria-valuemax={REWARD_WINS} aria-valuenow={wins}>
+            <div className="xp" role="progressbar" aria-label={tr('Ranked wins towards the season rewards')} aria-valuemin={0} aria-valuemax={REWARD_WINS} aria-valuenow={wins}>
               <i style={{ width: `${(wins / REWARD_WINS) * 100}%` }} />
             </div>
             <small>
-              {wins >= REWARD_WINS ? 'Earned. They arrive' : `${wins} / ${REWARD_WINS} ranked wins. They arrive`} on {ends}. Never given again.
+              {wins >= REWARD_WINS ? tr('Earned. They arrive on {date}. Never given again.', { date: ends }) : tr('{wins} / {total} ranked wins. They arrive on {date}. Never given again.', { wins, total: REWARD_WINS, date: ends })}
             </small>
           </div>
         </section>
         {!me && online && !hasSession() && (
           <button className="btn primary" onClick={() => go('ranked')}>
-            Sign in to start <IconArrowRight />
+            {tr('Sign in to start')}{' '}<IconArrowRight />
           </button>
         )}
       </div>

@@ -24,9 +24,11 @@ import { Settings } from './Settings';
 import { Update } from './Update';
 import { Watch } from './Watch';
 import { Workshop } from './Workshop';
+import { tr, useLang } from '../lang';
 
 export function App() {
   const screen = useApp((s) => s.screen);
+  useLang((s) => s.lang); // a change of language redraws everything
   const { settingsOpen, tutorialOpen, accountOpen, avatarOpen } = useApp();
   const host = useRef<HTMLDivElement>(null);
   const [stage, setStage] = useState<Stage | null>(null);
@@ -73,7 +75,7 @@ export function App() {
       try {
         created = new Stage(host.current!);
       } catch {
-        return boot.fail('This game needs WebGL, and your browser could not start it.');
+        return boot.fail(tr('This game needs WebGL, and your browser could not start it.'));
       }
       const ctx = currentCtx();
       created.ctx = ctx;
@@ -106,7 +108,7 @@ export function App() {
         }),
       ]).catch(() => {
         failed = true;
-        if (live) boot.fail('Something did not load. Reload the page to try again.');
+        if (live) boot.fail(tr('Something did not load. Reload the page to try again.'));
       });
       if (!live || failed) return;
       setStage(created);

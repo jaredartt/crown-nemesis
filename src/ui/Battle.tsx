@@ -48,6 +48,7 @@ import { ReplayBar } from './ReplayBar';
 import { Versus } from './Versus';
 import { Zooms } from './Zoom';
 import { Fragment } from './Mark';
+import { tr, heard } from '../lang';
 
 function useWindowSize() {
   const [size, setSize] = useState([window.innerWidth, window.innerHeight]);
@@ -213,13 +214,13 @@ export function Battle({ stage }: { stage: Stage }) {
 
   let hint = '';
   if (watching) hint = '';
-  else if (online && state.phase === 'placeKing' && !placing) hint = 'Waiting for your rival';
-  else if (drag?.swap) hint = 'Let go to swap';
-  else if (swapping) hint = 'Pick a card to swap';
-  else if (selectedCard && selectedCard.cost > me.coins) hint = `${selectedCard.name} needs ${selectedCard.cost} fragments`;
-  else if (selectedCard) hint = selectedCard.type === 'item' ? 'Choose a target' : 'Choose a tile next to an ally';
-  else if (selection?.kind === 'unit' && (selection.mode === 'move' || selection.mode === 'walk')) hint = 'Choose where to move';
-  else if (selection?.kind === 'unit' && selection.mode === 'attack' && selection.target === null) hint = 'Choose an enemy';
+  else if (online && state.phase === 'placeKing' && !placing) hint = tr('Waiting for your rival');
+  else if (drag?.swap) hint = tr('Let go to swap');
+  else if (swapping) hint = tr('Pick a card to swap');
+  else if (selectedCard && selectedCard.cost > me.coins) hint = tr('{name} needs {cost} fragments', { name: selectedCard.name, cost: selectedCard.cost });
+  else if (selectedCard) hint = selectedCard.type === 'item' ? tr('Choose a target') : tr('Choose a tile next to an ally');
+  else if (selection?.kind === 'unit' && (selection.mode === 'move' || selection.mode === 'walk')) hint = tr('Choose where to move');
+  else if (selection?.kind === 'unit' && selection.mode === 'attack' && selection.target === null) hint = tr('Choose an enemy');
 
   const swappable = !!drag && !drag.king && canSwap();
   // the turn is never passed for you; the button shines when that is all there is left to do
@@ -236,14 +237,14 @@ export function Battle({ stage }: { stage: Stage }) {
       {/* both kings along the top, you on the left, and the way out between them */}
       <header className="topbar" ref={top}>
         <KingBar side={0} />
-        <button className="pause" onClick={() => pause(true)} aria-label="Pause">
+        <button className="pause" onClick={() => pause(true)} aria-label={tr('Pause')}>
           <IconPlayerPauseFilled />
           {unread && <i className="unread" />}
         </button>
         <KingBar side={1} />
         {/* for the last seconds the black bar reaches down to count them */}
         {clock !== null && !over && (
-          <div className={`turn-clock ${clock <= 5 ? 'urgent' : ''}`} role="timer" aria-label="Time left in your turn">
+          <div className={`turn-clock ${clock <= 5 ? 'urgent' : ''}`} role="timer" aria-label={tr('Time left in your turn')}>
             <div>
               <i style={{ width: `${(clock / (state.phase === 'placeKing' ? PLACE_WARNING : TURN_WARNING)) * 100}%` }} />
             </div>
@@ -255,36 +256,36 @@ export function Battle({ stage }: { stage: Stage }) {
       {/* the last five turns are counted off under the pause button, for both players */}
       {turnsLeft > 0 && turnsLeft <= 5 && !over && (
         <div key={turnsLeft} className="turns-left" role="status">
-          <b>{turnsLeft === 1 ? 'Last turn' : `${turnsLeft} turns left`}</b>
-          <small>Most cards alive wins</small>
+          <b>{turnsLeft === 1 ? tr('Last turn') : tr('{n} turns left', { n: turnsLeft })}</b>
+          <small>{tr('Most cards alive wins')}</small>
         </div>
       )}
       {/* a turn was left to run out: this one must not be */}
       {idle > 0 && !over && !watching && state.phase === 'play' && state.active === 0 && (
         <div className="idle-warning" role="alert">
-          <b>Are you still there?</b>
-          <small>Do nothing this turn and you lose the match</small>
+          <b>{tr('Are you still there?')}</b>
+          <small>{tr('Do nothing this turn and you lose the match')}</small>
         </div>
       )}
       {paused && <PauseMenu />}
       {offer === 'theirs' && !over && (
-        <div className="draw-offer" role="alertdialog" aria-label="Draw offer">
-          <p>{online?.names[1]} offers a draw</p>
+        <div className="draw-offer" role="alertdialog" aria-label={tr('Draw offer')}>
+          <p>{online?.names[1]}{' '}{tr('offers a draw')}</p>
           <button className="btn small primary" onClick={() => answerDraw(true)}>
-            Accept
+            {tr('Accept')}
           </button>
           <button className="btn small ghost" onClick={() => answerDraw(false)}>
-            Decline
+            {tr('Decline')}
           </button>
         </div>
       )}
 
       {/* the wheel and a pinch do the same; these are for finding it */}
       <div className="zoom-buttons">
-        <button className="icon-btn" onClick={() => stage.zoom(1.3)} title="Zoom in">
+        <button className="icon-btn" onClick={() => stage.zoom(1.3)} title={tr('Zoom in')}>
           <IconZoomIn />
         </button>
-        <button className="icon-btn" onClick={() => stage.zoom(1 / 1.3)} title="Zoom out">
+        <button className="icon-btn" onClick={() => stage.zoom(1 / 1.3)} title={tr('Zoom out')}>
           <IconZoomOut />
         </button>
       </div>
@@ -306,7 +307,7 @@ export function Battle({ stage }: { stage: Stage }) {
 
       {banner && !over && (
         <div key={banner.key} className={`banner ${banner.kind} side-${banner.side}`}>
-          <span>{banner.text}</span>
+          <span>{heard(banner.text)}</span>
         </div>
       )}
 
@@ -333,7 +334,7 @@ export function Battle({ stage }: { stage: Stage }) {
             >
               <CardFace card={ctx.lib[me.kingId]} ctx={ctx} />
               {/* not while the king is being pressed, read or carried */}
-              {waited && !coach && !drag && pinned?.cardId !== me.kingId && <span className="king-says">Drag your king onto your front row</span>}
+              {waited && !coach && !drag && pinned?.cardId !== me.kingId && <span className="king-says">{tr('Drag your king onto your front row')}</span>}
             </button>
           )}
           {state.phase !== 'placeKing' && me.hand.map((id) => {
@@ -362,7 +363,7 @@ export function Battle({ stage }: { stage: Stage }) {
             <ReplayBar />
           ) : watching ? (
             <p className="watching">
-              <IconEye /> Watching
+              <IconEye />{' '}{tr('Watching')}
             </p>
           ) : (
             <>
@@ -371,10 +372,10 @@ export function Battle({ stage }: { stage: Stage }) {
                 <button className={`btn primary end ${spent || (lesson?.button === 'end' && !busy) ? 'done' : ''}`} disabled={!myTurn} onClick={endTurn}>
                   {state.active === 1 && state.phase === 'play' ? (
                     <>
-                      <IconHourglass /> Enemy
+                      <IconHourglass />{' '}{tr('Enemy')}
                     </>
                   ) : (
-                    <>End turn</>
+                    <>{tr('End turn')}</>
                   )}
                 </button>
               </div>
@@ -384,9 +385,9 @@ export function Battle({ stage }: { stage: Stage }) {
                     className={`btn ghost swap ${swapping || (selection?.kind === 'hand' && canSwap()) ? 'on' : ''} ${swappable ? 'target' : ''} ${drag?.swap ? 'drop' : ''}`}
                     disabled={!canSwap()}
                     onClick={pressSwap}
-                    title="Trade a card in your hand for a new draw"
+                    title={tr('Trade a card in your hand for a new draw')}
                   >
-                    <IconRefresh /> Swap
+                    <IconRefresh />{' '}{tr('Swap')}
                   </button>
                 )}
               </div>
@@ -410,12 +411,12 @@ function Change({ mmr, delta, bot }: { mmr: number; delta: number; bot: boolean 
         MMR {mmr} <b className={delta >= 0 ? 'up' : 'down'}>{delta >= 0 ? '+' : ''}{delta}</b>
       </p>
       {me && <RankLine mmr={mmr} played={me.record.games} />}
-      {bot && <p className="fine">Against a bot, so it counts for half.</p>}
+      {bot && <p className="fine">{tr('Against a bot, so it counts for half.')}</p>}
     </>
   );
 }
 
-const ENDINGS = { resign: 'resigned', left: 'left the match', timeout: 'ran out of time', draw: 'agreed to a draw', cancelled: 'did not place a king' };
+const ENDINGS = { resign: '{name} resigned.', left: '{name} left the match.', timeout: '{name} ran out of time.', draw: '{name} agreed to a draw.', cancelled: '{name} did not place a king.' };
 
 /** Your fragments. When more come in, as they do at the start of your turn, the whole piece swells, a light
  *  crosses it and the number gained floats up, so it is not missed. */
@@ -429,7 +430,7 @@ function Wallet({ coins }: { coins: number }) {
   }, [coins]);
   return (
     <div className="wallet">
-      <div key={`box-${gain.times}`} className={`coins ${gain.times ? 'gained' : ''}`} title="Your fragments">
+      <div key={`box-${gain.times}`} className={`coins ${gain.times ? 'gained' : ''}`} title={tr('Your fragments')}>
         <Fragment />
         <b key={coins}>{coins}</b>
       </div>
@@ -449,13 +450,13 @@ function Result() {
     return (
       <div className="result won">
         <header>
-          <h1>Victory</h1>
-          <p>You did it! That was some great playing.</p>
+          <h1>{tr('Victory')}</h1>
+          <p>{tr('You did it! That was some great playing.')}</p>
         </header>
         <footer>
           <div className="row">
             <button className="btn primary" onClick={leaveBattle}>
-              Play
+              {tr('Play')}
             </button>
           </div>
         </footer>
@@ -467,17 +468,17 @@ function Result() {
   const won = winner === 0;
   const loser = online ? online.names[won ? 1 : 0] : '';
   const reason = online?.ended?.reason ?? timedOut ?? (gaveUp ? 'resign' : 'king');
-  const title = reason === 'cancelled' ? 'Match cancelled' : drawn ? 'Draw' : watching ? `${online!.names[winner]} wins` : won ? 'Victory' : 'Defeat';
-  let line = won ? 'The enemy king has fallen.' : 'Your king has fallen.';
+  const title = reason === 'cancelled' ? tr('Match cancelled') : drawn ? tr('Draw') : watching ? tr('{name} wins', { name: online!.names[winner] }) : won ? tr('Victory') : tr('Defeat');
+  let line = won ? tr('The enemy king has fallen.') : tr('Your king has fallen.');
   if (reason === 'cancelled') {
     // it was the turn of whoever never moved
-    line = watching ? 'A king was never placed.' : shown!.active === 0 ? 'You did not place your king in time.' : 'Your rival did not place a king in time.';
+    line = watching ? tr('A king was never placed.') : shown!.active === 0 ? tr('You did not place your king in time.') : tr('Your rival did not place a king in time.');
   } else if (shown!.byLimit) {
-    const more = drawn ? 'Both sides kept as many cards.' : watching ? `${online!.names[winner]} kept more cards.` : won ? 'You kept more cards.' : 'Your rival kept more cards.';
-    line = `The turns ran out. ${more}`;
-  } else if (drawn) line = 'Both sides agreed to a draw.';
-  else if (watching) line = reason === 'king' ? `${loser}'s king has fallen.` : `${loser} ${ENDINGS[reason as keyof typeof ENDINGS]}.`;
-  else if (reason !== 'king') line = won ? `${loser} ${ENDINGS[reason as keyof typeof ENDINGS]}.` : reason === 'resign' ? 'You resigned.' : reason === 'left' ? 'You were away too long.' : 'You ran out of time.';
+    const more = drawn ? tr('Both sides kept as many cards.') : watching ? tr('{name} kept more cards.', { name: online!.names[winner] }) : won ? tr('You kept more cards.') : tr('Your rival kept more cards.');
+    line = tr('The turns ran out. {more}', { more });
+  } else if (drawn) line = tr('Both sides agreed to a draw.');
+  else if (watching) line = reason === 'king' ? tr("{name}'s king has fallen.", { name: loser }) : tr(ENDINGS[reason as keyof typeof ENDINGS], { name: loser });
+  else if (reason !== 'king') line = won ? tr(ENDINGS[reason as keyof typeof ENDINGS], { name: loser }) : reason === 'resign' ? tr('You resigned.') : reason === 'left' ? tr('You were away too long.') : tr('You ran out of time.');
   const ranked = !!online?.ended && !watching && !online.casual && !online.friendly;
   const unranked = !!online && !watching && (online.casual || online.friendly);
   const gain = online?.ended?.gain;
@@ -494,7 +495,7 @@ function Result() {
         {(ranked || unranked || gain) && (
           <div className="tally">
             {ranked && <Change mmr={online!.mmr[0]} delta={online!.ended!.delta} bot={online!.bot} />}
-            {unranked && <p className="fine">{online!.casual ? 'Informal' : 'Friendly'} match: your MMR stays as it is.</p>}
+            {unranked && <p className="fine">{online!.casual ? tr('Informal match: your MMR stays as it is.') : tr('Friendly match: your MMR stays as it is.')}</p>}
             {gain && (
               <p className="gain">
                 +{gain.xp} XP
@@ -503,17 +504,17 @@ function Result() {
                     <IconCrownFilled /> +{gain.crowns}
                   </b>
                 )}
-                {gain.levelUp && <em>Level {gain.level}!</em>}
+                {gain.levelUp && <em>{tr('Level {n}!', { n: gain.level })}</em>}
               </p>
             )}
           </div>
         )}
-        {(answer === 'offered' || answer === 'gone') && <p className="note">{answer === 'offered' ? `${rival} wants a rematch.` : `${rival} has left.`}</p>}
+        {(answer === 'offered' || answer === 'gone') && <p className="note">{answer === 'offered' ? tr('{name} wants a rematch.', { name: rival }) : tr('{name} has left.', { name: rival })}</p>}
         <div className="row">
           {watching ? (
             <>
               <button className="btn primary" onClick={leaveBattle}>
-                More matches
+                {tr('More matches')}
               </button>
               {online && <Copy className="btn ghost" text={online.match} />}
             </>
@@ -522,7 +523,7 @@ function Result() {
               {/* a computer is met once more, and no more */}
               {!(again && (!online || online.bot)) && (
                 <button className="btn primary" disabled={answer === 'asked' || answer === 'gone'} onClick={rematch}>
-                  <IconRefresh /> {answer === 'asked' ? 'Waiting…' : 'Rematch'}
+                  <IconRefresh /> {answer === 'asked' ? tr('Waiting…') : tr('Rematch')}
                 </button>
               )}
               {online && !online.bot && <AddFriend name={rival} />}
@@ -533,7 +534,7 @@ function Result() {
                   useApp.getState().go('menu');
                 }}
               >
-                <IconLogout /> Menu
+                <IconLogout />{' '}{tr('Menu')}
               </button>
               {online && <Copy className="btn ghost" text={online.match} />}
             </>
@@ -562,7 +563,7 @@ function AddFriend({ name }: { name: string }) {
         send({ t: 'friend', name });
       }}
     >
-      {sent ? <IconCheck /> : <IconUserPlus />} {sent ? 'Request sent' : among(social.incoming) ? 'Accept friend' : 'Add friend'}
+      {sent ? <IconCheck /> : <IconUserPlus />} {sent ? tr('Request sent') : among(social.incoming) ? tr('Accept friend') : tr('Add friend')}
     </button>
   );
 }
@@ -576,15 +577,15 @@ function KingBar({ side }: { side: Side }) {
   if (!shown || !kingCard) return null;
   const max = king ? maxLife(ctx, king) : kingCard.life;
   const life = king ? king.life : shown.phase === 'placeKing' ? max : 0;
-  const name = online ? online.names[side] : side === 0 ? player || 'You' : (rival?.name ?? 'Rival');
+  const name = online ? online.names[side] : side === 0 ? player || tr('You') : (rival ? (rival.name === 'Sparring Bot' ? tr('Sparring Bot') : rival.name) : tr('Rival'));
   const face = online ? online.avatars[side] : side === 0 ? mine : (rival?.avatar ?? '');
   // your own has nothing to show until you have an account
   const open = side === 0 && !online && !player ? undefined : () => openPlayer(name, face || kingCard.id);
   const left = cardsAlive(ctx, shown, side);
   return (
-    <div className={`king-bar side-${side}`} role="button" tabIndex={0} aria-label={`${name}’s profile`} onClick={open} onKeyDown={(e) => e.key === 'Enter' && open?.()}>
+    <div className={`king-bar side-${side}`} role="button" tabIndex={0} aria-label={tr('{name}’s profile', { name })} onClick={open} onKeyDown={(e) => e.key === 'Enter' && open?.()}>
       {/* the cards still alive, on the outer side of each picture */}
-      <div className="alive" title="Cards still alive">
+      <div className="alive" title={tr('Cards still alive')}>
         <IconCards />
         <b key={left}>{left}</b>
       </div>
@@ -629,12 +630,12 @@ function Aiming() {
   const used = specialsOf(ctx, cardOf(ctx, options.unit)).find((p) => p.ability?.kind === 'ability');
   return (
     <div className="aim">
-      {sel.mode === 'ability' && <p>{second ? 'Now pick the second card.' : rich(ctx, used?.text ?? '')}</p>}
+      {sel.mode === 'ability' && <p>{second ? tr('Now pick the second card.') : rich(ctx, used?.text ?? '')}</p>}
       {/* once everything is picked, the orders sit beside the card */}
       {!chosenEnough(sel) && (
         <div>
           <button className="btn small ghost" onClick={cancel}>
-            <IconX /> Back
+            <IconX />{' '}{tr('Back')}
           </button>
         </div>
       )}
@@ -649,10 +650,10 @@ function Thrown() {
   const yours = shown.pending.side === 0 && online?.side !== null;
   return (
     <div className="aim">
-      <p>{yours ? 'Choose where it lands.' : 'Waiting for where it lands.'}</p>
+      <p>{yours ? tr('Choose where it lands.') : tr('Waiting for where it lands.')}</p>
       {yours && (
         <button className="pill" onClick={keepThrown}>
-          Leave it there
+          {tr('Leave it there')}
         </button>
       )}
     </div>
@@ -747,21 +748,21 @@ function ActionMenu({ stage }: { stage: Stage }) {
           <>
             {options.move && (
               <button onClick={chooseMove}>
-                <IconShoe /> Move
+                <IconShoe />{' '}{tr('Move')}
               </button>
             )}
             {(strength > 0 || options.ability) && (
               <button className="o-ability" onClick={() => setListed(sel.uid)}>
-                <IconSwords /> Action
+                <IconSwords />{' '}{tr('Action')}
               </button>
             )}
             {options.protect && (
-              <button className="o-defend" onClick={() => chooseMenu('defend')} title="An ally next to this card takes less damage until your next turn">
-                <IconShield /> Protect
+              <button className="o-defend" onClick={() => chooseMenu('defend')} title={tr('An ally next to this card takes less damage until your next turn')}>
+                <IconShield />{' '}{tr('Protect')}
               </button>
             )}
             <button onClick={() => chooseMenu('wait')}>
-              <IconCheck /> Wait
+              <IconCheck />{' '}{tr('Wait')}
             </button>
           </>
         )}
@@ -788,11 +789,11 @@ function ActionMenu({ stage }: { stage: Stage }) {
         {sel.mode === 'ability' && used && !chosenEnough(sel) && <p>{rich(ctx, used.text)}</p>}
         {(sel.mode === 'attack' || sel.mode === 'ability') && (
           <button className="go" onClick={confirm}>
-            <IconCheck /> Confirm
+            <IconCheck />{' '}{tr('Confirm')}
           </button>
         )}
         <button className="back" onClick={listing ? () => setListed(null) : cancel}>
-          <IconX /> Cancel
+          <IconX />{' '}{tr('Cancel')}
         </button>
       </div>
     </div>
@@ -808,26 +809,26 @@ function ForecastPanel() {
     <div className={`fore-who ${team}`}>
       {f.cardId ? <Avatar card={ctx.lib[f.cardId]} /> : <span className="rock" aria-hidden />}
       <strong>{f.name}</strong>
-      {f.high === 0 ? <em>KO</em> : f.low === 0 ? <em>May fall</em> : null}
+      {f.high === 0 ? <em>KO</em> : f.low === 0 ? <em>{tr('May fall')}</em> : null}
       <LifeBar life={f.before} ghost={f.after} max={Math.max(f.max, f.before)} side={team === 'ally' ? 0 : 1} />
     </div>
   );
   const strike = (f: typeof attacker) => (f.damage === null ? '–' : f.blows > 1 ? `${f.damage} ×${f.blows}` : f.damage);
   const percent = (v: number | null) => (v === null ? '–' : `${v}%`);
   const rows = [
-    ['HP', ...[attacker, defender].map((f) => (
+    [tr('HP'), ...[attacker, defender].map((f) => (
       <>
         {f.before}
         <i>→</i>
         <b className={f.after < f.before ? 'down' : ''}>{f.after}</b>
       </>
     ))],
-    ['Dmg', strike(attacker), strike(defender)],
-    ['Hit', percent(attacker.hit), percent(defender.hit)],
-    ['Crit', percent(attacker.crit), percent(defender.crit)],
+    [tr('Dmg'), strike(attacker), strike(defender)],
+    [tr('Hit'), percent(attacker.hit), percent(defender.hit)],
+    [tr('Crit'), percent(attacker.crit), percent(defender.crit)],
   ] as const;
   return (
-    <div className="forecast" role="group" aria-label="Combat forecast">
+    <div className="forecast" role="group" aria-label={tr('Combat forecast')}>
       {head(attacker, 'ally')}
       {head(defender, 'foe')}
       <table>
@@ -842,8 +843,8 @@ function ForecastPanel() {
         </tbody>
       </table>
       <p>
-        {forecast.strikesFirst ? 'The target strikes first. ' : ''}
-        {forecast.spread > 0 ? `Damage can vary by ${forecast.spread}.` : ''}
+        {forecast.strikesFirst ? tr('The target strikes first. ') : ''}
+        {forecast.spread > 0 ? tr('Damage can vary by {n}.', { n: forecast.spread }) : ''}
       </p>
     </div>
   );

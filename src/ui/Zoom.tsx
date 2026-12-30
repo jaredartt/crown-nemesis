@@ -9,6 +9,7 @@ import { stat, statusesOf, unitById } from '../engine/query';
 import type { Stage } from '../scene/stage';
 import { dismissZoom, releaseHold, useBattle, type PreviewRef } from '../store/battle';
 import { CardFace } from './CardFace';
+import { tr } from '../lang';
 
 const same = (a: PreviewRef | null, b: PreviewRef | null) => !!a && !!b && a.cardId === b.cardId && a.uid === b.uid && a.entry === b.entry;
 

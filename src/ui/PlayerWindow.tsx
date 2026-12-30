@@ -11,17 +11,18 @@ import { Avatar } from './Avatar';
 import { Copy } from './Copy';
 import { Face, Play, STATUS } from './Social';
 import { Title } from './Title';
+import { tr } from '../lang';
 
 /** The three numbers every profile shows. */
 export function Record({ won, streak, mmr }: { won: number; streak: number; mmr: number }) {
   return (
     <dl className="record">
       <div>
-        <dt>Wins</dt>
+        <dt>{tr('Wins')}</dt>
         <dd>{won}</dd>
       </div>
       <div>
-        <dt>Streak</dt>
+        <dt>{tr('Streak')}</dt>
         <dd>{streak}</dd>
       </div>
       <div>
@@ -71,17 +72,17 @@ export function PlayerWindow() {
           <div className="who">
             <h2>{p?.name ?? viewing}</h2>
             {p && <Title id={p.title} />}
-            <small>{p ? STATUS[p.presence] : computer ? 'Computer opponent' : ''}</small>
+            <small>{p ? STATUS[p.presence] : computer ? tr('Computer opponent') : ''}</small>
           </div>
-          <button className="icon-btn" onClick={closePlayer} title="Close">
+          <button className="icon-btn" onClick={closePlayer} title={tr('Close')}>
             <IconX />
           </button>
         </header>
         {!computer &&
           (!me ? (
-            <p className="hush">{connected ? 'Sign in to see other players’ profiles.' : 'Connecting…'}</p>
+            <p className="hush">{connected ? tr('Sign in to see other players’ profiles.') : tr('Connecting…')}</p>
           ) : !p ? (
-            <p className="hush">Loading…</p>
+            <p className="hush">{tr('Loading…')}</p>
           ) : (
             <Whole p={p} />
           ))}
@@ -108,14 +109,14 @@ function Whole({ p }: { p: Profile }) {
                   openAccount(true);
                 }}
               >
-                <IconPencil /> Edit profile
+                <IconPencil />{' '}{tr('Edit profile')}
               </button>
             </div>
           )
         : <Relations p={p} busy={busy} />}
       {!busy && (
         <>
-          <h3>Last matches</h3>
+          <h3>{tr('Last matches')}</h3>
           <Matches name={p.name} />
         </>
       )}
@@ -136,31 +137,31 @@ function Relations({ p, busy }: { p: Profile; busy: boolean }) {
       {p.relation === 'friend' && !busy && <Play p={p} />}
       {(p.relation === 'none' || p.relation === 'incoming') && (
         <button className="btn small primary" onClick={() => send({ t: 'friend', name })}>
-          <IconUserPlus /> {p.relation === 'incoming' ? 'Accept request' : 'Add friend'}
+          <IconUserPlus /> {p.relation === 'incoming' ? tr('Accept request') : tr('Add friend')}
         </button>
       )}
       {p.relation === 'outgoing' && (
         <button className="btn small ghost" onClick={() => send({ t: 'unfriend', name })}>
-          Asked <IconX />
+          {tr('Asked')}{' '}<IconX />
         </button>
       )}
       {!busy && p.relation !== 'friend' && p.presence === 'playing' && p.match && (
         <button className="btn small" onClick={() => send({ t: 'watch', match: p.match! })}>
-          <IconEye /> Watch
+          <IconEye />{' '}{tr('Watch')}
         </button>
       )}
       {p.relation === 'friend' && (
         <button className="btn small ghost" onClick={() => press('unfriend')}>
-          {sure === 'unfriend' ? 'Sure?' : 'Remove friend'}
+          {sure === 'unfriend' ? tr('Sure?') : tr('Remove friend')}
         </button>
       )}
       {p.relation === 'blocked' ? (
         <button className="btn small ghost" onClick={() => send({ t: 'unblock', name })}>
-          Unblock
+          {tr('Unblock')}
         </button>
       ) : (
         <button className="btn small ghost" onClick={() => press('block')}>
-          {sure === 'block' ? 'Block them?' : 'Block'}
+          {sure === 'block' ? tr('Block them?') : tr('Block')}
         </button>
       )}
     </div>
@@ -170,10 +171,10 @@ function Relations({ p, busy }: { p: Profile; busy: boolean }) {
 const ago = (at: number) => {
   const min = Math.floor((Date.now() - at) / 60_000);
   if (min < 1) return 'just now';
-  if (min < 60) return `${min} min ago`;
-  if (min < 60 * 24) return `${Math.floor(min / 60)} h ago`;
+  if (min < 60) return tr('{n} min ago', { n: min });
+  if (min < 60 * 24) return tr('{n} h ago', { n: Math.floor(min / 60) });
   const days = Math.floor(min / 60 / 24);
-  return days === 1 ? 'yesterday' : `${days} days ago`;
+  return days === 1 ? tr('yesterday') : tr('{n} days ago', { n: days });
 };
 
 /** A player's recorded matches, each one a press away from being watched. */
@@ -181,15 +182,15 @@ export function Matches({ name }: { name: string }) {
   const profile = useNet((s) => s.profile);
   const [loading, setLoading] = useState('');
   const list = profile && profile.name.toLowerCase() === name.toLowerCase() ? profile.matches : null;
-  if (!list) return <p className="hush">Loading…</p>;
-  if (!list.length) return <p className="hush">No matches recorded yet. Ranked and friend matches show up here.</p>;
+  if (!list) return <p className="hush">{tr('Loading…')}</p>;
+  if (!list.length) return <p className="hush">{tr('No matches recorded yet. Ranked and friend matches show up here.')}</p>;
 
   const watch = async (m: ReplayMeta, side: number) => {
     setLoading(m.id);
     const from = [useApp.getState().screen, useNet.getState().viewing].join();
     const replay = await fetchReplay(m.id);
     setLoading('');
-    if (!replay) return useNet.setState({ said: 'That match could not be loaded.' });
+    if (!replay) return useNet.setState({ said: tr('That match could not be loaded.') });
     // only if you are still here waiting for it
     if ([useApp.getState().screen, useNet.getState().viewing].join() !== from) return;
     // the window it was opened from comes back afterwards
@@ -204,11 +205,11 @@ export function Matches({ name }: { name: string }) {
         const won = m.winner === side;
         return (
           <li key={m.id}>
-            <button onClick={() => void watch(m, side)} disabled={!!loading} aria-label={`Watch the match against ${m.names[1 - side]}`}>
-              <em className={m.winner === null ? 'drawn' : won ? 'won' : 'lost'}>{m.winner === null ? 'Draw' : won ? 'Won' : 'Lost'}</em>
+            <button onClick={() => void watch(m, side)} disabled={!!loading} aria-label={tr('Watch the match against {name}', { name: m.names[1 - side] })}>
+              <em className={m.winner === null ? 'drawn' : won ? 'won' : 'lost'}>{m.winner === null ? tr('Draw') : won ? tr('Won') : tr('Lost')}</em>
               <Face p={{ avatar: m.avatars[1 - side], name: m.names[1 - side] }} />
               <span>
-                <b>vs {m.names[1 - side]}</b>
+                <b>{tr('vs')}{' '}{m.names[1 - side]}</b>
                 <small>
                   {m.turns} {m.turns === 1 ? 'turn' : 'turns'} · {ago(m.at)}
                   {m.friendly && ' · friendly'}
@@ -217,7 +218,7 @@ export function Matches({ name }: { name: string }) {
                 </small>
                 <small className="id">ID {m.id}</small>
               </span>
-              {loading === m.id ? <small>Loading…</small> : <IconPlayerPlayFilled className="more" />}
+              {loading === m.id ? <small>{tr('Loading…')}</small> : <IconPlayerPlayFilled className="more" />}
             </button>
             <Copy className="copy" text={m.id} bare />
           </li>

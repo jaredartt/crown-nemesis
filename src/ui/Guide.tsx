@@ -9,6 +9,7 @@ import type { Stage } from '../scene/stage';
 import { nextLesson, useBattle } from '../store/battle';
 import { LESSONS } from '../store/tutorial';
 import { Art } from './CardFace';
+import { tr } from '../lang';
 
 const FACE = { x: 0.48, y: 0.29, zoom: 1.8 };
 const PHONE = '(max-width: 899px) and (orientation: portrait)';
@@ -86,8 +87,8 @@ export function Guide({ stage }: { stage: Stage }) {
         >
           <strong>Wuzu</strong>
           <p>
-            {coach.miss > 0 && <em>Not quite! </em>}
-            {lesson.text}
+            {coach.miss > 0 && <em>{tr('Not quite!')}{' '}</em>}
+            {tr(lesson.text)}
           </p>
           <div>
             <small>
@@ -95,10 +96,10 @@ export function Guide({ stage }: { stage: Stage }) {
             </small>
             {!lesson.wants ? (
               <button className="btn small primary" onClick={nextLesson}>
-                Next <IconArrowRight />
+                {tr('Next')}{' '}<IconArrowRight />
               </button>
             ) : (
-              reading && <small>Tap to continue</small>
+              reading && <small>{tr('Tap to continue')}</small>
             )}
           </div>
         </div>

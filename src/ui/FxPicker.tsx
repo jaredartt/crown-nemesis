@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { FX, FX_GROUPS, NONE, STRIP_FRAMES, resolveFx, strip, stripSeconds, type FxInfo } from '../data/fx';
 import { loadFx, loadRuntime, speedOf } from '../scene/vfx';
+import { tr } from '../lang';
 
 /** A small picture of an effect playing over and over. Only the ones on screen are loaded. */
 function Moving({ info }: { info: FxInfo }) {
@@ -93,7 +94,7 @@ function Preview({ info, light }: { info?: FxInfo; light: boolean }) {
     };
   }, []);
 
-  return <canvas ref={canvas} width={440} height={440} className="fx-stage" aria-label={info ? `${info.name} playing` : 'No effect'} />;
+  return <canvas ref={canvas} width={440} height={440} className="fx-stage" aria-label={info ? `${info.name} playing` : tr('No effect')} />;
 }
 
 interface PickerProps {
@@ -122,15 +123,15 @@ function Picker({ title, value, auto, onChange, onClose }: PickerProps) {
     <div className="fx-picker" role="dialog" aria-label={title}>
       <header>
         <h3>{title}</h3>
-        <input placeholder={`Search ${all.length} effects`} value={query} onChange={(e) => setQuery(e.target.value)} />
-        <button className="icon-btn" onClick={onClose} title="Close">
+        <input placeholder={tr('Search {n} effects', { n: all.length })} value={query} onChange={(e) => setQuery(e.target.value)} />
+        <button className="icon-btn" onClick={onClose} title={tr('Close')}>
           <IconX />
         </button>
       </header>
       <aside>
         <Preview info={info} light={light} />
         <div className="fx-about">
-          <strong>{pick === NONE ? 'No effect' : info ? info.name : auto.label}</strong>
+          <strong>{pick === NONE ? tr('No effect') : info ? info.name : auto.label}</strong>
           {info && (
             <small>
               {pick ? '' : `${auto.label} · `}
@@ -140,10 +141,10 @@ function Picker({ title, value, auto, onChange, onClose }: PickerProps) {
         </div>
         <div className="row">
           <button className="btn small primary" onClick={() => use(pick)}>
-            <IconCheck /> Use this
+            <IconCheck />{' '}{tr('Use this')}
           </button>
           <button className={`pill ${light ? 'on' : ''}`} onClick={() => setLight(!light)} aria-pressed={light}>
-            On white
+            {tr('On white')}
           </button>
         </div>
       </aside>
@@ -151,7 +152,7 @@ function Picker({ title, value, auto, onChange, onClose }: PickerProps) {
         <nav>
           {['', ...FX_GROUPS].map((g) => (
             <button key={g} className={`pill ${group === g ? 'on' : ''}`} onClick={() => setGroup(g)}>
-              {g || 'All'}
+              {g || tr('All')}
             </button>
           ))}
         </nav>
@@ -164,7 +165,7 @@ function Picker({ title, value, auto, onChange, onClose }: PickerProps) {
           </li>
           <li>
             <button className={`fx-tile words ${pick === NONE ? 'on' : ''}`} onClick={() => setPick(NONE)} onDoubleClick={() => use(NONE)}>
-              No effect
+              {tr('No effect')}
             </button>
           </li>
           {found.map((f) => (
@@ -186,7 +187,7 @@ function Picker({ title, value, auto, onChange, onClose }: PickerProps) {
 export function FxField({ label, value, auto, onChange }: Omit<PickerProps, 'title' | 'onClose'> & { label: string }) {
   const [open, setOpen] = useState(false);
   const info = value === NONE ? undefined : (resolveFx(value)?.info ?? FX[auto.id ?? '']);
-  const chosen = value === NONE ? 'No effect' : resolveFx(value) ? info!.name : auto.label;
+  const chosen = value === NONE ? tr('No effect') : resolveFx(value) ? info!.name : auto.label;
   return (
     <div className="fx-field">
       <span>{label}</span>

@@ -9,6 +9,7 @@ import { openMatch } from '../store/battle';
 import { Avatar } from './Avatar';
 import { Page } from './Pages';
 import { Title } from './Title';
+import { tr } from '../lang';
 
 export function Watch() {
   const { matches, connected, notice } = useNet();
@@ -20,14 +21,14 @@ export function Watch() {
   }, []);
 
   return (
-    <Page title="Watch">
+    <Page title={tr('Watch')}>
       <div className="empty">
         {!online ? (
-          <p>Live matches are opening soon.</p>
+          <p>{tr('Live matches are opening soon.')}</p>
         ) : !connected ? (
-          <p>Connecting…</p>
+          <p>{tr('Connecting…')}</p>
         ) : !matches.length ? (
-          <p>No one is playing right now. Matches show up here as they start.</p>
+          <p>{tr('No one is playing right now. Matches show up here as they start.')}</p>
         ) : (
           <ul className="live">
             {matches.map((m) => (
@@ -37,18 +38,18 @@ export function Watch() {
                     <Face id={m.avatars?.[0]} />
                     <button onClick={() => openPlayer(m.names[0], m.avatars?.[0])}>{m.names[0]}</button> <small>{m.mmr[0]}</small> <Title id={m.titles?.[0]} />
                   </span>
-                  <i>vs</i>
+                  <i>{tr('vs')}</i>
                   <span>
                     <Face id={m.avatars?.[1]} />
                     <button onClick={() => openPlayer(m.names[1], m.avatars?.[1])}>{m.names[1]}</button> <small>{m.mmr[1]}</small> <Title id={m.titles?.[1]} />
                   </span>
                 </div>
                 <em>
-                  Turn {Math.max(1, m.turn)}
-                  {m.watchers > 0 && ` · ${m.watchers} watching`}
+                  {tr('Turn')}{' '}{Math.max(1, m.turn)}
+                  {m.watchers > 0 && ` · ${tr('{n} watching', { n: m.watchers })}`}
                 </em>
                 <button className="btn small primary" onClick={() => send({ t: 'watch', match: m.id })}>
-                  <IconEye /> Watch
+                  <IconEye />{' '}{tr('Watch')}
                 </button>
               </li>
             ))}
@@ -73,9 +74,9 @@ function ById() {
         if (id) void openMatch(id);
       }}
     >
-      <input className="field" value={text} onChange={(e) => setText(e.target.value)} placeholder="Paste a match ID or link" aria-label="Match ID or link" autoCapitalize="off" autoCorrect="off" spellCheck={false} />
+      <input className="field" value={text} onChange={(e) => setText(e.target.value)} placeholder={tr('Paste a match ID or link')} aria-label={tr('Match ID or link')} autoCapitalize="off" autoCorrect="off" spellCheck={false} />
       <button className="btn small primary" disabled={!id}>
-        Open
+        {tr('Open')}
       </button>
     </form>
   );

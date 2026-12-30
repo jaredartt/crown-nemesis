@@ -12,6 +12,8 @@ import { Art } from './CardFace';
 import { Copy } from './Copy';
 import { Page } from './Pages';
 import { RankCrest } from './Rank';
+import { tr, heard } from '../lang';
+import { cardName } from '../lang/card';
 
 export function Ranked({ casual = false }: { casual?: boolean }) {
   const { me, searching, connected, notice, returned, link } = useNet();
@@ -38,12 +40,12 @@ export function Ranked({ casual = false }: { casual?: boolean }) {
   }, [invite, me, connected, playable, deck]);
 
   return (
-    <Page title={casual ? 'Informal' : 'Ranked'} showcase>
+    <Page title={casual ? tr('Informal') : tr('Ranked')} showcase>
       {!me ? (
-        <div className="empty">{returned ? <ChooseName returned={returned} /> : <SignIn why={invite ? `Sign in to play ${invite.name}.` : casual ? 'Playing other people needs an account.' : 'Ranked keeps your name and MMR, so it needs an account.'} />}</div>
+        <div className="empty">{returned ? <ChooseName returned={returned} /> : <SignIn why={invite ? `Sign in to play ${invite.name}.` : casual ? tr('Playing other people needs an account.') : tr('Ranked keeps your name and MMR, so it needs an account.')} />}</div>
       ) : (
         <div className="ranked">
-          {casual ? <p className="stakes">{invite ? `${invite.name} is waiting for you.` : 'Your MMR and season record stay as they are. XP and Crowns count as usual.'}</p> : <RankCrest mmr={me.mmr} played={me.record.games} />}
+          {casual ? <p className="stakes">{invite ? `${invite.name} is waiting for you.` : tr('Your MMR and season record stay as they are. XP and Crowns count as usual.')}</p> : <RankCrest mmr={me.mmr} played={me.record.games} />}
 
           {/* one big button in one place, whatever it is doing */}
           <div className="queue">
@@ -55,34 +57,34 @@ export function Ranked({ casual = false }: { casual?: boolean }) {
                   <i />
                 </span>
                 <Looking casual={casual} />
-                <IconX aria-label="Cancel" />
+                <IconX aria-label={tr('Cancel')} />
               </button>
             ) : playable ? (
               <button className="find" disabled={!connected} onClick={() => (invite ? openInvite(invite.match, deck) : findMatch(deck, casual))}>
-                <IconSwords /> {!connected ? 'Connecting…' : invite ? `Join ${invite.name}` : 'Find match'}
+                <IconSwords /> {!connected ? tr('Connecting…') : invite ? tr('Join {name}', { name: invite.name }) : tr('Find match')}
               </button>
             ) : (
               <button className="find" onClick={() => go('decks')}>
-                Finish this kingdom <IconArrowRight />
+                {tr('Finish this kingdom')}{' '}<IconArrowRight />
               </button>
             )}
-            {casual && searching && link && <Copy className="btn small ghost" text={matchLink(link)} label="Copy match link" />}
+            {casual && searching && link && <Copy className="btn small ghost" text={matchLink(link)} label={tr('Copy match link')} />}
           </div>
 
           {/* the deck you will bring, one at a time, turned with the arrows: its king first, then the rest */}
-          <section className="deck-pick" aria-label="Your kingdom">
+          <section className="deck-pick" aria-label={tr('Your kingdom')}>
             <header>
               {decks.length > 1 && (
-                <button onClick={() => turn(-1)} disabled={searching} aria-label="Previous kingdom">
+                <button onClick={() => turn(-1)} disabled={searching} aria-label={tr('Previous kingdom')}>
                   <IconChevronLeft />
                 </button>
               )}
               <div>
-                <b>{deck.name}</b>
-                <small>{king?.name}</small>
+                <b>{heard(deck.name)}</b>
+                <small>{king && cardName(king)}</small>
               </div>
               {decks.length > 1 && (
-                <button onClick={() => turn(1)} disabled={searching} aria-label="Next kingdom">
+                <button onClick={() => turn(1)} disabled={searching} aria-label={tr('Next kingdom')}>
                   <IconChevronRight />
                 </button>
               )}
@@ -94,7 +96,7 @@ export function Ranked({ casual = false }: { casual?: boolean }) {
               })}
             </div>
             <button className="btn small ghost" onClick={() => go('decks')} disabled={searching}>
-              <IconPencil /> Edit kingdom
+              <IconPencil />{' '}{tr('Edit kingdom')}
             </button>
           </section>
         </div>
@@ -116,8 +118,8 @@ function Looking({ casual }: { casual: boolean }) {
   const waited = Math.max(0, Math.floor((now - since) / 1000));
   return (
     <span role="status">
-      Searching… {Math.floor(waited / 60)}:{String(waited % 60).padStart(2, '0')}
-      <small>{casual ? (posted ? 'Your link is on Discord' : 'Send a friend your link') : left > 0 ? `A bot steps in after ${left} s` : 'Bringing in a bot…'}</small>
+      {tr('Searching…')}{' '}{Math.floor(waited / 60)}:{String(waited % 60).padStart(2, '0')}
+      <small>{casual ? (posted ? tr('Your link is on Discord') : tr('Send a friend your link')) : left > 0 ? tr('A bot steps in after {n} s', { n: left }) : tr('Bringing in a bot…')}</small>
     </span>
   );
 }
@@ -145,16 +147,16 @@ function ChooseName({ returned }: { returned: SignInReturn }) {
       }}
     >
       <header>
-        <h2>Your name</h2>
-        <button type="button" className="icon-btn" onClick={() => useNet.setState({ returned: null })} title="Cancel">
+        <h2>{tr('Your name')}</h2>
+        <button type="button" className="icon-btn" onClick={() => useNet.setState({ returned: null })} title={tr('Cancel')}>
           <IconX />
         </button>
       </header>
-      <p>Choose the name other players will see.</p>
+      <p>{tr('Choose the name other players will see.')}</p>
       <input className="field" value={name} onChange={(e) => setName(e.target.value.replace(/\s/g, '_'))} placeholder={NAME_HINT} maxLength={16} autoComplete="username" autoCapitalize="off" spellCheck={false} />
-      {error && <p className="notice">{error}</p>}
+      {error && <p className="notice">{heard(error)}</p>}
       <button className="btn primary" disabled={!ok}>
-        Continue <IconArrowRight />
+        {tr('Continue')}{' '}<IconArrowRight />
       </button>
     </form>
   );

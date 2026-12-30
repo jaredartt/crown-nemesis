@@ -6,6 +6,7 @@ import { useNet } from '../net/client';
 import { CHAT_MAX, type ChatLine } from '../net/protocol';
 import { useApp } from '../store/app';
 import { say, useBattle } from '../store/battle';
+import { tr } from '../lang';
 
 const useChat = create<{ open: boolean; seen: ChatLine | undefined }>(() => ({ open: false, seen: undefined }));
 
@@ -75,19 +76,19 @@ function Panel() {
   }, [chat, off]);
 
   return (
-    <div className="chat" role="dialog" aria-label="Match chat">
+    <div className="chat" role="dialog" aria-label={tr('Match chat')}>
       <header>
-        Chat
+        {tr('Chat')}
         <button onClick={() => toggle('chatOff')}>
-          {off ? <IconEye /> : <IconEyeOff />} {off ? 'Show messages' : 'Hide messages'}
+          {off ? <IconEye /> : <IconEyeOff />} {off ? tr('Show messages') : tr('Hide messages')}
         </button>
-        <button onClick={() => useChat.setState({ open: false })} aria-label="Close chat">
+        <button onClick={() => useChat.setState({ open: false })} aria-label={tr('Close chat')}>
           <IconX />
         </button>
       </header>
       <ul ref={list}>
         {off ? (
-          <li className="none">Messages are hidden.</li>
+          <li className="none">{tr('Messages are hidden.')}</li>
         ) : chat.length ? (
           chat.map((line, i) => (
             <li key={i}>
@@ -95,11 +96,11 @@ function Panel() {
             </li>
           ))
         ) : (
-          <li className="none">Say hello to your rival and whoever is watching.</li>
+          <li className="none">{tr('Say hello to your rival and whoever is watching.')}</li>
         )}
       </ul>
       {!me ? (
-        <p className="fine">Sign in under Ranked to chat.</p>
+        <p className="fine">{tr('Sign in under Ranked to chat.')}</p>
       ) : (
         <form
           onSubmit={(e) => {
@@ -113,12 +114,12 @@ function Panel() {
             onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => e.key === 'Escape' && useChat.setState({ open: false })}
             maxLength={CHAT_MAX}
-            placeholder="Message"
-            aria-label="Message"
+            placeholder={tr('Message')}
+            aria-label={tr('Message')}
             enterKeyHint="send"
             autoComplete="off"
           />
-          <button className="icon-btn" title="Send">
+          <button className="icon-btn" title={tr('Send')}>
             <IconSend />
           </button>
         </form>

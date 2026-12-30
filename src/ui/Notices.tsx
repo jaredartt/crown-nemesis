@@ -4,6 +4,7 @@ import { send, useNet } from '../net/client';
 import { CHALLENGE_MS } from '../net/social';
 import { useApp } from '../store/app';
 import { Answer } from './Social';
+import { tr, heard } from '../lang';
 
 export function Notices() {
   const screen = useApp((s) => s.screen);
@@ -30,11 +31,11 @@ export function Notices() {
   if (!said && !challenge) return null;
   return (
     <div className="notices" role="status">
-      {said && <p>{said}</p>}
+      {said && <p>{heard(said)}</p>}
       {challenge && (
         <div>
           <p>
-            <b>{challenge.name}</b> challenges you
+            <b>{challenge.name}</b>{' '}{tr('challenges you')}
           </p>
           <Answer name={challenge.name} />
         </div>

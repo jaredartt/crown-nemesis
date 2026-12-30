@@ -10,6 +10,14 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.74',
+    date: '2026-12-30',
+    notes: [
+      'The whole game in Spanish (Spain) too: menus, battle, tutorial, cards and these notes. Choose the language in Settings, each with its flag.',
+      'In the Workbench, with the game in Spanish, you can write each card’s Spanish your own way.',
+    ],
+  },
+  {
     version: '0.73',
     date: '2026-12-30',
     notes: [

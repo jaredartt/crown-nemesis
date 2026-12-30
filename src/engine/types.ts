@@ -114,6 +114,15 @@ export interface CardDef {
   moveIcon?: string;
   specialIcon?: string;
   traitText?: Record<string, string>; // own words for a trait's box, by its name
+  es?: CardEs; // the card's own Spanish; what it leaves out comes from lang/cards.es.ts
+}
+
+export interface CardEs {
+  name?: string;
+  flavor?: string;
+  moveName?: string;
+  abilities?: { name?: string; text?: string }[]; // by the ability's place on the card
+  traitText?: Record<string, string>;
 }
 
 export interface StatusDef {

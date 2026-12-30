@@ -23,6 +23,8 @@ import { Effects } from './vfx';
 import { sunLight, windTime } from './wind';
 import { porcelain, porcelainDusk, porcelainNight } from './porcelain';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { abilityCalled, cardName } from '../lang/card';
+import { tr } from '../lang';
 
 export interface Tile {
   x: number;
@@ -1022,7 +1024,7 @@ export class Stage {
     sfx('draw');
     await this.fly(flying.mesh, { ...over, q: this.faceDown(over.q, 1) }, 0.55, 0.3, easeOutSoft);
     await this.reveal(flying.mesh, over);
-    this.on.banner({ text: card.name, side: e.side, kind: 'ability' });
+    this.on.banner({ text: cardName(card), side: e.side, kind: 'ability' });
     await this.tweens.wait(0.35);
     await this.fly(flying.mesh, { p: target.group.position.clone().setY(0.3), q: over.q, s: 0.1 }, 0.22, 0, easeIn);
     flying.dispose();
@@ -1095,7 +1097,7 @@ export class Stage {
     const card = source?.card ?? gone?.card;
     if (!card) return;
     const side = source?.info.owner ?? this.tokens.get(e.targets[0])?.info.owner ?? 0;
-    this.on.banner({ text: e.name, side, kind: 'ability' });
+    this.on.banner({ text: abilityCalled(this.tokens.get(e.uid)?.card, e.name), side, kind: 'ability' });
     sfx('magic');
     const own = this.moveFx(card);
     if (!source) {
@@ -1170,7 +1172,7 @@ export class Stage {
     token.update({ statuses: e.on ? [...rest, { icon: def.icon, color: def.color }] : rest });
     if (!e.on) return;
     sfx(e.status === this.ctx.rules.guardStatus ? 'defend' : 'status');
-    this.popup(token.group.position, def.name, 'word', def.color);
+    this.popup(token.group.position, tr(def.name), 'word', def.color);
     void this.fx.play(this.statusEffect(e.status), this.over(token), { size: 1.45 });
     await this.tweens.wait(0.26);
   }
@@ -1229,7 +1231,7 @@ export class Stage {
     const [left, right] = a.info.owner === 0 ? [a, d] : [d, a];
     const hud = () =>
       !stale() &&
-      this.on.duel([left, right].map((t) => ({ name: t.card.name, life: t.info.life, max: t.info.maxLife, owner: t.info.owner })) as [DuelSide, DuelSide]);
+      this.on.duel([left, right].map((t) => ({ name: cardName(t.card), life: t.info.life, max: t.info.maxLife, owner: t.info.owner })) as [DuelSide, DuelSide]);
 
     if (!this.duels) return this.quickAttack(events, start, a, d, involved);
 
@@ -1303,7 +1305,7 @@ export class Stage {
       } else if (e.type === 'status') await this.status(e).then(hud);
       else if (e.type === 'heal') await this.heal(e).then(hud);
       else if (e.type === 'ability') {
-        this.on.banner({ text: e.name, side: this.tokens.get(e.uid)?.info.owner ?? 0, kind: 'ability' });
+        this.on.banner({ text: abilityCalled(this.tokens.get(e.uid)?.card, e.name), side: this.tokens.get(e.uid)?.info.owner ?? 0, kind: 'ability' });
         await this.tweens.wait(0.3);
       } else if (e.type === 'death') await this.death(e.uid);
     }

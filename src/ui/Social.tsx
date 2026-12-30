@@ -10,6 +10,7 @@ import { SignIn } from './Account';
 import { Avatar } from './Avatar';
 import { Page } from './Pages';
 import { Matches } from './PlayerWindow';
+import { tr } from '../lang';
 
 /** The deck you would play a friend with, or a trip to the deck builder to finish it. */
 export function useDeck() {
@@ -32,10 +33,10 @@ export function Social() {
   }, []);
 
   return (
-    <Page title="Social">
+    <Page title={tr('Social')}>
       {!online ? (
         <div className="empty">
-          <p>Friends are opening soon.</p>
+          <p>{tr('Friends are opening soon.')}</p>
         </div>
       ) : !me ? (
         <div className="empty">
@@ -43,7 +44,7 @@ export function Social() {
         </div>
       ) : (
         <div className="social">
-          {!connected && <p className="hush">Connecting…</p>}
+          {!connected && <p className="hush">{tr('Connecting…')}</p>}
           <Home />
         </div>
       )}
@@ -78,42 +79,42 @@ function Home() {
     <>
       <label className="find-player">
         <IconSearch />
-        <input value={q} onChange={(e) => setQ(e.target.value.replace(/\s/g, '_'))} placeholder="Find a player" aria-label="Find a player" maxLength={16} autoCapitalize="off" autoCorrect="off" spellCheck={false} enterKeyHint="search" />
+        <input value={q} onChange={(e) => setQ(e.target.value.replace(/\s/g, '_'))} placeholder={tr('Find a player')} aria-label={tr('Find a player')} maxLength={16} autoCapitalize="off" autoCorrect="off" spellCheck={false} enterKeyHint="search" />
         {q && (
-          <button onClick={() => setQ('')} aria-label="Clear">
+          <button onClick={() => setQ('')} aria-label={tr('Clear')}>
             <IconX />
           </button>
         )}
       </label>
 
       {searching ? (
-        <People list={results ?? []} empty={results ? 'No player by that name.' : 'Searching…'}>
+        <People list={results ?? []} empty={results ? tr('No player by that name.') : tr('Searching…')}>
           {(p) => <Ask p={p as PlayerCard & { relation: Relation }} />}
         </People>
       ) : (
         <>
           <div className="tabs" role="tablist">
             <button role="tab" aria-selected={tab === 'friends'} onClick={() => setTab('friends')}>
-              Friends
+              {tr('Friends')}
             </button>
             <button role="tab" aria-selected={tab === 'matches'} onClick={() => setTab('matches')}>
-              My matches
+              {tr('My matches')}
             </button>
           </div>
           {tab === 'matches' ? (
             <Matches name={me.name} />
           ) : !social ? (
-            <p className="hush">Loading…</p>
+            <p className="hush">{tr('Loading…')}</p>
           ) : (
             <>
-              <Group title="Challenges" list={social.challenges}>
+              <Group title={tr('Challenges')} list={social.challenges}>
                 {(p) => <Answer name={p.name} />}
               </Group>
-              <Group title="Friend requests" list={social.incoming}>
+              <Group title={tr('Friend requests')} list={social.incoming}>
                 {(p) => (
                   <>
                     <button className="btn small primary" onClick={() => send({ t: 'friend', name: p.name })}>
-                      Accept
+                      {tr('Accept')}
                     </button>
                     <button className="square" onClick={() => send({ t: 'unfriend', name: p.name })} aria-label={`Turn down ${p.name}`}>
                       <IconX />
@@ -122,13 +123,13 @@ function Home() {
                 )}
               </Group>
               {social.friends.length ? (
-                <Group title="Friends" list={social.friends}>
+                <Group title={tr('Friends')} list={social.friends}>
                   {(p) => <Play p={p} />}
                 </Group>
               ) : (
-                <p className="hush">Find a player above to add your first friend.</p>
+                <p className="hush">{tr('Find a player above to add your first friend.')}</p>
               )}
-              <Group title="Waiting for an answer" list={social.outgoing}>
+              <Group title={tr('Waiting for an answer')} list={social.outgoing}>
                 {(p) => (
                   <button className="square" onClick={() => send({ t: 'unfriend', name: p.name })} aria-label={`Take back the request to ${p.name}`}>
                     <IconX />
@@ -137,12 +138,12 @@ function Home() {
               </Group>
               {social.blocked.length > 0 && (
                 <details className="blocked">
-                  <summary>Blocked ({social.blocked.length})</summary>
+                  <summary>{tr('Blocked (')}{social.blocked.length})</summary>
                   {social.blocked.map((name) => (
                     <div key={name}>
                       <b>{name}</b>
                       <button className="btn small ghost" onClick={() => send({ t: 'unblock', name })}>
-                        Unblock
+                        {tr('Unblock')}
                       </button>
                     </div>
                   ))}
@@ -176,7 +177,7 @@ function Person({ p, children }: { p: PlayerCard; children?: ReactNode }) {
         <span>
           <b>{p.name}</b>
           <small>
-            {STATUS[p.presence]} · {p.mmr} MMR
+            {tr(STATUS[p.presence])} · {p.mmr} MMR
           </small>
         </span>
       </button>
@@ -211,9 +212,9 @@ const Group = ({ title, list, children }: { title: string; list: PlayerCard[]; c
 /** What a search result offers, by what they already are to you. */
 function Ask({ p }: { p: PlayerCard & { relation: Relation } }) {
   const [asked, setAsked] = useState(false);
-  if (p.relation === 'friend') return <small className="tag">Friend</small>;
-  if (p.relation === 'blocked') return <small className="tag">Blocked</small>;
-  if (p.relation === 'outgoing' || asked) return <small className="tag">Asked</small>;
+  if (p.relation === 'friend') return <small className="tag">{tr('Friend')}</small>;
+  if (p.relation === 'blocked') return <small className="tag">{tr('Blocked')}</small>;
+  if (p.relation === 'outgoing' || asked) return <small className="tag">{tr('Asked')}</small>;
   return (
     <button
       className="btn small primary"
@@ -222,7 +223,7 @@ function Ask({ p }: { p: PlayerCard & { relation: Relation } }) {
         setAsked(true);
       }}
     >
-      <IconUserPlus /> {p.relation === 'incoming' ? 'Accept' : 'Add'}
+      <IconUserPlus /> {p.relation === 'incoming' ? tr('Accept') : tr('Add')}
     </button>
   );
 }
@@ -234,19 +235,19 @@ export function Play({ p }: { p: PlayerCard }) {
   if (p.presence === 'playing' && p.match)
     return (
       <button className="btn small" onClick={() => send({ t: 'watch', match: p.match! })}>
-        <IconEye /> Watch
+        <IconEye />{' '}{tr('Watch')}
       </button>
     );
   if (p.presence !== 'online') return null;
   if (challenging === p.name)
     return (
       <button className="btn small ghost" onClick={unchallenge}>
-        Waiting… <IconX />
+        {tr('Waiting…')}{' '}<IconX />
       </button>
     );
   return (
     <button className="btn small primary" onClick={() => withDeck((d) => challenge(p.name, d))}>
-      <IconSwords /> Challenge
+      <IconSwords />{' '}{tr('Challenge')}
     </button>
   );
 }
@@ -256,7 +257,7 @@ export function Answer({ name }: { name: string }) {
   return (
     <>
       <button className="btn small primary" onClick={() => withDeck((d) => acceptChallenge(name, d))}>
-        Accept
+        {tr('Accept')}
       </button>
       <button className="square" onClick={() => send({ t: 'decline', name })} aria-label={`Decline ${name}`}>
         <IconX />

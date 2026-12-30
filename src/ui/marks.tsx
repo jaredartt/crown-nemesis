@@ -9,6 +9,7 @@ import { describeStatus } from '../engine/describe';
 import type { Ctx, StatusDef } from '../engine/types';
 import { STATUS_ICONS } from './icons';
 import { Fragment } from './Mark';
+import { spanish, tr } from '../lang';
 
 export interface Mark {
   key: string;
@@ -20,7 +21,7 @@ export interface Mark {
 
 export const statusMark = (d: StatusDef): Mark => ({
   key: d.id,
-  label: d.name,
+  label: tr(d.name),
   color: d.color,
   icon: <span className="glyph" dangerouslySetInnerHTML={{ __html: STATUS_ICONS[d.icon] ?? STATUS_ICONS.star }} />,
   about: describeStatus(d),
@@ -28,12 +29,12 @@ export const statusMark = (d: StatusDef): Mark => ({
 
 /** The words that are not statuses, explained by the rule numbers in force. */
 function common(rules: Ctx['rules']) {
-  const swing = rules.variance ? ` Each lands up to ${rules.variance} above or below its number.` : '';
-  const damage: Mark = { key: 'damage', label: 'Damage', color: '#d93a55', icon: <IconSword />, about: `Takes life away.${swing}` };
-  const heal: Mark = { key: 'heal', label: 'Heal', color: '#1f9d5c', icon: <IconHeartPlus />, about: `Gives life back, never past full.${swing}` };
+  const swing = rules.variance ? tr(' Each lands up to {n} above or below its number.', { n: rules.variance }) : '';
+  const damage: Mark = { key: 'damage', label: tr('Damage'), color: '#d93a55', icon: <IconSword />, about: tr('Takes life away.{swing}', { swing }) };
+  const heal: Mark = { key: 'heal', label: tr('Heal'), color: '#1f9d5c', icon: <IconHeartPlus />, about: tr('Gives life back, never past full.{swing}', { swing }) };
   // what a match is paid in; crowns are the shop's money, so these are fragments, a rhombus each
-  const about = `What cards cost to play. You get ${rules.coinsPerTurn} more each turn and keep what you don’t spend.`;
-  const coins: Mark = { key: 'coins', label: 'Fragments', color: '#2f6bff', icon: <Fragment />, about };
+  const about = tr('What cards cost to play. You get {n} more each turn and keep what you don’t spend.', { n: rules.coinsPerTurn });
+  const coins: Mark = { key: 'coins', label: tr('Fragments'), color: '#2f6bff', icon: <Fragment />, about };
   return { damage, heal, coins };
 }
 
@@ -73,9 +74,9 @@ export function Word({ mark, text, tell }: { mark: Mark; text: string; tell?: Te
 
 /** A word the writer gave a note to, as `word(note)`: an arrow says which way it leans. */
 function noted(word: string, about: string): Mark {
-  const [color, Icon] = /^(low|less|weak|lower|fewer)$/i.test(word)
+  const [color, Icon] = /^(low|less|weak|lower|fewer|poca|poco|menos|baja|bajo)$/i.test(word)
     ? ['#c26a00', IconArrowDown]
-    : /^(more|high|higher|extra|double|twice)$/i.test(word)
+    : /^(more|high|higher|extra|double|twice|más|alta|alto|doble)$/i.test(word)
       ? ['#2f6bff', IconArrowUp]
       : ['#6b4fd0', IconInfoCircle];
   return { key: `note:${word}:${about}`, label: word.charAt(0).toUpperCase() + word.slice(1), color: color as string, icon: <Icon />, about };
@@ -89,7 +90,10 @@ function noted(word: string, about: string): Mark {
 export function rich(ctx: Ctx, text: string, tell?: Tell): ReactNode[] {
   const { damage, heal, coins } = common(ctx.rules);
   const words: [string, Mark][] = [
-    ...ctx.rules.statuses.map((d) => [d.name.toLowerCase(), statusMark(d)] as [string, Mark]),
+    ...ctx.rules.statuses.map((d) => [tr(d.name).toLowerCase(), statusMark(d)] as [string, Mark]),
+    ...(spanish()
+      ? ([...ctx.rules.statuses.map((d) => [`${tr(d.name).toLowerCase()}s`, statusMark(d)]), ['daño', damage], ['cura', heal], ['curar', heal], ['fragmentos', coins], ['fragmento', coins]] as [string, Mark][])
+      : []),
     ['poison', statusMark(ctx.rules.statuses.find((d) => d.id === 'poisoned') ?? ctx.rules.statuses[0])],
     ['damage', damage],
     ['heals', heal],
@@ -103,8 +107,8 @@ export function rich(ctx: Ctx, text: string, tell?: Tell): ReactNode[] {
   const find = new RegExp(
     [
       String.raw`([\p{L}\p{N}+%'’-]+)[ \t]?\(([^()]*)\)`, // a word and its note
-      String.raw`\b(deals? )(\d+)(?: damage\b)?`, // "deal 40"
-      String.raw`\b(\d+) damage\b`,
+      spanish() ? String.raw`\b(inflige )(\d+)(?: de daño)?` : String.raw`\b(deals? )(\d+)(?: damage\b)?`, // "deal 40"
+      spanish() ? String.raw`\b(\d+) de daño` : String.raw`\b(\d+) damage\b`,
       String.raw`\b(${words.map(([w]) => escape(w)).join('|')})\b`,
     ].join('|'),
     'giu',

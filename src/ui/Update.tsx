@@ -5,6 +5,7 @@ import { boot } from '../boot';
 import { useNet } from '../net/client';
 import { useApp } from '../store/app';
 import { useBattle } from '../store/battle';
+import { tr } from '../lang';
 
 const EVERY = 3 * 60_000;
 
@@ -41,7 +42,7 @@ export function Update() {
 
   return (
     <div className="update" role="status">
-      <span>A new version is ready</span>
+      <span>{tr('A new version is ready')}</span>
       <button
         className="btn primary small"
         onClick={() => {
@@ -52,9 +53,9 @@ export function Update() {
           setTimeout(() => location.replace(`${location.pathname}?v=${next}`), 850);
         }}
       >
-        <IconRefresh /> Update
+        <IconRefresh />{' '}{tr('Update')}
       </button>
-      <button className="icon-btn" onClick={() => setLater(next)} title="Later">
+      <button className="icon-btn" onClick={() => setLater(next)} title={tr('Later')}>
         <IconX />
       </button>
     </div>

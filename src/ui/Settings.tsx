@@ -6,6 +6,9 @@ import { CHANGELOG, VERSION } from '../data/changelog';
 import { useApp, type Volumes } from '../store/app';
 import { SONGS } from '../data/music';
 import { NowPlaying } from './Music';
+import { Language } from './Language';
+import { CHANGELOG_ES } from '../lang/changelog.es';
+import { spanish, tr } from '../lang';
 
 const SLIDERS: [keyof Volumes, string][] = [
   ['menu', 'Menu music'],
@@ -29,25 +32,25 @@ export function Settings() {
 
   return (
     <div className="settings" onPointerDown={(e) => e.target === e.currentTarget && openSettings(false)}>
-      <div role="dialog" aria-label="Settings">
+      <div role="dialog" aria-label={tr('Settings')}>
         <header>
-          <h2>Settings</h2>
-          <button className="icon-btn" onClick={() => openSettings(false)} title="Close">
+          <h2>{tr('Settings')}</h2>
+          <button className="icon-btn" onClick={() => openSettings(false)} title={tr('Close')}>
             <IconX />
           </button>
         </header>
         <nav className="pills" role="tablist">
           {(
             [
-              ['options', 'Options'],
-              ['updates', 'Updates'],
+              ['options', tr('Options')],
+              ['updates', tr('Updates')],
             ] as const
           ).map(([id, label]) => (
             <button key={id} role="tab" aria-selected={tab === id} className={`pill ${tab === id ? 'on' : ''}`} onClick={() => setTab(id)}>
               {label}
             </button>
           ))}
-          <small>Version {VERSION}</small>
+          <small>{tr('Version')}{' '}{VERSION}</small>
         </nav>
         {tab === 'updates' ? (
           <Updates />
@@ -55,7 +58,7 @@ export function Settings() {
           <>
           {SLIDERS.map(([key, label]) => (
             <label key={key}>
-              <span>{label}</span>
+              <span>{tr(label)}</span>
               <input
                 type="range"
                 style={{ ['--v' as string]: volumes[key] }}
@@ -73,9 +76,9 @@ export function Settings() {
           </div>
           {(
             [
-              ['danger', 'Show enemy reach', danger],
-              ['duels', 'Show battle scenes', duels],
-              ['fancy', 'High quality graphics', fancy],
+              ['danger', tr('Show enemy reach'), danger],
+              ['duels', tr('Show battle scenes'), duels],
+              ['fancy', tr('High quality graphics'), fancy],
             ] as const
           ).map(([key, label, on]) => (
             <button key={key} className="switch" role="switch" aria-checked={on} onClick={() => toggle(key)}>
@@ -83,11 +86,12 @@ export function Settings() {
               <i />
             </button>
           ))}
-          <div className="choice" role="radiogroup" aria-label="Frame rate">
-            <span>Frame rate</span>
+          <Language />
+          <div className="choice" role="radiogroup" aria-label={tr('Frame rate')}>
+            <span>{tr('Frame rate')}</span>
             {(
               [
-                [false, 'Max'],
+                [false, tr('Max')],
                 [true, '30 fps'],
               ] as const
             ).map(([half, label]) => (
@@ -99,17 +103,17 @@ export function Settings() {
           <div className="row links">
             {screen !== 'battle' && (
               <button className="btn small" onClick={() => openTutorial(true)}>
-                <IconSchool /> Tutorial
+                <IconSchool />{' '}{tr('Tutorial')}
               </button>
             )}
             {screen !== 'battle' && (
               <button className="btn small ghost" onClick={() => openAccount(true)}>
-                <IconUser /> {player || 'Create account'}
+                <IconUser /> {player || tr('Create account')}
               </button>
             )}
           </div>
-          <a className="quiet" href="privacy.html" target="_blank" rel="noopener">
-            Privacy
+          <a className="quiet" href={spanish() ? 'privacy.es.html' : 'privacy.html'} target="_blank" rel="noopener">
+            {tr('Privacy')}
           </a>
           </>
         )}
@@ -128,7 +132,7 @@ function Updates() {
             {release.version} <small>{release.date}</small>
           </h3>
           <ul>
-            {release.notes.map((note) => (
+            {((spanish() && CHANGELOG_ES[release.version]) || release.notes).map((note) => (
               <li key={note}>{note}</li>
             ))}
           </ul>

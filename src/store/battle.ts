@@ -27,6 +27,8 @@ import { currentCtx, deckProblem, useApp } from './app';
 import { forgetLooks, noteLook, playLook } from './looks';
 import { cancelIntro, playIntro, type Fighter } from './intro';
 import { addEntries, describeAction, type HistoryEntry } from './history';
+import { abilityName, cardName } from '../lang/card';
+import { tr } from '../lang';
 
 export interface PreviewRef {
   // a unit on the board has a uid, a history line an entry, a card in your hand neither
@@ -908,7 +910,7 @@ export function menuOptions() {
     move: !real.moved && reachable(ctx, state, real).size > 1,
     protect: protectTargets(ctx, s, unit).length > 0,
     attack: attackTargets(ctx, s, unit).length > 0 || obstacleTargets(ctx, s, unit).length > 0,
-    ability: ab?.kind === 'ability' ? { name: ab.name, ready: !!opts, needsPick: !!opts?.needsPick } : null,
+    ability: ab?.kind === 'ability' ? { name: abilityName(cardOf(ctx, unit), 0), ready: !!opts, needsPick: !!opts?.needsPick } : null,
   };
 }
 
@@ -929,11 +931,11 @@ function forecastFor(sel: Extract<Selection, { kind: 'unit' }>, targetUid: numbe
     );
     return {
       attacker: {
-        uid: unit.uid, cardId: unit.cardId, name: cardOf(ctx, unit).name, before: unit.life, after: unit.life, low: unit.life, high: unit.life,
+        uid: unit.uid, cardId: unit.cardId, name: cardName(cardOf(ctx, unit)), before: unit.life, after: unit.life, low: unit.life, high: unit.life,
         max: maxLife(ctx, unit), damage: stat(ctx, s, unit, 'strength'), blows, hit: 100, crit: 0, // a rock is never a critical hit
       },
       defender: {
-        uid: rock.uid, cardId: null, name: OBSTACLE_NAMES[rock.kind], before: rock.life, after: lives[0], low: Math.min(...lives), high: Math.max(...lives),
+        uid: rock.uid, cardId: null, name: tr(OBSTACLE_NAMES[rock.kind]), before: rock.life, after: lives[0], low: Math.min(...lives), high: Math.max(...lives),
         max: LIFE_PER_TILE * rock.w * rock.h, damage: null, blows: 1, hit: null, crit: null,
       },
       counter: false,
@@ -957,12 +959,12 @@ function forecastFor(sel: Extract<Selection, { kind: 'unit' }>, targetUid: numbe
   const parry = covered ? 0 : parryChance(real, target);
   const side = (u: Unit) => {
     const lives = runs.map((r) => unitById(r.state, u.uid)?.life ?? 0);
-    return { uid: u.uid, cardId: u.cardId, name: cardOf(ctx, u).name, before: u.life, after: lives[0], low: Math.min(...lives), high: Math.max(...lives), max: maxLife(ctx, u) };
+    return { uid: u.uid, cardId: u.cardId, name: cardName(cardOf(ctx, u)), before: u.life, after: lives[0], low: Math.min(...lives), high: Math.max(...lives), max: maxLife(ctx, u) };
   };
   return {
     attacker: { ...side(unit), damage: blow(unit.uid, 'attack') ?? 0, blows, hit: Math.round((1 - parry) * 100), crit },
     defender: {
-      ...side(target), name: covered ? `${cardOf(ctx, target).name} (in cover)` : cardOf(ctx, target).name,
+      ...side(target), name: covered ? tr('{name} (in cover)', { name: cardName(cardOf(ctx, target)) }) : cardName(cardOf(ctx, target)),
       damage: answer, blows: 1, hit: answer === null ? null : 100, crit: answer === null ? null : Math.round(critChance(real, s, target) * 100),
     },
     counter: answer !== null,

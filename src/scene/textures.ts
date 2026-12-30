@@ -6,6 +6,7 @@ import { maxLife, stat, statusesOf } from '../engine/query';
 import type { GameState } from '../engine/types';
 import { iconUrl } from '../ui/icons';
 import { faceOf, KINGDOMS } from '../data/faces';
+import { cardName } from '../lang/card';
 
 export const TEAM = ['#2f6bff', '#d0445c'] as const;
 
@@ -299,7 +300,7 @@ export function paintCard(canvas: HTMLCanvasElement, card: CardDef) {
   }
   picture(faceArt(`kingdoms/${face.kingdom}.png`), edge + gap + inner * 0.14, edge + gap + inner * 0.14, inner * 0.72);
   g.textAlign = 'left';
-  const name = card.name.toUpperCase();
+  const name = cardName(card).toUpperCase();
   text(name, edge + gap + inner + 2.4 * u, edge + box / 2, Math.min(4.65, 52 / Math.max(name.length, 1)) * u, '#000000');
 
   // move and reach in the bottom corners

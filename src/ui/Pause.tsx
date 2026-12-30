@@ -5,6 +5,7 @@ import { useApp } from '../store/app';
 import { canDraw, forfeit, leaveBattle, offerDraw, pause, useBattle } from '../store/battle';
 import { openChat, useUnread } from './Chat';
 import { Copy } from './Copy';
+import { tr } from '../lang';
 
 export function PauseMenu() {
   const { online, coach, replay, offer, shown } = useBattle();
@@ -26,12 +27,12 @@ export function PauseMenu() {
 
   return (
     <div className="pause-window" onPointerDown={(e) => e.target === e.currentTarget && pause(false)}>
-      <div role="dialog" aria-label="Match menu">
+      <div role="dialog" aria-label={tr('Match menu')}>
         <button className="btn primary" onClick={() => pause(false)}>
-          <IconPlayerPlay /> Resume
+          <IconPlayerPlay />{' '}{tr('Resume')}
         </button>
         <button className="btn" onClick={() => openSettings(true)}>
-          <IconSettings /> Settings
+          <IconSettings />{' '}{tr('Settings')}
         </button>
         {online && !replay && (
           <button
@@ -41,22 +42,22 @@ export function PauseMenu() {
               pause(false);
             }}
           >
-            <IconMessage /> Chat {unread && <i className="unread" />}
+            <IconMessage />{' '}{tr('Chat')}{' '}{unread && <i className="unread" />}
           </button>
         )}
         {online && <Copy className="btn" text={online.match} />}
         {!watching && !coach && !over && (
           <button className="btn" disabled={!canDraw()} onClick={offerDraw}>
-            <IconHeartHandshake /> {offer === 'mine' ? 'Draw offered' : 'Offer draw'}
+            <IconHeartHandshake /> {offer === 'mine' ? tr('Draw offered') : tr('Offer draw')}
           </button>
         )}
         {watching || over ? (
           <button className="btn ghost" onClick={leaveBattle}>
-            <IconArrowBackUp /> Leave
+            <IconArrowBackUp />{' '}{tr('Leave')}
           </button>
         ) : (
           <button className={`btn ghost forfeit ${sure ? 'sure' : ''}`} onClick={() => (coach ? leaveBattle() : sure ? forfeit() : setSure(true))} onBlur={() => setSure(false)}>
-            <IconFlag /> {coach ? 'Skip tutorial' : sure ? 'Sure? Forfeit' : 'Forfeit'}
+            <IconFlag /> {coach ? tr('Skip tutorial') : sure ? tr('Sure? Forfeit') : tr('Forfeit')}
           </button>
         )}
       </div>

@@ -7,6 +7,8 @@ import { faceOf, KINGDOMS } from '../data/faces';
 import { moveIcon } from './moveIcons';
 import { cropRect, frameRect } from '../scene/textures';
 import { rich, statusMark, Word, type Mark } from './marks';
+import { tr } from '../lang';
+import { cardName, flavorOf, moveNameOf } from '../lang/card';
 
 
 export function Art({ card, crop, ratio = 5 / 7, className = '' }: { card: CardDef; crop?: Crop; ratio?: number; className?: string }) {
@@ -103,34 +105,34 @@ function Face({ card, ctx, detail, live, statuses = [], className = '' }: Props)
           <span className="fc-emblem" style={{ ['--tex' as string]: `url(${asset('card/tex-square.png')})` }} title={kingdom.name}>
             <img src={asset(`kingdoms/${kingdom.id}.png`)} alt={kingdom.name} />
           </span>
-          <h4 style={{ fontSize: `${Math.min(4.65, 52 / Math.max(card.name.length, 1))}cqw` }}>{card.name}</h4>
+          <h4 style={{ fontSize: `${Math.min(4.65, 52 / Math.max(cardName(card).length, 1))}cqw` }}>{cardName(card)}</h4>
         </div>
         {(plays || (card.type !== 'king' && !card.token)) && (
           <div className="fc-corner">
             {card.type !== 'king' && !card.token && (
-              <b className="fc-num cost" title="Fragments">
+              <b className="fc-num cost" title={tr('Fragments')}>
                 <i className="fc-gem" />
                 {card.cost}
               </b>
             )}
             {plays && (
-              <b className={`fc-num hp ${tone(live?.life ?? card.life, card.life)}`} title="Life">
+              <b className={`fc-num hp ${tone(live?.life ?? card.life, card.life)}`} title={tr('Life')}>
                 {live?.life ?? card.life}
               </b>
             )}
           </div>
         )}
       </div>
-      <p className="fc-tag" hidden={!detail || (!face.number && !face.flavor)}>{[face.number ? String(face.number).padStart(3, '0') : '', face.flavor].filter(Boolean).join(' | ')}</p>
+      <p className="fc-tag" hidden={!detail || (!face.number && !face.flavor)}>{[face.number ? String(face.number).padStart(3, '0') : '', flavorOf(card, face.flavor)].filter(Boolean).join(' | ')}</p>
       {plays && (
         <div className="fc-range">
           {card.type !== 'structure' && (
-            <span className="move" title="Move">
+            <span className="move" title={tr('Move')}>
               <IconShoe />
               <b className={tone_('speed')}>{live?.speed ?? card.speed}</b>
             </span>
           )}
-          <span className="reach" title="Reach">
+          <span className="reach" title={tr('Reach')}>
             <IconTarget />
             <b className={tone_('reach')}>{live?.reach ?? card.reach}</b>
           </span>
@@ -142,7 +144,7 @@ function Face({ card, ctx, detail, live, statuses = [], className = '' }: Props)
           <section className="fc-now">
                         <p>
               {statuses.map((d) => (
-                <Word key={d.id} mark={statusMark(d)} text={d.name} tell={tell} />
+                <Word key={d.id} mark={statusMark(d)} text={tr(d.name)} tell={tell} />
               ))}
             </p>
           </section>
@@ -150,8 +152,8 @@ function Face({ card, ctx, detail, live, statuses = [], className = '' }: Props)
         {plays && (card.type !== 'structure' || card.strength > 0) && (
           <section className="fc-move hits">
             {block(face.moveIcon, false)}
-            <h5>{face.moveName}</h5>
-            <b className={`fc-num fc-hits ${tone_('strength')}`} title="Attack">
+            <h5>{moveNameOf(card, face.moveName)}</h5>
+            <b className={`fc-num fc-hits ${tone_('strength')}`} title={tr('Attack')}>
               {live?.strength ?? card.strength}
             </b>
           </section>
@@ -179,7 +181,7 @@ function Face({ card, ctx, detail, live, statuses = [], className = '' }: Props)
           </span>
         </div>
       )}
-      {detail && <small className="fc-mark">Crown Nemesis™ 2026 | by Jaredartt</small>}
+      {detail && <small className="fc-mark">{tr('Crown Nemesis™ 2026 | by Jaredartt')}</small>}
     </div>
   );
 }

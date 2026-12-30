@@ -2,6 +2,7 @@
 import { IconPlayerPauseFilled, IconPlayerPlayFilled, IconPlayerSkipBackFilled, IconPlayerSkipForwardFilled } from '@tabler/icons-react';
 import { turnStops } from '../net/social';
 import { seekReplay, speedReplay, stepReplay, toggleReplay, useBattle } from '../store/battle';
+import { tr } from '../lang';
 
 export function ReplayBar() {
   const replay = useBattle((s) => s.replay)!;
@@ -11,7 +12,7 @@ export function ReplayBar() {
   // which stop we are at or past
   const here = stops.reduce((n, s, i) => (s <= replay.at ? i : n), 0);
   const done = replay.at >= replay.data.frames.length;
-  const label = done ? (replay.data.winner === null ? 'Draw' : `${replay.data.names[replay.data.winner]} won`) : state.turn < 1 ? 'Kings' : `Turn ${state.turn} / ${total}`;
+  const label = done ? (replay.data.winner === null ? tr('Draw') : tr('{name} won', { name: replay.data.names[replay.data.winner] })) : state.turn < 1 ? tr('Kings') : tr('Turn {n} / {total}', { n: state.turn, total });
 
   return (
     <div className="replay-bar">
@@ -22,20 +23,20 @@ export function ReplayBar() {
           max={stops.length - 1}
           value={here}
           onChange={(e) => seekReplay(stops[Number(e.target.value)])}
-          aria-label="Turn"
+          aria-label={tr('Turn')}
           aria-valuetext={label}
           style={{ ['--done' as string]: `${(here / Math.max(1, stops.length - 1)) * 100}%` }}
         />
         <b>{label}</b>
       </div>
       <div className="commands">
-        <button className="btn ghost small" onClick={() => stepReplay(-1)} disabled={replay.at === 0} aria-label="Previous turn">
+        <button className="btn ghost small" onClick={() => stepReplay(-1)} disabled={replay.at === 0} aria-label={tr('Previous turn')}>
           <IconPlayerSkipBackFilled />
         </button>
         <button className="btn primary" onClick={toggleReplay}>
-          {replay.playing ? <IconPlayerPauseFilled /> : <IconPlayerPlayFilled />} {replay.playing ? 'Pause' : done ? 'Again' : 'Play'}
+          {replay.playing ? <IconPlayerPauseFilled /> : <IconPlayerPlayFilled />} {replay.playing ? tr('Pause') : done ? tr('Again') : tr('Play')}
         </button>
-        <button className="btn ghost small" onClick={() => stepReplay(1)} disabled={done} aria-label="Next turn">
+        <button className="btn ghost small" onClick={() => stepReplay(1)} disabled={done} aria-label={tr('Next turn')}>
           <IconPlayerSkipForwardFilled />
         </button>
         <button className="btn ghost small speed" onClick={speedReplay} aria-label={`Speed ${replay.speed} times`}>

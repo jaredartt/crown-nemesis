@@ -6,6 +6,8 @@ import { chooseAvatar } from '../net/client';
 import { ONLINE_CTX } from '../net/protocol';
 import { useApp } from '../store/app';
 import { Art } from './CardFace';
+import { tr } from '../lang';
+import { cardName } from '../lang/card';
 
 export const Avatar = ({ card, className = '' }: { card: CardDef; className?: string }) => (
   <Art card={card} crop={card.art.token} ratio={1} className={`avatar ${className}`} />
@@ -18,7 +20,7 @@ export function AvatarButton({ fallback, large }: { fallback: string; large?: bo
   const card = ONLINE_CTX.lib[avatar] ?? ONLINE_CTX.lib[fallback];
   if (!card) return null;
   return (
-    <button type="button" className={`avatar-button ${large ? 'large' : ''}`} onClick={() => open(true)} aria-label="Change profile picture" title="Change profile picture">
+    <button type="button" className={`avatar-button ${large ? 'large' : ''}`} onClick={() => open(true)} aria-label={tr('Change profile picture')} title={tr('Change profile picture')}>
       <Avatar card={card} />
       <i>
         <IconPencil />
@@ -49,17 +51,17 @@ export function AvatarPicker() {
 
   return (
     <div className="modal picker" onClick={(e) => e.target === e.currentTarget && close()}>
-      <div className="sheet" role="dialog" aria-label="Choose a profile picture">
+      <div className="sheet" role="dialog" aria-label={tr('Choose a profile picture')}>
         <header>
-          <h2>Picture</h2>
-          <button type="button" className="icon-btn" onClick={close} title="Close">
+          <h2>{tr('Picture')}</h2>
+          <button type="button" className="icon-btn" onClick={close} title={tr('Close')}>
             <IconX />
           </button>
         </header>
         <div className="faces">
           <div>
             {Object.values(ONLINE_CTX.lib).map((card, i) => (
-              <button key={card.id} style={seat(i)} className={card.id === avatar ? 'on' : ''} onClick={() => chooseAvatar(card.id)} aria-label={card.name} aria-pressed={card.id === avatar} title={card.name}>
+              <button key={card.id} style={seat(i)} className={card.id === avatar ? 'on' : ''} onClick={() => chooseAvatar(card.id)} aria-label={cardName(card)} aria-pressed={card.id === avatar} title={card.name}>
                 <Avatar card={card} />
               </button>
             ))}

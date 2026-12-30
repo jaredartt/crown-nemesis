@@ -1,23 +1,24 @@
 import { IconCrownFilled } from '@tabler/icons-react';
 import { PLACEMENTS, rankOf } from '../net/mmr';
+import { tr, rankName } from '../lang';
 
 /** Your rank and division, or how far through the placement matches you are. */
 export function RankLine({ mmr, played }: { mmr: number; played: number }) {
   if (played < PLACEMENTS)
     return (
       <p className="rank" style={{ ['--c' as string]: '#8c96a6' }}>
-        <i /> Unranked <small>placement {played} of {PLACEMENTS}</small>
+        <i />{' '}{tr('Unranked')}{' '}<small>{tr('placement {n} of {total}', { n: played, total: PLACEMENTS })}</small>
       </p>
     );
   const rank = rankOf(mmr);
   return (
     <p className="rank" style={{ ['--c' as string]: rank.color }}>
-      <i /> {rank.name} {rank.division && <small>Division {rank.division}</small>}
+      <i /> {rankName(rank.name)} {rank.division && <small>{tr('Division')}{' '}{rank.division}</small>}
     </p>
   );
 }
 
-const label = (mmr: number) => `${rankOf(mmr).name} ${rankOf(mmr).division}`;
+const label = (mmr: number) => `${rankName(rankOf(mmr).name)} ${rankOf(mmr).division}`;
 
 /** The step of the ladder an MMR stands on: where it starts, where it ends and what comes next. */
 function stepOf(mmr: number) {
@@ -43,7 +44,7 @@ export function RankCrest({ mmr, played }: { mmr: number; played: number }) {
         <i />
         <b>{!placed ? '?' : (tier ?? <IconCrownFilled />)}</b>
       </div>
-      <h3>{placed ? rank.name.replace(/ I+$/, '') : 'Unranked'}</h3>
+      <h3>{placed ? rankName(rank.name.replace(/ I+$/, '')) : tr('Unranked')}</h3>
       {placed && (
         <p className="mmr">
           {mmr} <small>MMR</small>
@@ -51,13 +52,13 @@ export function RankCrest({ mmr, played }: { mmr: number; played: number }) {
       )}
       {!placed ? (
         <>
-          <div className="pips-row" role="img" aria-label={`${played} of ${PLACEMENTS} placement matches played`}>
+          <div className="pips-row" role="img" aria-label={tr('{played} of {total} placement matches played', { played, total: PLACEMENTS })}>
             {Array.from({ length: PLACEMENTS }, (_, i) => (
               <i key={i} className={i < played ? 'on' : ''} />
             ))}
           </div>
           <small>
-            {PLACEMENTS - played} placement {PLACEMENTS - played === 1 ? 'match' : 'matches'} to your first rank
+            {tr(PLACEMENTS - played === 1 ? '{n} placement to your first rank' : '{n} placements to your first rank', { n: PLACEMENTS - played })}
           </small>
         </>
       ) : (

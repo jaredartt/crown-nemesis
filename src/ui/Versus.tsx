@@ -3,6 +3,8 @@ import type { CSSProperties } from 'react';
 import { cancelIntro, useIntro, type Fighter } from '../store/intro';
 import { Avatar } from './Avatar';
 import { Title } from './Title';
+import { tr } from '../lang';
+import { cardName } from '../lang/card';
 
 function Banner({ who, side }: { who: Fighter; side: 0 | 1 }) {
   const crop = who.king.art.card;
@@ -17,9 +19,9 @@ function Banner({ who, side }: { who: Fighter; side: 0 | 1 }) {
       <div className="versus-plate">
         <Avatar card={who.face} className="portrait" />
         <div>
-          <h2 style={{ fontSize: `min(2.1rem, ${Math.min(7.5, 92 / Math.max(who.name.length, 1))}vw)` }}>{who.name}</h2>
+          <h2 style={{ fontSize: `min(2.1rem, ${Math.min(7.5, 92 / Math.max(who.name.length, 1))}vw)` }}>{who.name === 'Sparring Bot' ? tr('Sparring Bot') : who.name}</h2>
           <p>
-            {who.king.name}
+            {cardName(who.king)}
             {who.mmr !== undefined && <b>{who.mmr} MMR</b>}
           </p>
           {who.title && <Title id={who.title} />}
@@ -45,7 +47,7 @@ export function Versus() {
         </div>
         <div className="versus-flash" />
       </div>
-      <p className="versus-skip">Tap to skip</p>
+      <p className="versus-skip">{tr('Tap to skip')}</p>
     </div>
   );
 }

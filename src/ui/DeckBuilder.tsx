@@ -14,12 +14,14 @@ import { deckProblem, libraryWith, newDeck, useApp, type SavedDeck } from '../st
 import { Avatar } from './Avatar';
 import { Back } from './Back';
 import { Art, CardFace } from './CardFace';
+import { tr, heard } from '../lang';
+import { cardName, abilityName } from '../lang/card';
 
 const TYPES: [CardType | 'all', string][] = [['all', 'All'], ['king', 'Kings'], ['unit', 'Units'], ['structure', 'Structures'], ['item', 'Items']];
 const GROUPS = TYPES.slice(1) as [CardType, string][]; // the order cards are shown in
 const COSTS = [1, 2, 3, 4, 5, 6]; // the last one means "and up"
 const costBand = (c: CardDef) => Math.min(6, Math.max(1, c.cost));
-const byCost = (a: CardDef, b: CardDef) => a.cost - b.cost || a.name.localeCompare(b.name);
+const byCost = (a: CardDef, b: CardDef) => a.cost - b.cost || cardName(a).localeCompare(cardName(b));
 const thumb = (c: CardDef) => ({ ...c.art.token, zoom: 1 });
 /**
  * Where the roster's i-th portrait sits: a snake that goes down and up again as it goes right, `run` to a
@@ -29,10 +31,10 @@ const snake = (i: number, run: number) => ({ gridColumn: `${(i % run) + 1} / spa
 
 /** Why the deck can't be played, in as few words as will do. */
 function fixFor(ctx: Ctx, deck: SavedDeck): string {
-  if (ctx.lib[deck.kingId]?.type !== 'king') return 'Your kingdom needs a ruler.';
-  if (new Set(deck.cards).size !== deck.cards.length) return 'Your kingdom has the same card twice.';
-  if (deckProblem(ctx, deck)) return `Your kingdom needs ${ctx.rules.deckSize} cards.`;
-  return 'This kingdom can’t play online.';
+  if (ctx.lib[deck.kingId]?.type !== 'king') return tr('Your kingdom needs a ruler.');
+  if (new Set(deck.cards).size !== deck.cards.length) return tr('Your kingdom has the same card twice.');
+  if (deckProblem(ctx, deck)) return tr('Your kingdom needs {n} cards.', { n: ctx.rules.deckSize });
+  return tr('This kingdom can’t play online.');
 }
 
 function WhyHere({ text }: { text: string }) {
@@ -47,7 +49,7 @@ function WhyHere({ text }: { text: string }) {
       <div className="sheet quit" role="alertdialog" aria-label={text}>
         <p className="why">{text}</p>
         <button className="btn primary" onClick={close} autoFocus>
-          Oh, okay!
+          {tr('Oh, okay!')}
         </button>
       </div>
     </div>
@@ -86,7 +88,7 @@ export function DeckBuilder() {
   const q = query.trim().toLowerCase();
   const cards = all
     .filter((c) => (type === 'all' || c.type === type) && (!cost || (c.type !== 'king' && costBand(c) === cost)))
-    .filter((c) => !q || [c.name, c.type, ...c.tags, c.ability?.name ?? ''].join(' ').toLowerCase().includes(q))
+    .filter((c) => !q || [cardName(c), tr(c.type), ...c.tags.map((tag) => tr(tag)), c.ability ? abilityName(c, 0) : ''].join(' ').toLowerCase().includes(q))
     .sort(byCost);
   const chosen = deck.cards.map((id) => ctx.lib[id]).filter((c) => c && !c.token && c.type !== 'king').sort(byCost);
   const king = ctx.lib[deck.kingId];
@@ -152,9 +154,9 @@ export function DeckBuilder() {
     <div className="page builder" data-view={view}>
       <header>
         <button className="btn ghost small" onClick={() => go('menu')}>
-          <IconArrowLeft /> Menu
+          <IconArrowLeft />{' '}{tr('Menu')}
         </button>
-        <h2>Kingdom builder</h2>
+        <h2>{tr('Kingdom builder')}</h2>
         <nav className="pills">
           {decks.map((d) => (
             <button
@@ -165,28 +167,28 @@ export function DeckBuilder() {
                 setSure(false);
               }}
             >
-              {d.name}
+              {heard(d.name)}
             </button>
           ))}
           <button
             className="pill add"
             onClick={() => {
-              const d = newDeck(`Kingdom ${decks.length + 1}`);
+              const d = newDeck(tr('Kingdom {n}', { n: decks.length + 1 }));
               saveDeck(d);
               selectDeck(d.id);
             }}
           >
-            <IconCopyPlus /> New kingdom
+            <IconCopyPlus />{' '}{tr('New kingdom')}
           </button>
         </nav>
       </header>
 
       <div className="segment" role="tablist">
         <button role="tab" aria-selected={view === 'collection'} onClick={() => setView('collection')}>
-          Collection
+          {tr('Collection')}
         </button>
         <button role="tab" aria-selected={view === 'deck'} onClick={() => setView('deck')}>
-          Your kingdom <b className={problem ? 'bad' : 'good'}>{chosen.length}/{size}</b>
+          {tr('Your kingdom')}{' '}<b className={problem ? 'bad' : 'good'}>{chosen.length}/{size}</b>
         </button>
       </div>
 
@@ -195,23 +197,23 @@ export function DeckBuilder() {
           <div className="types">
             {TYPES.filter(([t]) => count(t)).map(([t, label]) => (
               <button key={t} className={type === t ? 'on' : ''} onClick={() => setType(t)}>
-                {label} <small>{count(t)}</small>
+                {tr(label)} <small>{count(t)}</small>
               </button>
             ))}
           </div>
-          <div className="costs" role="group" aria-label="Fragment cost">
+          <div className="costs" role="group" aria-label={tr('Fragment cost')}>
             <button className={cost ? '' : 'on'} onClick={() => setCost(0)}>
-              Any
+              {tr('Any')}
             </button>
             {COSTS.map((n) => (
-              <button key={n} className={`gem ${cost === n ? 'on' : ''}`} onClick={() => setCost(cost === n ? 0 : n)} aria-label={`Cost ${n}`}>
+              <button key={n} className={`gem ${cost === n ? 'on' : ''}`} onClick={() => setCost(cost === n ? 0 : n)} aria-label={tr('Cost {n}', { n })}>
                 {n === 6 ? '6+' : n}
               </button>
             ))}
           </div>
           <label className="search">
             <IconSearch />
-            <input type="search" placeholder="Search cards" value={query} onChange={(e) => setQuery(e.target.value)} />
+            <input type="search" placeholder={tr('Search cards')} value={query} onChange={(e) => setQuery(e.target.value)} />
           </label>
         </div>
 
@@ -222,7 +224,7 @@ export function DeckBuilder() {
             return (
               <Fragment key={t}>
                 <h3>
-                  {label} <small>{group.length}</small>
+                  {tr(label)} <small>{group.length}</small>
                 </h3>
                 <div className="faces" style={{ '--cols': run + 1 } as CSSProperties}>
                   <div>
@@ -232,7 +234,7 @@ export function DeckBuilder() {
                         style={snake(i, run)}
                         className={has(c) ? 'on' : full && king ? 'rest' : ''}
                         aria-pressed={has(c)}
-                        aria-label={c.name}
+                        aria-label={cardName(c)}
                         {...portrait(c)}
                       >
                         <Avatar card={c} />
@@ -245,7 +247,7 @@ export function DeckBuilder() {
               </Fragment>
             );
           })}
-          {!cards.length && <p className="none">No card matches.</p>}
+          {!cards.length && <p className="none">{tr('No card matches.')}</p>}
         </main>
       </section>
 
@@ -254,43 +256,43 @@ export function DeckBuilder() {
           <button className="king-hero" onClick={() => { setType('king'); setCost(0); setView('collection'); }}>
             <Art card={king} crop={thumb(king)} ratio={2.5} />
             <span>
-              <small>Your king · tap to change</small>
-              <b>{king.name}</b>
+              <small>{tr('Your king · tap to change')}</small>
+              <b>{cardName(king)}</b>
             </span>
           </button>
         ) : (
           <button className="king-hero empty-king" onClick={() => { setType('king'); setView('collection'); }}>
-            Choose a king
+            {tr('Choose a king')}
           </button>
         )}
 
         <div className="deck-title">
-          <input value={deck.name} maxLength={28} onChange={(e) => save({ name: e.target.value })} aria-label="Kingdom name" />
+          <input value={deck.name} maxLength={28} onChange={(e) => save({ name: e.target.value })} aria-label={tr('Kingdom name')} />
           <button
             className={sure ? 'sure' : ''}
-            title="Delete kingdom"
+            title={tr('Delete kingdom')}
             onClick={() => {
               if (sure) deleteDeck(deck.id);
               setSure(!sure);
             }}
             onBlur={() => setSure(false)}
           >
-            <IconTrash /> {sure && 'Delete?'}
+            <IconTrash /> {sure && tr('Delete?')}
           </button>
         </div>
 
-        <div className="deck-backs" role="radiogroup" aria-label="Card back">
-          <small>Card back</small>
+        <div className="deck-backs" role="radiogroup" aria-label={tr('Card back')}>
+          <small>{tr('Card back')}</small>
           {[...CARD_BACKS.filter((b) => !b.price || me?.backs.includes(b.id)), ...[...new Set(me?.backs.filter((id) => readKey(id)))].map(backOf)].map((back) => {
             const on = (deck.back ?? CARD_BACKS[0].id) === back.id;
             return (
-              <button key={back.id} role="radio" aria-checked={on} aria-label={back.name} title={back.name} className={on ? 'on' : ''} onClick={() => save({ back: back.id })}>
+              <button key={back.id} role="radio" aria-checked={on} aria-label={heard(back.name)} title={heard(back.name)} className={on ? 'on' : ''} onClick={() => save({ back: back.id })}>
                 <Back id={back.id} />
               </button>
             );
           })}
           <button className="more" onClick={() => go('shop')}>
-            <IconPlus /> <span>Shop</span>
+            <IconPlus /> <span>{tr('Shop')}</span>
           </button>
         </div>
 
@@ -303,11 +305,11 @@ export function DeckBuilder() {
             <div className="fill">
               <i style={{ width: `${Math.min(100, (chosen.length / size) * 100)}%` }} />
             </div>
-            <p className={problem ? 'bad' : 'good'}>{problem ? (full ? problem : `Add ${size - chosen.length} more`) : 'Ready to play'}</p>
+            <p className={problem ? 'bad' : 'good'}>{problem ? (full ? problem : tr('Add {n} more', { n: size - chosen.length })) : tr('Ready to play')}</p>
           </div>
         </div>
 
-        <div className="curve" aria-label="Cards per fragment cost">
+        <div className="curve" aria-label={tr('Cards per fragment cost')}>
           {curve.map((n, i) => (
             <button key={i} onClick={() => { setCost(cost === i + 1 ? 0 : i + 1); setView('collection'); }}>
               <em>{n || ''}</em>
@@ -319,7 +321,7 @@ export function DeckBuilder() {
           ))}
         </div>
         <p className="makeup">
-          <span>average cost {average.toFixed(1)}</span>
+          <span>{tr('average cost')}{' '}{average.toFixed(1)}</span>
         </p>
 
         <ul>
@@ -329,13 +331,13 @@ export function DeckBuilder() {
             return (
               <Fragment key={t}>
                 <li className="group">
-                  {label} <small>{group.length}</small>
+                  {tr(label)} <small>{group.length}</small>
                 </li>
                 {group.map((c) => (
                   <li key={c.id}>
-                    <button onClick={() => setInspect(c.id)} onContextMenu={quick(c)} title={c.name}>
+                    <button onClick={() => setInspect(c.id)} onContextMenu={quick(c)} title={cardName(c)}>
                       <span className="gem">{c.type === 'king' ? <IconCrownFilled /> : c.cost}</span>
-                      <span className="name">{c.name}</span>
+                      <span className="name">{cardName(c)}</span>
                       <Art card={c} crop={thumb(c)} ratio={2.4} />
                     </button>
                   </li>
@@ -346,20 +348,20 @@ export function DeckBuilder() {
           {Array.from({ length: Math.max(0, size - chosen.length) }, (_, i) => (
             <li key={`empty-${i}`} className="vacant">
               <span className="gem" />
-              Empty
+              {tr('Empty')}
             </li>
           ))}
         </ul>
 
         <div className="deck-actions">
-          <button className="btn small" onClick={() => save(randomDeck(ctx))} title="Build a whole kingdom for me">
-            <IconWand /> Auto build
+          <button className="btn small" onClick={() => save(randomDeck(ctx))} title={tr('Build a whole kingdom for me')}>
+            <IconWand />{' '}{tr('Auto build')}
           </button>
-          <button className="btn small" disabled={full} onClick={fill} title="Fill the empty slots">
-            <IconPlus /> Fill
+          <button className="btn small" disabled={full} onClick={fill} title={tr('Fill the empty slots')}>
+            <IconPlus />{' '}{tr('Fill')}
           </button>
           <button className="btn small ghost" disabled={!chosen.length} onClick={() => save({ cards: [] })}>
-            <IconEraser /> Clear
+            <IconEraser />{' '}{tr('Clear')}
           </button>
         </div>
       </aside>
@@ -403,7 +405,7 @@ function Inspect({ card, ctx, has, full, close, act }: { card: CardDef; ctx: Ctx
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
   });
-  const label = king ? (has ? 'Your king' : 'Choose as king') : has ? 'Remove from kingdom' : full ? 'Kingdom is full' : 'Add to kingdom';
+  const label = king ? (has ? tr('Your king') : tr('Choose as king')) : has ? tr('Remove from kingdom') : full ? tr('Kingdom is full') : tr('Add to kingdom');
   return (
     <div
       className="modal inspect"
@@ -417,7 +419,7 @@ function Inspect({ card, ctx, has, full, close, act }: { card: CardDef; ctx: Ctx
           {has && !king ? <IconX /> : <IconCheck />} {label}
         </button>
         <button className="btn ghost small" onClick={close}>
-          Close
+          {tr('Close')}
         </button>
       </div>
     </div>

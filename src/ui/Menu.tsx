@@ -17,6 +17,7 @@ import { Art } from './CardFace';
 import { Mark } from './Mark';
 import { Quit } from './Quit';
 import { announce } from '../store/music';
+import { tr, heard } from '../lang';
 
 type Panel = 'root' | 'play' | 'bots';
 const FACE_RATIO = 15 / 4; // the shape of the drawing at the right end of a front button (ui.css has the same)
@@ -48,7 +49,7 @@ export function Menu() {
   const [hint, setHint] = useState('');
   // the phrase on show: kept after the pointer leaves, so that it can fade away; `turn` starts a new one from nothing
   const [said, setSaid] = useState({ text: '', turn: 0 });
-  const phrase = hint || INTRO[panel];
+  const phrase = hint || tr(INTRO[panel]);
   if (phrase && phrase !== said.text) setSaid({ text: phrase, turn: said.turn + 1 });
   const [quitting, setQuitting] = useState(false);
   const deck = decks.find((d) => d.id === activeDeck) ?? decks[0];
@@ -128,14 +129,14 @@ export function Menu() {
         <nav key={panel}>
         {panel === 'root' && (
           <>
-            {front('play', <IconPlayerPlayFilled />, 'Play', () => open('play'), 'Fight for your kingdom.')}
-            {front('decks', <IconCards />, 'Kingdoms', () => go('decks'), 'Build your kingdom.')}
-            {front('shop', <IconBuildingStore />, 'Shop', () => go('shop'), 'Buy cards, cosmetics, and more.')}
-            {front('social', <IconUsers />, <>Social {waiting > 0 && <i className="count">{waiting}</i>}</>, () => go('social'), 'Add friends and challenge them.')}
-            {front('watch', <IconEye />, 'Watch', () => go('watch'), 'Watch players fight for glory.')}
+            {front('play', <IconPlayerPlayFilled />, tr('Play'), () => open('play'), tr('Fight for your kingdom.'))}
+            {front('decks', <IconCards />, tr('Kingdoms'), () => go('decks'), tr('Build your kingdom.'))}
+            {front('shop', <IconBuildingStore />, tr('Shop'), () => go('shop'), tr('Buy cards, cosmetics, and more.'))}
+            {front('social', <IconUsers />, <>{tr('Social')}{' '}{waiting > 0 && <i className="count">{waiting}</i>}</>, () => go('social'), tr('Add friends and challenge them.'))}
+            {front('watch', <IconEye />, tr('Watch'), () => go('watch'), tr('Watch players fight for glory.'))}
             <Push colour="white" className="half">
-              <button className="btn big quit" onClick={() => setQuitting(true)} {...tip('It closes the tab.')}>
-                <IconPower /> Quit game
+              <button className="btn big quit" onClick={() => setQuitting(true)} {...tip(tr('It closes the tab.'))}>
+                <IconPower />{' '}{tr('Quit game')}
               </button>
             </Push>
           </>
@@ -145,27 +146,27 @@ export function Menu() {
             <Push colour="red">
               <button
                 className={`btn big ${online ? '' : 'soon'}`}
-                onClick={() => (online ? go('ranked') : setHint('Playing against other people is opening soon.'))}
-                {...tip(online ? 'Play another person and climb the ladder.' : 'Playing against other people is opening soon.')}
+                onClick={() => (online ? go('ranked') : setHint(tr('Playing against other people is opening soon.')))}
+                {...tip(online ? tr('Play another person and climb the ladder.') : tr('Playing against other people is opening soon.'))}
               >
-                <IconTrophy /> Ranked {!online && <em>Soon</em>}
+                <IconTrophy />{' '}{tr('Ranked')}{' '}{!online && <em>{tr('Soon')}</em>}
               </button>
             </Push>
             {online && (
               <Push colour="blue">
-                <button className="btn big" onClick={() => go('informal')} {...tip('Play another person. Your MMR stays as it is.')}>
-                  <IconSwords /> Informal
+                <button className="btn big" onClick={() => go('informal')} {...tip(tr('Play another person. Your MMR stays as it is.'))}>
+                  <IconSwords />{' '}{tr('Informal')}
                 </button>
               </Push>
             )}
             <Push colour="green">
-              <button className="btn big" onClick={() => open('bots')} {...tip('Practice against the computer.')}>
-                <IconRobot /> Vs bots
+              <button className="btn big" onClick={() => open('bots')} {...tip(tr('Practice against the computer.'))}>
+                <IconRobot />{' '}{tr('Vs bots')}
               </button>
             </Push>
             <Push colour="gray">
-              <button className="btn big ghost" onClick={() => open('root')} {...tip('Back to the main menu.')}>
-                <IconArrowLeft /> Back
+              <button className="btn big ghost" onClick={() => open('root')} {...tip(tr('Back to the main menu.'))}>
+                <IconArrowLeft />{' '}{tr('Back')}
               </button>
             </Push>
           </>
@@ -174,19 +175,19 @@ export function Menu() {
           <>
             {LEVELS.map(([level, text], i) => (
               <Push colour="green" key={level}>
-                <button className={`btn big level ${difficulty === level ? 'primary' : ''}`} onClick={() => versusBot(level)} {...tip(text)}>
+                <button className={`btn big level ${difficulty === level ? 'primary' : ''}`} onClick={() => versusBot(level)} {...tip(tr(text))}>
                   <span className="pips" aria-hidden>
                     {[0, 1, 2].map((n) => (
                       <i key={n} className={n <= i ? 'on' : ''} />
                     ))}
                   </span>
-                  {level}
+                  {tr(level)}
                 </button>
               </Push>
             ))}
             <Push colour="gray">
-              <button className="btn big ghost" onClick={() => open('play')} {...tip('Back to choosing who to face.')}>
-                <IconArrowLeft /> Back
+              <button className="btn big ghost" onClick={() => open('play')} {...tip(tr('Back to choosing who to face.'))}>
+                <IconArrowLeft />{' '}{tr('Back')}
               </button>
             </Push>
           </>
@@ -195,7 +196,7 @@ export function Menu() {
       </div>
 
       <Push colour="blue" className="me-push">
-        <button className="me-card" onClick={() => openAccount(true)} aria-label="Your profile" {...tip('Modify your profile and see your stats.')}>
+        <button className="me-card" onClick={() => openAccount(true)} aria-label={tr('Your profile')} {...tip(tr('Modify your profile and see your stats.'))}>
           {picture && <Avatar card={picture} />}
           {purse && (
             <span className="crowns" aria-label={`${purse.crowns} Crowns`}>
@@ -203,14 +204,14 @@ export function Menu() {
             </span>
           )}
           <span>
-            <b>{player || 'Sign in'}</b>
-            <small className="deck">{problem ? `${deck.name}: ${problem}` : deck.name}</small>
-            <span className="xp" role="progressbar" aria-valuenow={into} aria-valuemax={XP_PER_LEVEL} aria-label="Experience">
+            <b>{player || tr('Sign in')}</b>
+            <small className="deck">{problem ? `${heard(deck.name)}: ${heard(problem)}` : heard(deck.name)}</small>
+            <span className="xp" role="progressbar" aria-valuenow={into} aria-valuemax={XP_PER_LEVEL} aria-label={tr('Experience')}>
               <i className={into > 0 ? 'lit' : ''} style={{ width: `${(into / XP_PER_LEVEL) * 100}%` }} />
             </span>
             <small className="lv">
-              <span>Level {level}</span>
-              <span className="of">{level >= MAX_LEVEL ? 'Top level' : `${into} / ${XP_PER_LEVEL} XP`}</span>
+              <span>{tr('Level')}{' '}{level}</span>
+              <span className="of">{level >= MAX_LEVEL ? tr('Top level') : `${into} / ${XP_PER_LEVEL} XP`}</span>
             </small>
           </span>
         </button>
@@ -218,30 +219,30 @@ export function Menu() {
 
       <div className="corner">
         <Push colour="purple">
-          <button className="btn big ghost" onClick={() => go('season')} aria-label="Season pass" {...tip('Season pass: your level and Crowns.')}>
+          <button className="btn big ghost" onClick={() => go('season')} aria-label={tr('Season pass')} {...tip(tr('Season pass: your level and Crowns.'))}>
             <IconAward />
           </button>
         </Push>
         <Push colour="purple">
-          <button className="btn big ghost" onClick={announce} aria-label="Music" {...tip('Music: see what is playing and pick another song.')}>
+          <button className="btn big ghost" onClick={announce} aria-label={tr('Music')} {...tip(tr('Music: see what is playing and pick another song.'))}>
             <IconMusic />
           </button>
         </Push>
         <Push colour="purple">
-          <button className="btn big ghost" onClick={() => openSettings(true)} aria-label="Settings" {...tip('Settings: sound, graphics and the tutorial.')}>
+          <button className="btn big ghost" onClick={() => openSettings(true)} aria-label={tr('Settings')} {...tip(tr('Settings: sound, graphics and the tutorial.'))}>
             <IconSettings />
           </button>
         </Push>
         {DISCORD_INVITE && (
           <Push colour="purple">
-            <a className="btn big ghost" href={DISCORD_INVITE} target="_blank" rel="noopener noreferrer" aria-label="Discord" {...tip('Join the Crown Nemesis Discord server.')}>
+            <a className="btn big ghost" href={DISCORD_INVITE} target="_blank" rel="noopener noreferrer" aria-label={tr('Discord')} {...tip(tr('Join the Crown Nemesis Discord server.'))}>
               <IconBrandDiscord />
             </a>
           </Push>
         )}
         {(me ? me.admin : isAdmin(player)) && (
           <Push colour="purple">
-            <button className="btn big ghost" onClick={() => go('workshop')} aria-label="Workbench" {...tip('Workbench: edit cards, abilities and rules.')}>
+            <button className="btn big ghost" onClick={() => go('workshop')} aria-label={tr('Workbench')} {...tip(tr('Workbench: edit cards, abilities and rules.'))}>
               <IconHammer />
             </button>
           </Push>

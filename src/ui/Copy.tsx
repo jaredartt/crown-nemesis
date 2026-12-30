@@ -2,8 +2,9 @@
 import { IconCheck, IconCopy } from '@tabler/icons-react';
 import { useEffect, useState } from 'react';
 import { useNet } from '../net/client';
+import { tr } from '../lang';
 
-export function Copy({ text, label = 'Copy match ID', className, bare = false }: { text: string; label?: string; className: string; bare?: boolean }) {
+export function Copy({ text, label = tr('Copy match ID'), className, bare = false }: { text: string; label?: string; className: string; bare?: boolean }) {
   const [done, setDone] = useState(false);
   useEffect(() => {
     if (!done) return;
@@ -16,7 +17,7 @@ export function Copy({ text, label = 'Copy match ID', className, bare = false }:
 
   return (
     <button className={className} onClick={copy} aria-label={label} title={label}>
-      {done ? <IconCheck /> : <IconCopy />} {!bare && (done ? 'Copied' : label)}
+      {done ? <IconCheck /> : <IconCopy />} {!bare && (done ? tr('Copied') : label)}
     </button>
   );
 }

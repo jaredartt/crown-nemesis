@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { SONGS, type Playlist } from '../data/music';
 import { useApp } from '../store/app';
 import { stepSong, useMusic } from '../store/music';
+import { tr } from '../lang';
 
 const STAY = 3000; // on screen for this long, then back where it came from
 const SLIDE = 550;
@@ -14,22 +15,22 @@ export function NowPlaying({ list }: { list: Playlist }) {
   const song = SONGS[list][index] ?? SONGS[list][0];
   return (
     <>
-      <button className="step" onClick={() => stepSong(list, -1)} aria-label="Previous song">
+      <button className="step" onClick={() => stepSong(list, -1)} aria-label={tr('Previous song')}>
         <IconChevronLeft />
       </button>
       <div className="song" aria-live="polite">
         <small>
-          <IconMusic /> Now playing
+          <IconMusic />{' '}{tr('Now playing')}
         </small>
         <b>{song.title}</b>
         <span>{song.author}</span>
-        <p aria-label={`Song ${index + 1} of ${SONGS[list].length}`}>
+        <p aria-label={tr('Song {n} of {total}', { n: index + 1, total: SONGS[list].length })}>
           {SONGS[list].map((s, i) => (
             <i key={s.file} className={i === index ? 'on' : ''} />
           ))}
         </p>
       </div>
-      <button className="step" onClick={() => stepSong(list, 1)} aria-label="Next song">
+      <button className="step" onClick={() => stepSong(list, 1)} aria-label={tr('Next song')}>
         <IconChevronRight />
       </button>
     </>

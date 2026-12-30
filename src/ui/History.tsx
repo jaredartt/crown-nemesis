@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { clickHistory, holdCard, hoverHistory, useBattle } from '../store/battle';
 import type { EntryKind } from '../store/history';
 import { Art } from './CardFace';
+import { tr } from '../lang';
 
 const ICONS: Record<EntryKind, typeof IconSwords> = {
   king: IconCrown,
@@ -28,7 +29,7 @@ export function History() {
     return () => window.removeEventListener('pointerdown', away, true);
   }, [lit]);
   return (
-    <aside ref={box} onPointerDown={() => setLit(true)} className={`history ${history.length ? '' : 'empty'} ${lit ? 'lit' : ''}`} aria-label="History">
+    <aside ref={box} onPointerDown={() => setLit(true)} className={`history ${history.length ? '' : 'empty'} ${lit ? 'lit' : ''}`} aria-label={tr('History')}>
       {history.slice(-5).reverse().map((entry) => {
         const card = ctx.lib[entry.cardId];
         const target = entry.target ? ctx.lib[entry.target.cardId] : undefined;

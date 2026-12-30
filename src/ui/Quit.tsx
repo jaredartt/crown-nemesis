@@ -3,6 +3,7 @@ import { IconPower } from '@tabler/icons-react';
 import { useEffect, useState } from 'react';
 import { hush } from '../audio/audio';
 import { Mark } from './Mark';
+import { tr } from '../lang';
 
 export function Quit({ onStay }: { onStay: () => void }) {
   const [gone, setGone] = useState(false);
@@ -27,24 +28,24 @@ export function Quit({ onStay }: { onStay: () => void }) {
 
   if (gone)
     return (
-      <div className="farewell" role="dialog" aria-label="Goodbye">
+      <div className="farewell" role="dialog" aria-label={tr('Goodbye')}>
         <Mark />
-        <h2>Thanks for playing</h2>
-        <p>You can close this tab now.</p>
+        <h2>{tr('Thanks for playing')}</h2>
+        <p>{tr('You can close this tab now.')}</p>
         <button className="btn small ghost" onClick={onStay}>
-          Back to the game
+          {tr('Back to the game')}
         </button>
       </div>
     );
   return (
     <div className="modal" onPointerDown={(e) => e.target === e.currentTarget && onStay()}>
-      <div className="sheet quit" role="alertdialog" aria-label="Quit the game?">
-        <h2>Are you sure?</h2>
+      <div className="sheet quit" role="alertdialog" aria-label={tr('Quit the game?')}>
+        <h2>{tr('Are you sure?')}</h2>
         <button className="btn primary" onClick={leave}>
-          <IconPower /> Yes, quit
+          <IconPower />{' '}{tr('Yes, quit')}
         </button>
         <button className="btn" onClick={onStay} autoFocus>
-          No, stay
+          {tr('No, stay')}
         </button>
       </div>
     </div>

@@ -13,6 +13,7 @@ import { sfx } from '../audio/audio';
 import { Back } from './Back';
 import { Page } from './Pages';
 import { Title } from './Title';
+import { tr, heard, rankName } from '../lang';
 
 type Tab = 'backs' | 'market' | 'yours';
 
@@ -32,17 +33,17 @@ export function Shop() {
   }, [tab]);
 
   return (
-    <Page title="Shop">
+    <Page title={tr('Shop')}>
       <div className="empty shop">
         <div className="purse">
           <IconCrownFilled />
           <b>{crowns}</b>
-          <small>Crowns</small>
+          <small>{tr('Crowns')}</small>
         </div>
         <div className="shop-tabs" role="tablist">
           {(['backs', 'market', 'yours'] as const).map((t) => (
             <button key={t} role="tab" aria-selected={tab === t} className={`pill ${tab === t ? 'on' : ''}`} onClick={() => setTab(t)}>
-              {t === 'backs' ? 'Card backs' : t === 'market' ? 'Market' : 'Yours'}
+              {t === 'backs' ? tr('Card backs') : t === 'market' ? tr('Market') : tr('Yours')}
             </button>
           ))}
         </div>
@@ -50,7 +51,7 @@ export function Shop() {
         {tab === 'backs' ? <Backs crowns={crowns} /> : tab === 'market' ? <Market crowns={crowns} /> : <Yours />}
         {!me && online && !hasSession() && (
           <button className="btn primary" onClick={() => go('ranked')}>
-            Sign in <IconArrowRight />
+            {tr('Sign in')}{' '}<IconArrowRight />
           </button>
         )}
       </div>
@@ -73,7 +74,7 @@ function Buy({ price, disabled, onBuy }: { price: number; disabled: boolean; onB
       }}
       onBlur={() => setSure(false)}
     >
-      {sure ? 'Buy?' : <IconCrownFilled />} {price}
+      {sure ? tr('Buy?') : <IconCrownFilled />} {price}
     </button>
   );
 }
@@ -88,10 +89,10 @@ function Backs({ crowns }: { crowns: number }) {
           return (
             <li key={back.id}>
               <Back id={back.id} />
-              <h3>{back.name}</h3>
+              <h3>{heard(back.name)}</h3>
               {owned ? (
                 <em>
-                  <IconCheck /> Owned
+                  <IconCheck />{' '}{tr('Owned')}
                 </em>
               ) : (
                 <Buy price={back.price} disabled={!me || crowns < back.price} onBuy={() => send({ t: 'buy', back: back.id })} />
@@ -100,7 +101,7 @@ function Backs({ crowns }: { crowns: number }) {
           );
         })}
       </ul>
-      <p className="fine">Win ranked matches and level up to earn Crowns. Choose a back for each kingdom in Kingdoms.</p>
+      <p className="fine">{tr('Win ranked matches and level up to earn Crowns. Choose a back for each kingdom in Kingdoms.')}</p>
     </>
   );
 }
@@ -110,14 +111,14 @@ function Prize({ item }: { item: Pick<Item, 'kind' | 'key'> }) {
   return item.kind === 'back' ? (
     <>
       <Back id={item.key} />
-      <h3>{titleText(item.key)} back</h3>
+      <h3>{tr('{title} back', { title: rankName(titleText(item.key)) })}</h3>
     </>
   ) : (
     <>
       <div className="title-card">
         <Title id={item.key} />
       </div>
-      <h3>Title</h3>
+      <h3>{tr('Title')}</h3>
     </>
   );
 }
@@ -135,7 +136,7 @@ function Market({ crowns }: { crowns: number }) {
               <small>{l.seller}</small>
               {l.seller === me?.name ? (
                 <button className="btn small ghost" onClick={() => send({ t: 'sell', item: l.id, price: null })}>
-                  Take down
+                  {tr('Take down')}
                 </button>
               ) : (
                 <Buy price={l.price} disabled={!me || crowns < l.price} onBuy={() => send({ t: 'take', item: l.id, price: l.price })} />
@@ -144,9 +145,9 @@ function Market({ crowns }: { crowns: number }) {
           ))}
         </ul>
       ) : (
-        <p className="nothing">Nothing for sale yet.</p>
+        <p className="nothing">{tr('Nothing for sale yet.')}</p>
       )}
-      <p className="fine">Season card backs and titles can only be won in their season. After that, this is the only way to get one.</p>
+      <p className="fine">{tr('Season card backs and titles can only be won in their season. After that, this is the only way to get one.')}</p>
     </>
   );
 }
@@ -163,11 +164,11 @@ function Yours() {
               {item.kind === 'title' &&
                 (me.title === item.key ? (
                   <button className="btn small primary" onClick={() => send({ t: 'wear', title: '' })}>
-                    <IconCheck /> Wearing
+                    <IconCheck />{' '}{tr('Wearing')}
                   </button>
                 ) : (
                   <button className="btn small" onClick={() => send({ t: 'wear', title: item.key })}>
-                    Wear
+                    {tr('Wear')}
                   </button>
                 ))}
               <Sell item={item} />
@@ -175,9 +176,9 @@ function Yours() {
           ))}
         </ul>
       ) : (
-        <p className="nothing">No season rewards yet.</p>
+        <p className="nothing">{tr('No season rewards yet.')}</p>
       )}
-      <p className="fine">What you put up for sale stays yours to use until someone buys it.</p>
+      <p className="fine">{tr('What you put up for sale stays yours to use until someone buys it.')}</p>
     </>
   );
 }
@@ -190,7 +191,7 @@ function Sell({ item }: { item: Item }) {
   if (item.price !== null)
     return (
       <button className="btn small ghost" onClick={() => send({ t: 'sell', item: item.id, price: null })}>
-        Selling for {item.price} · Stop
+        {tr('Selling for')}{' '}{item.price}{' '}{tr('· Stop')}
       </button>
     );
   return (
@@ -201,9 +202,9 @@ function Sell({ item }: { item: Item }) {
         if (ok) send({ t: 'sell', item: item.id, price: asked });
       }}
     >
-      <input className="field" value={price} onChange={(e) => setPrice(e.target.value.replace(/\D/g, ''))} inputMode="numeric" placeholder="Price" aria-label="Asking price in Crowns" maxLength={6} />
+      <input className="field" value={price} onChange={(e) => setPrice(e.target.value.replace(/\D/g, ''))} inputMode="numeric" placeholder={tr('Price')} aria-label={tr('Asking price in Crowns')} maxLength={6} />
       <button className="btn small ghost" disabled={!ok}>
-        Sell
+        {tr('Sell')}
       </button>
     </form>
   );

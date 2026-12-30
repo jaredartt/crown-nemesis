@@ -21,6 +21,10 @@ import { FxField } from './FxPicker';
 import { STATUS_ICONS } from './icons';
 import { SongsEditor } from './SongsEditor';
 import { CardScore, CardValue, ValuesPage } from './Values';
+import { tr, spanish } from '../lang';
+import { abilityName, cardName, flavorOf, moveNameOf } from '../lang/card';
+import { Language } from './Language';
+import type { CardEs } from '../engine/types';
 
 const TYPES: CardType[] = ['king', 'unit', 'structure', 'item'];
 
@@ -41,7 +45,7 @@ export function Workshop() {
   const duplicate = (blank: boolean) => {
     const newId = `custom-${Date.now().toString(36)}`;
     const copy: CardDef = blank
-      ? { id: newId, name: 'New card', type: 'unit', tags: ['Knight'], cost: 3, speed: 2, reach: 1, life: 50, strength: 20, keywords: [], ability: null, art: structuredClone(card.art) }
+      ? { id: newId, name: tr('New card'), type: 'unit', tags: ['Knight'], cost: 3, speed: 2, reach: 1, life: 50, strength: 20, keywords: [], ability: null, art: structuredClone(card.art) }
       : { ...structuredClone(card), id: newId, name: `${card.name} copy` };
     app.saveCard(copy);
     setId(newId);
@@ -66,41 +70,41 @@ export function Workshop() {
     <div className="page workshop">
       <header>
         <button className="btn ghost small" onClick={() => app.go('menu')}>
-          <IconArrowBackUp /> Menu
+          <IconArrowBackUp />{' '}{tr('Menu')}
         </button>
-        <h2>Workbench</h2>
+        <h2>{tr('Workbench')}</h2>
         <nav className="pills">
           <button className={`pill ${tab === 'cards' ? 'on' : ''}`} onClick={() => setTab('cards')}>
-            Cards
+            {tr('Cards')}
           </button>
           <button className={`pill ${tab === 'values' ? 'on' : ''}`} onClick={() => setTab('values')}>
-            Values
+            {tr('Values')}
           </button>
           <button className={`pill ${tab === 'rules' ? 'on' : ''}`} onClick={() => setTab('rules')}>
-            Rules
+            {tr('Rules')}
           </button>
           <button className={`pill ${tab === 'board' ? 'on' : ''}`} onClick={() => setTab('board')}>
-            Board
+            {tr('Board')}
           </button>
           <button className={`pill ${tab === 'effects' ? 'on' : ''}`} onClick={() => setTab('effects')}>
-            Effects
+            {tr('Effects')}
           </button>
           <button className={`pill ${tab === 'season' ? 'on' : ''}`} onClick={() => setTab('season')}>
-            Season
+            {tr('Season')}
           </button>
           <button className={`pill ${tab === 'bots' ? 'on' : ''}`} onClick={() => setTab('bots')}>
-            Bots
+            {tr('Bots')}
           </button>
           <button className={`pill ${tab === 'music' ? 'on' : ''}`} onClick={() => setTab('music')}>
-            Music
+            {tr('Music')}
           </button>
         </nav>
         <div className="row end">
-          <button className="btn small" onClick={download} title="Save your cards, rules and kingdoms to a file">
-            <IconDownload /> Export
+          <button className="btn small" onClick={download} title={tr('Save your cards, rules and kingdoms to a file')}>
+            <IconDownload />{' '}{tr('Export')}
           </button>
           <button className="btn small" onClick={() => file.current?.click()}>
-            <IconUpload /> Import
+            <IconUpload />{' '}{tr('Import')}
           </button>
           <input
             ref={file}
@@ -109,13 +113,13 @@ export function Workshop() {
             hidden
             onChange={async (e) => {
               const f = e.target.files?.[0];
-              if (f && !app.importData(await f.text())) alert('That file is not a Crown Nemesis export.');
+              if (f && !app.importData(await f.text())) alert(tr('That file is not a Crown Nemesis export.'));
               e.target.value = '';
             }}
           />
         </div>
       </header>
-      {app.storageFull && <p className="warn">Browser storage is full, so the latest change is not saved. Export your cards, then use smaller art.</p>}
+      {app.storageFull && <p className="warn">{tr('Browser storage is full, so the latest change is not saved. Export your cards, then use smaller art.')}</p>}
 
       {tab === 'values' ? (
         <ValuesPage
@@ -142,23 +146,23 @@ export function Workshop() {
         <div className={`workshop-body ${open ? 'editing' : ''}`}>
           <div className="phone-bar">
             <button className="btn small ghost" onClick={() => setOpen(false)}>
-              <IconChevronLeft /> Cards
+              <IconChevronLeft />{' '}{tr('Cards')}
             </button>
             <Art card={card} crop={card.art.token} ratio={1} className="portrait" />
-            <strong>{card.name}</strong>
+            <strong>{cardName(card)}</strong>
             <button className="btn small" onClick={() => setPeek(true)}>
-              <IconEye /> View
+              <IconEye />{' '}{tr('View')}
             </button>
           </div>
           <nav className="card-index">
-            <input placeholder="Search" value={query} onChange={(e) => setQuery(e.target.value)} />
+            <input placeholder={tr('Search')} value={query} onChange={(e) => setQuery(e.target.value)} />
             <button className="btn small" onClick={() => duplicate(true)}>
-              <IconPlus /> New card
+              <IconPlus />{' '}{tr('New card')}
             </button>
             <ul>
               {Object.values(ctx.lib)
-                .filter((c) => c.name.toLowerCase().includes(query.toLowerCase()))
-                .sort((a, b) => TYPES.indexOf(a.type) - TYPES.indexOf(b.type) || a.name.localeCompare(b.name))
+                .filter((c) => `${c.name} ${cardName(c)}`.toLowerCase().includes(query.toLowerCase()))
+                .sort((a, b) => TYPES.indexOf(a.type) - TYPES.indexOf(b.type) || cardName(a).localeCompare(cardName(b)))
                 .map((c) => (
                   <li key={c.id}>
                     <button
@@ -169,8 +173,8 @@ export function Workshop() {
                       }}
                     >
                       <Art card={c} crop={c.art.token} ratio={1} className="portrait" />
-                      <span>{c.name}</span>
-                      <small>{app.edits[c.id] ? 'edited' : c.type}</small>
+                      <span>{cardName(c)}</span>
+                      <small>{tr(app.edits[c.id] ? 'edited' : c.type)}</small>
                       <CardScore card={c} ctx={ctx} />
                     </button>
                   </li>
@@ -184,15 +188,15 @@ export function Workshop() {
             <CardFace card={card} ctx={ctx} detail />
             <div className="row">
               <Art card={card} crop={card.art.token} ratio={1} className="token-preview" />
-              <small>On the board</small>
+              <small>{tr('On the board')}</small>
             </div>
             <div className="row">
               <button className="btn small" onClick={() => duplicate(false)}>
-                <IconCopy /> Duplicate
+                <IconCopy />{' '}{tr('Duplicate')}
               </button>
               {builtIn && edited && (
                 <button className="btn small" onClick={() => app.resetCard(card.id)}>
-                  <IconRestore /> Reset
+                  <IconRestore />{' '}{tr('Reset')}
                 </button>
               )}
               {!builtIn && (
@@ -204,11 +208,11 @@ export function Workshop() {
                     setOpen(false);
                   }}
                 >
-                  <IconTrash /> Delete
+                  <IconTrash />{' '}{tr('Delete')}
                 </button>
               )}
             </div>
-            <small className="note">Changes save by themselves and apply from your next match.</small>
+            <small className="note">{tr('Changes save by themselves and apply from your next match.')}</small>
           </aside>
           {peek && (
             <div className="peek" onClick={() => setPeek(false)}>
@@ -234,9 +238,9 @@ function Stepper({ label, value, min, max, step = 1, onChange }: { label: string
   };
   return (
     <div className="stepper">
-      <span>{label}</span>
+      <span>{tr(label)}</span>
       <div>
-        <button type="button" onClick={() => set(value - step)} aria-label={`Less ${label}`}>
+        <button type="button" onClick={() => set(value - step)} aria-label={`− ${tr(label)}`}>
           −
         </button>
         <input
@@ -248,7 +252,7 @@ function Stepper({ label, value, min, max, step = 1, onChange }: { label: string
           onBlur={commit}
           onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
         />
-        <button type="button" onClick={() => set(value + step)} aria-label={`More ${label}`}>
+        <button type="button" onClick={() => set(value + step)} aria-label={`+ ${tr(label)}`}>
           +
         </button>
       </div>
@@ -259,11 +263,11 @@ function Stepper({ label, value, min, max, step = 1, onChange }: { label: string
 function Select<T extends string>({ label, value, options, onChange }: { label?: string; value: T; options: [T, string][]; onChange: (v: T) => void }) {
   return (
     <label className="select">
-      {label && <span>{label}</span>}
+      {label && <span>{tr(label)}</span>}
       <select value={value} onChange={(e) => onChange(e.target.value as T)}>
         {options.map(([v, text]) => (
           <option key={v} value={v}>
-            {text}
+            {tr(text)}
           </option>
         ))}
       </select>
@@ -273,7 +277,7 @@ function Select<T extends string>({ label, value, options, onChange }: { label?:
 
 const Block = ({ title, children }: { title: string; children: ReactNode }) => (
   <section className="block">
-    <h3>{title}</h3>
+    <h3>{tr(title)}</h3>
     <div>{children}</div>
   </section>
 );
@@ -284,6 +288,14 @@ const NEW_ABILITY: AbilityDef = { name: 'New ability', kind: 'ability', when: 'a
 
 function CardEditor({ card, ctx, onChange }: { card: CardDef; ctx: Ctx; onChange: (c: CardDef) => void }) {
   const set = (patch: Partial<CardDef>) => onChange({ ...card, ...patch });
+  // with the game in Spanish, the words typed here are the card's Spanish; the English stays as it is
+  const es = spanish();
+  const setEs = (patch: CardEs) => set({ es: { ...card.es, ...patch } });
+  const setSpecial = (i: number, patch: { name?: string; text?: string }) => {
+    const all = Array.from({ length: Math.max(i + 1, card.es?.abilities?.length ?? 0) }, (_, at) => card.es?.abilities?.[at] ?? {});
+    all[i] = { ...all[i], ...patch };
+    setEs({ abilities: all });
+  };
   const ab = card.ability;
   const setAb = (patch: Partial<AbilityDef>) => set({ ability: { ...ab!, ...patch } });
   const [tag, setTag] = useState('');
@@ -308,9 +320,10 @@ function CardEditor({ card, ctx, onChange }: { card: CardDef; ctx: Ctx; onChange
 
   return (
     <div className="editor">
+      <Language />
       <CardValue card={card} ctx={ctx} onChange={onChange} />
-      <Block title="Identity">
-        <input className="name-input" value={card.name} maxLength={28} onChange={(e) => set({ name: e.target.value })} aria-label="Name" />
+      <Block title={tr('Identity')}>
+        <input className="name-input" value={es ? (card.es?.name ?? cardName(card)) : card.name} maxLength={28} onChange={(e) => (es ? setEs({ name: e.target.value }) : set({ name: e.target.value }))} aria-label={tr('Name')} />
         <div className="pills">
           {TYPES.map((t) => (
             <button
@@ -327,17 +340,17 @@ function CardEditor({ card, ctx, onChange }: { card: CardDef; ctx: Ctx; onChange
                   });
               }}
             >
-              {t}
+              {tr(t)}
             </button>
           ))}
-          <button className={`pill ${card.token ? 'on' : ''}`} onClick={() => set({ token: !card.token })} title="Only appears through abilities, never in a kingdom">
-            summon-only
+          <button className={`pill ${card.token ? 'on' : ''}`} onClick={() => set({ token: !card.token })} title={tr('Only appears through abilities, never in a kingdom')}>
+            {tr('summon-only')}
           </button>
         </div>
         <div className="pills">
           {card.tags.map((t) => (
             <button key={t} className="pill tag" onClick={() => set({ tags: card.tags.filter((x) => x !== t) })}>
-              {t} <IconX />
+              {tr(t)} <IconX />
             </button>
           ))}
           <form
@@ -347,100 +360,100 @@ function CardEditor({ card, ctx, onChange }: { card: CardDef; ctx: Ctx; onChange
               setTag('');
             }}
           >
-            <input className="tag-input" placeholder="+ class" value={tag} onChange={(e) => setTag(e.target.value)} />
+            <input className="tag-input" placeholder={tr('+ class')} value={tag} onChange={(e) => setTag(e.target.value)} />
           </form>
         </div>
       </Block>
 
-      <Block title="Stats">
+      <Block title={tr('Stats')}>
         <div className="steppers">
-          <Stepper label="Fragments" value={card.cost} min={0} max={10} onChange={(cost) => set({ cost })} />
+          <Stepper label={tr('Fragments')} value={card.cost} min={0} max={10} onChange={(cost) => set({ cost })} />
           {card.type !== 'item' && (
             <>
-              <Stepper label="Life" value={card.life} min={STEP} max={995} step={STEP} onChange={(life) => set({ life })} />
-              <Stepper label="Strength" value={card.strength} min={0} max={995} step={STEP} onChange={(strength) => set({ strength })} />
-              <Stepper label="Speed" value={card.speed} min={card.type === 'structure' ? 0 : 1} max={5} onChange={(speed) => set({ speed })} />
-              <Stepper label="Reach" value={card.reach} min={1} max={5} onChange={(reach) => set({ reach })} />
-              <Stepper label="Critical hit %" value={chance('crit')} min={0} max={100} onChange={(crit) => set({ crit })} />
-              <Stepper label="Parry %" value={chance('parry')} min={0} max={100} onChange={(parry) => set({ parry })} />
-              <Stepper label="Attacks it takes a turn (0 = any)" value={card.maxHits ?? 0} min={0} max={9} onChange={(maxHits) => set({ maxHits: maxHits || undefined })} />
+              <Stepper label={tr('Life')} value={card.life} min={STEP} max={995} step={STEP} onChange={(life) => set({ life })} />
+              <Stepper label={tr('Strength')} value={card.strength} min={0} max={995} step={STEP} onChange={(strength) => set({ strength })} />
+              <Stepper label={tr('Speed')} value={card.speed} min={card.type === 'structure' ? 0 : 1} max={5} onChange={(speed) => set({ speed })} />
+              <Stepper label={tr('Reach')} value={card.reach} min={1} max={5} onChange={(reach) => set({ reach })} />
+              <Stepper label={tr('Critical hit %')} value={chance('crit')} min={0} max={100} onChange={(crit) => set({ crit })} />
+              <Stepper label={tr('Parry %')} value={chance('parry')} min={0} max={100} onChange={(parry) => set({ parry })} />
+              <Stepper label={tr('Attacks it takes a turn (0 = any)')} value={card.maxHits ?? 0} min={0} max={9} onChange={(maxHits) => set({ maxHits: maxHits || undefined })} />
             </>
           )}
         </div>
       </Block>
 
       {card.type !== 'item' && (
-        <Block title="Traits">
+        <Block title={tr('Traits')}>
           <div className="pills">
             {(Object.keys(KEYWORDS) as Keyword[]).map((k) => (
               <button
                 key={k}
                 className={`pill ${card.keywords.includes(k) ? 'on' : ''}`}
-                title={KEYWORDS[k].text}
+                title={tr(KEYWORDS[k].text)}
                 onClick={() => set({ keywords: card.keywords.includes(k) ? card.keywords.filter((x) => x !== k) : [...card.keywords, k] })}
               >
-                {KEYWORDS[k].name}
+                {tr(KEYWORDS[k].name)}
               </button>
             ))}
-            <button className={`pill ${card.walkable ? 'on' : ''}`} title="Cards can end a move on it, which sets off its 'When stepped on' passive." onClick={() => set({ walkable: !card.walkable || undefined })}>
-              Can be stepped on
+            <button className={`pill ${card.walkable ? 'on' : ''}`} title={tr('Cards can end a move on it, which sets off its \'When stepped on\' passive.')} onClick={() => set({ walkable: !card.walkable || undefined })}>
+              {tr('Can be stepped on')}
             </button>
             {card.walkable && (
               <button className={`pill ${card.oneUse ? 'on' : ''}`} onClick={() => set({ oneUse: !card.oneUse || undefined })}>
-                Used up by a step
+                {tr('Used up by a step')}
               </button>
             )}
           </div>
         </Block>
       )}
 
-      <Block title={card.type === 'item' ? 'What the item does' : 'Ability or passive'}>
+      <Block title={card.type === 'item' ? tr('What the item does') : tr('Ability or passive')}>
         {card.type !== 'item' && (
           <div className="pills">
             <button className={`pill ${!ab ? 'on' : ''}`} onClick={() => set({ ability: null })}>
-              none
+              {tr('none')}
             </button>
             <button className={`pill ${ab?.kind === 'ability' ? 'on' : ''}`} onClick={() => set({ ability: { ...(ab ?? NEW_ABILITY), kind: 'ability', when: 'action' } })}>
-              ability (used on its turn)
+              {tr('ability (used on its turn)')}
             </button>
             <button
               className={`pill ${ab?.kind === 'passive' ? 'on' : ''}`}
               onClick={() => set({ ability: { ...(ab ?? NEW_ABILITY), kind: 'passive', when: ab && ab.when !== 'action' ? ab.when : 'turnStart', who: !ab || ab.who === 'chosen' || ab.who === 'two' ? 'adjacent' : ab.who } })}
             >
-              passive (works by itself)
+              {tr('passive (works by itself)')}
             </button>
           </div>
         )}
         {ab && (
           <AbilityFields ctx={ctx} card={card} ab={ab} onChange={(ability) => set({ ability })}>
-            <CardFx label="Animation" card={card} onPicked={() => ab.vfx && setAb({ vfx: undefined })} />
+            <CardFx label={tr('Animation')} card={card} onPicked={() => ab.vfx && setAb({ vfx: undefined })} />
           </AbilityFields>
         )}
       </Block>
 
       {card.type !== 'item' &&
         (card.extra ?? []).map((more, i) => (
-          <Block title="Another passive" key={i}>
+          <Block title={tr('Another passive')} key={i}>
             <button className="pill" onClick={() => set({ extra: card.extra!.filter((_, j) => j !== i) })}>
-              <IconTrash /> remove
+              <IconTrash />{' '}{tr('remove')}
             </button>
             <AbilityFields ctx={ctx} card={card} ab={more} onChange={(next) => set({ extra: card.extra!.map((x, j) => (j === i ? next : x)) })} />
           </Block>
         ))}
       {card.type !== 'item' && (
         <button className="pill add" onClick={() => set({ extra: [...(card.extra ?? []), { ...NEW_ABILITY, kind: 'passive', when: 'turnStart', who: 'adjacent' }] })}>
-          <IconPlus /> another passive
+          <IconPlus />{' '}{tr('another passive')}
         </button>
       )}
 
-      <Block title="Printed on the card">
+      <Block title={tr('Printed on the card')}>
         <label>
-          Number
+          {tr('Number')}
           <input type="number" min={0} max={999} value={faceOf(card).number} onChange={(e) => set({ number: Math.max(0, Math.min(999, Math.round(Number(e.target.value) || 0))) })} />
         </label>
         <label>
-          Flavor text
-          <input value={faceOf(card).flavor} maxLength={40} onChange={(e) => set({ flavor: e.target.value })} />
+          {tr('Flavor text')}
+          <input value={es ? (card.es?.flavor ?? flavorOf(card, faceOf(card).flavor)) : faceOf(card).flavor} maxLength={40} onChange={(e) => (es ? setEs({ flavor: e.target.value }) : set({ flavor: e.target.value }))} />
         </label>
         <div className="pills">
           {KINGDOMS.map((k) => (
@@ -452,6 +465,10 @@ function CardEditor({ card, ctx, onChange }: { card: CardDef; ctx: Ctx; onChange
         </div>
         {specialsOf(ctx, card).map((p) => {
           const write = (text: string | undefined) => {
+            if (es) {
+              if (!p.ability) return setEs({ traitText: { ...card.es?.traitText, [p.key]: text ?? '' } });
+              return setSpecial(Number(p.key), { text });
+            }
             if (!p.ability) {
               const all = { ...card.traitText };
               if (text === undefined) delete all[p.key];
@@ -464,25 +481,26 @@ function CardEditor({ card, ctx, onChange }: { card: CardDef; ctx: Ctx; onChange
           };
           return (
             <label className="select wide" key={p.key}>
-              <span>Card text: {p.name}</span>
+              {es && p.ability && <input value={card.es?.abilities?.[Number(p.key)]?.name ?? p.name} maxLength={28} onChange={(e) => setSpecial(Number(p.key), { name: e.target.value })} aria-label={tr('Ability name')} />}
+              <span>{tr('Card text:')}{' '}{p.name}</span>
               <textarea rows={3} value={p.written ?? p.text} onChange={(e) => write(e.target.value)} />
               {p.written !== undefined && (
                 <button type="button" className="pill" onClick={() => write(undefined)}>
-                  Back to the automatic text
+                  {tr('Back to the automatic text')}
                 </button>
               )}
             </label>
           );
         })}
-        <small>Break lines with Enter. low(20% life or less) prints only “low”; tapping it shows what is in the brackets.</small>
+        <small>{tr('Break lines with Enter. low(20% life or less) prints only “low”; tapping it shows what is in the brackets.')}</small>
         <label>
-          Move name
-          <input value={faceOf(card).moveName} maxLength={24} onChange={(e) => set({ moveName: e.target.value })} />
+          {tr('Move name')}
+          <input value={es ? (card.es?.moveName ?? moveNameOf(card, faceOf(card).moveName)) : faceOf(card).moveName} maxLength={24} onChange={(e) => (es ? setEs({ moveName: e.target.value }) : set({ moveName: e.target.value }))} />
         </label>
         {(
           [
-            ['Move icon', 'moveIcon'],
-            ['Special move icon', 'specialIcon'],
+            [tr('Move icon'), 'moveIcon'],
+            [tr('Special move icon'), 'specialIcon'],
           ] as const
         ).map(([label, key]) => (
           <div key={key}>
@@ -501,13 +519,13 @@ function CardEditor({ card, ctx, onChange }: { card: CardDef; ctx: Ctx; onChange
         ))}
       </Block>
 
-      <Block title="Art">
+      <Block title={tr('Art')}>
         <label className="btn small file">
-          <IconPhotoUp /> Upload picture
+          <IconPhotoUp />{' '}{tr('Upload picture')}
           <input type="file" accept="image/*" hidden onChange={(e) => e.target.files?.[0] && void upload(e.target.files[0])} />
         </label>
-        <CropControls title="Card crop" crop={card.art.card} onChange={(c) => set({ art: { ...card.art, card: c } })} />
-        <CropControls title="Board crop" crop={card.art.token} onChange={(c) => set({ art: { ...card.art, token: c } })} />
+        <CropControls title={tr('Card crop')} crop={card.art.card} onChange={(c) => set({ art: { ...card.art, card: c } })} />
+        <CropControls title={tr('Board crop')} crop={card.art.token} onChange={(c) => set({ art: { ...card.art, token: c } })} />
       </Block>
     </div>
   );
@@ -520,14 +538,14 @@ function AbilityFields({ ctx, card, ab, onChange, children }: { ctx: Ctx; card: 
   const when = (Object.keys(TRIGGERS) as Trigger[]).filter((t) => t !== 'action' && (t !== 'onStep' || card.walkable));
   return (
     <>
-      {!item && <input value={ab.name} maxLength={28} onChange={(e) => set({ name: e.target.value })} aria-label="Ability name" />}
+      {!item && <input value={ab.name} maxLength={28} onChange={(e) => set({ name: e.target.value })} aria-label={tr('Ability name')} />}
       <div className="sentence">
-        {ab.kind === 'passive' && !item && <Select<Trigger> label="When" value={ab.when} options={when.map((t) => [t, TRIGGERS[t]])} onChange={(when) => set({ when })} />}
-        <Select<Who> label="Who" value={ab.who} options={(item ? (['chosen'] as Who[]) : (Object.keys(WHO) as Who[]).filter((w) => ab.kind === 'ability' || (w !== 'two' && w !== 'chosen'))).map((w) => [w, WHO[w]])} onChange={(who) => set({ who })} />
-        <Select label="Side" value={ab.side} options={[['ally', 'allies'], ['enemy', 'enemies'], ['any', 'anyone']]} onChange={(side) => set({ side })} />
-        {!item && ['chosen', 'two', 'tile', 'within', 'around'].includes(ab.who) && <Stepper label="Range (0 = reach)" value={ab.radius} min={0} max={9} onChange={(radius) => set({ radius })} />}
-        {!item && ab.kind === 'ability' && <Stepper label="Rest turns" value={ab.cooldown} min={0} max={9} onChange={(cooldown) => set({ cooldown })} />}
-        {!item && <Stepper label="Times a match (0 = any)" value={ab.limit ?? 0} min={0} max={30} onChange={(limit) => set({ limit: limit || undefined })} />}
+        {ab.kind === 'passive' && !item && <Select<Trigger> label={tr('When')} value={ab.when} options={when.map((t) => [t, TRIGGERS[t]])} onChange={(when) => set({ when })} />}
+        <Select<Who> label={tr('Who')} value={ab.who} options={(item ? (['chosen'] as Who[]) : (Object.keys(WHO) as Who[]).filter((w) => ab.kind === 'ability' || (w !== 'two' && w !== 'chosen'))).map((w) => [w, WHO[w]])} onChange={(who) => set({ who })} />
+        <Select label={tr('Side')} value={ab.side} options={[['ally', 'allies'], ['enemy', 'enemies'], ['any', 'anyone']]} onChange={(side) => set({ side })} />
+        {!item && ['chosen', 'two', 'tile', 'within', 'around'].includes(ab.who) && <Stepper label={tr('Range (0 = reach)')} value={ab.radius} min={0} max={9} onChange={(radius) => set({ radius })} />}
+        {!item && ab.kind === 'ability' && <Stepper label={tr('Rest turns')} value={ab.cooldown} min={0} max={9} onChange={(cooldown) => set({ cooldown })} />}
+        {!item && <Stepper label={tr('Times a match (0 = any)')} value={ab.limit ?? 0} min={0} max={30} onChange={(limit) => set({ limit: limit || undefined })} />}
         {children}
       </div>
       <Conditions ctx={ctx} list={ab.conditions} onChange={(conditions) => set({ conditions })} />
@@ -542,7 +560,7 @@ function CropControls({ title, crop, onChange }: { title: string; crop: Crop; on
       <strong>{title}</strong>
       {(['x', 'y', 'zoom'] as const).map((k) => (
         <label key={k}>
-          <span>{k === 'x' ? 'Left ↔ right' : k === 'y' ? 'Up ↕ down' : 'Zoom'}</span>
+          <span>{k === 'x' ? tr('Left ↔ right') : k === 'y' ? tr('Up ↕ down') : tr('Zoom')}</span>
           <input type="range" min={k === 'zoom' ? 1 : 0} max={k === 'zoom' ? 3.5 : 1} step={0.01} value={crop[k]} onChange={(e) => onChange({ ...crop, [k]: +e.target.value })} />
         </label>
       ))}
@@ -589,48 +607,48 @@ function Effects({ ctx, list, item, onChange }: { ctx: Ctx; list: Effect[]; item
   const types = (Object.keys(EFFECT_NAMES) as Effect['type'][]).filter((t) => !item || !['modifier', 'silence', 'summon', 'push', 'strike', 'swap', 'throw'].includes(t));
   return (
     <div className="rows">
-      <strong>Does</strong>
+      <strong>{tr('Does')}</strong>
       {list.map((e, i) => (
         <div className="effect" key={i}>
           <Select<Effect['type']> value={e.type} options={types.map((t) => [t, EFFECT_NAMES[t]])} onChange={(t) => update(i, blankEffect(ctx, t))} />
-          {e.type === 'strike' && <Stepper label="% of strength" value={e.percent} min={10} max={500} step={10} onChange={(percent) => update(i, { ...e, percent })} />}
-          {e.type === 'throw' && <Stepper label="Tiles" value={e.distance} min={1} max={6} onChange={(distance) => update(i, { ...e, distance })} />}
-          {'amount' in e && <Stepper label="Amount" value={e.amount} min={-995} max={995} step={inLife(e) ? STEP : 1} onChange={(amount) => update(i, { ...e, amount })} />}
-          {e.type === 'status' && <Select label="Status" value={e.status} options={statuses} onChange={(status) => update(i, { ...e, status })} />}
+          {e.type === 'strike' && <Stepper label={tr('% of strength')} value={e.percent} min={10} max={500} step={10} onChange={(percent) => update(i, { ...e, percent })} />}
+          {e.type === 'throw' && <Stepper label={tr('Tiles')} value={e.distance} min={1} max={6} onChange={(distance) => update(i, { ...e, distance })} />}
+          {'amount' in e && <Stepper label={tr('Amount')} value={e.amount} min={-995} max={995} step={inLife(e) ? STEP : 1} onChange={(amount) => update(i, { ...e, amount })} />}
+          {e.type === 'status' && <Select label={tr('Status')} value={e.status} options={statuses} onChange={(status) => update(i, { ...e, status })} />}
           {e.type === 'stat' && (
             <>
-              <Select label="Stat" value={e.stat} options={[['strength', 'strength'], ['life', 'life'], ['speed', 'speed'], ['reach', 'reach'], ['crit', 'critical %']]} onChange={(stat) => update(i, { ...e, stat })} />
-              <Select label="For" value={e.duration} options={[['turn', 'this turn'], ['game', 'the match']]} onChange={(duration) => update(i, { ...e, duration })} />
+              <Select label={tr('Stat')} value={e.stat} options={[['strength', 'strength'], ['life', tr('life')], ['speed', 'speed'], ['reach', tr('reach')], ['crit', tr('critical %')]]} onChange={(stat) => update(i, { ...e, stat })} />
+              <Select label={tr('For')} value={e.duration} options={[['turn', 'this turn'], ['game', 'the match']]} onChange={(duration) => update(i, { ...e, duration })} />
             </>
           )}
           {e.type === 'modifier' && (
             <>
               <Select
-                label="To"
+                label={tr('To')}
                 value={e.stat}
-                options={[['strength', 'strength'], ['speed', 'speed'], ['reach', 'reach'], ['damageTaken', 'damage taken'], ['damageDealt', 'damage dealt'], ['damageTakenPct', 'damage taken %'], ['crit', 'critical %']]}
+                options={[['strength', 'strength'], ['speed', 'speed'], ['reach', tr('reach')], ['damageTaken', 'damage taken'], ['damageDealt', 'damage dealt'], ['damageTakenPct', tr('damage taken %')], ['crit', tr('critical %')]]}
                 onChange={(stat) => update(i, { ...e, stat })}
               />
               <label className="select">
-                <span>Only against class</span>
-                <input value={e.vsTag ?? ''} placeholder="any" onChange={(x) => update(i, { ...e, vsTag: x.target.value || undefined })} />
+                <span>{tr('Only against class')}</span>
+                <input value={e.vsTag ?? ''} placeholder={tr('any')} onChange={(x) => update(i, { ...e, vsTag: x.target.value || undefined })} />
               </label>
             </>
           )}
           {e.type === 'summon' && (
-            <Select label="Card" value={e.cardId} options={Object.values(ctx.lib).filter((c) => c.type === 'unit' || c.type === 'structure').map((c) => [c.id, c.name])} onChange={(cardId) => update(i, { ...e, cardId })} />
+            <Select label={tr('Card')} value={e.cardId} options={Object.values(ctx.lib).filter((c) => c.type === 'unit' || c.type === 'structure').map((c) => [c.id, c.name])} onChange={(cardId) => update(i, { ...e, cardId })} />
           )}
-          {e.type === 'push' && <Stepper label="Tiles" value={e.distance} min={1} max={4} onChange={(distance) => update(i, { ...e, distance })} />}
-          <button className="icon-btn" onClick={() => onChange(list.filter((_, j) => j !== i))} title="Remove effect">
+          {e.type === 'push' && <Stepper label={tr('Tiles')} value={e.distance} min={1} max={4} onChange={(distance) => update(i, { ...e, distance })} />}
+          <button className="icon-btn" onClick={() => onChange(list.filter((_, j) => j !== i))} title={tr('Remove effect')}>
             <IconX />
           </button>
           {(e.if || ['damage', 'heal', 'status', 'stat', 'strike'].includes(e.type)) && (
-            <Conditions ctx={ctx} title="This one only if" list={e.if ?? []} onChange={(only) => update(i, { ...e, if: only.length ? only : undefined })} />
+            <Conditions ctx={ctx} title={tr('This one only if')} list={e.if ?? []} onChange={(only) => update(i, { ...e, if: only.length ? only : undefined })} />
           )}
         </div>
       ))}
       <button className="pill add" onClick={() => onChange([...list, { type: 'damage', amount: 10 }])}>
-        <IconPlus /> effect
+        <IconPlus />{' '}{tr('effect')}
       </button>
     </div>
   );
@@ -641,7 +659,7 @@ const CONDITION_NAMES: Record<Condition['type'], string> = {
   selfLifeAtMost: 'own life at most', damaged: 'target is hurt', selfLifePct: 'own life at most %', notStatus: 'target lacks status',
 };
 
-function Conditions({ ctx, list, onChange, title = 'Only if' }: { ctx: Ctx; list: Condition[]; onChange: (l: Condition[]) => void; title?: string }) {
+function Conditions({ ctx, list, onChange, title = tr('Only if') }: { ctx: Ctx; list: Condition[]; onChange: (l: Condition[]) => void; title?: string }) {
   const blank = (type: Condition['type']): Condition =>
     type === 'status' || type === 'notStatus'
       ? { type, status: ctx.rules.statuses[0]?.id ?? '' }
@@ -666,16 +684,16 @@ function Conditions({ ctx, list, onChange, title = 'Only if' }: { ctx: Ctx; list
             onChange={(t) => update(i, blank(t))}
           />
           {(c.type === 'status' || c.type === 'notStatus') && <Select value={c.status} options={ctx.rules.statuses.map((s) => [s.id, s.name])} onChange={(status) => update(i, { ...c, status })} />}
-          {c.type === 'tag' && <input value={c.tag} onChange={(e) => update(i, { ...c, tag: e.target.value })} aria-label="Class" />}
+          {c.type === 'tag' && <input value={c.tag} onChange={(e) => update(i, { ...c, tag: e.target.value })} aria-label={tr('Class')} />}
           {(c.type === 'cardType' || c.type === 'notCardType') && <Select value={c.cardType} options={TYPES.map((t) => [t, t])} onChange={(cardType) => update(i, { ...c, cardType })} />}
-          {'value' in c && <Stepper label={c.type === 'selfLifePct' ? '% of life' : 'Life'} value={c.value} min={STEP} max={c.type === 'selfLifePct' ? 100 : 995} step={STEP} onChange={(value) => update(i, { ...c, value })} />}
-          <button className="icon-btn" onClick={() => onChange(list.filter((_, j) => j !== i))} title="Remove condition">
+          {'value' in c && <Stepper label={c.type === 'selfLifePct' ? tr('% of life') : tr('Life')} value={c.value} min={STEP} max={c.type === 'selfLifePct' ? 100 : 995} step={STEP} onChange={(value) => update(i, { ...c, value })} />}
+          <button className="icon-btn" onClick={() => onChange(list.filter((_, j) => j !== i))} title={tr('Remove condition')}>
             <IconX />
           </button>
         </div>
       ))}
       <button className="pill add" onClick={() => onChange([...list, { type: 'damaged' }])}>
-        <IconPlus /> condition
+        <IconPlus />{' '}{tr('condition')}
       </button>
     </div>
   );
@@ -688,7 +706,7 @@ function Shared() {
   const me = useNet((s) => s.me);
   return (
     <p className="shared">
-      {me?.admin ? 'Changes here apply to everyone, from their next match.' : 'Sign in as jaredartt to apply these to everyone. For now they stay on this device.'}
+      {me?.admin ? tr('Changes here apply to everyone, from their next match.') : tr('Sign in as jaredartt to apply these to everyone. For now they stay on this device.')}
     </p>
   );
 }
@@ -701,18 +719,17 @@ function BotsEditor() {
   const use = (bot: Record<string, number>) => saveConfig(cleanConfig({ ...config, bot }));
   return (
     <div className="editor rules">
-      <Block title="Bot training">
+      <Block title={tr('Bot training')}>
         <p>
-          The computer plays itself with slightly different priorities and keeps whatever wins more. It runs on this device only, so it
-          costs nothing and uses none of the server's daily limit. Leave the game open; it waits while you play a match.
+          {tr('The computer plays itself with slightly different priorities and keeps whatever wins more. It runs on this device only, so it costs nothing and uses none of the server\'s daily limit. Leave the game open; it waits while you play a match.')}
         </p>
         <dl className="record training">
           {(
             [
-              ['Rounds', t.rounds],
-              ['Games played', t.games],
-              ['Improvements', t.kept],
-              ['Wins against the first bot', t.score === null ? '–' : `${Math.round(t.score * 100)}%`],
+              [tr('Rounds'), t.rounds],
+              [tr('Games played'), t.games],
+              [tr('Improvements'), t.kept],
+              [tr('Wins against the first bot'), t.score === null ? '–' : `${Math.round(t.score * 100)}%`],
             ] as const
           ).map(([label, value]) => (
             <div key={label}>
@@ -723,19 +740,19 @@ function BotsEditor() {
         </dl>
         <div className="row">
           <button className="btn small primary" onClick={() => (t.running ? t.stop() : t.start(currentCtx()))}>
-            {t.running ? 'Stop training' : 'Start training'}
+            {t.running ? tr('Stop training') : tr('Start training')}
           </button>
           <button className="btn small" disabled={!t.best} onClick={() => t.best && use({ ...t.best })}>
-            Use what it learned
+            {tr('Use what it learned')}
           </button>
           <button className="btn small ghost" disabled={!learned} onClick={() => use({})}>
-            Back to the first bot
+            {tr('Back to the first bot')}
           </button>
           <button className="btn small ghost" disabled={!t.rounds} onClick={t.forget}>
-            Start over
+            {tr('Start over')}
           </button>
         </div>
-        <p>{learned ? 'The bots are playing with what training learned.' : 'The bots are playing with their built-in priorities.'}</p>
+        <p>{learned ? tr('The bots are playing with what training learned.') : tr('The bots are playing with their built-in priorities.')}</p>
         <Shared />
       </Block>
     </div>
@@ -748,12 +765,12 @@ function BoardEditor() {
   const tiles = config.width * config.height;
   return (
     <div className="editor rules">
-      <Block title="Battlefield">
+      <Block title={tr('Battlefield')}>
         <Shared />
         <div className="steppers">
-          <Stepper label="Tiles across" value={config.width} min={LIMITS.width[0]} max={LIMITS.width[1]} onChange={(width) => set({ width })} />
-          <Stepper label="Tiles deep" value={config.height} min={LIMITS.height[0]} max={LIMITS.height[1]} onChange={(height) => set({ height })} />
-          <Stepper label="Rocks, % of tiles (2 at most)" value={config.obstacles} min={LIMITS.obstacles[0]} max={LIMITS.obstacles[1]} onChange={(obstacles) => set({ obstacles })} />
+          <Stepper label={tr('Tiles across')} value={config.width} min={LIMITS.width[0]} max={LIMITS.width[1]} onChange={(width) => set({ width })} />
+          <Stepper label={tr('Tiles deep')} value={config.height} min={LIMITS.height[0]} max={LIMITS.height[1]} onChange={(height) => set({ height })} />
+          <Stepper label={tr('Rocks, % of tiles (2 at most)')} value={config.obstacles} min={LIMITS.obstacles[0]} max={LIMITS.obstacles[1]} onChange={(obstacles) => set({ obstacles })} />
         </div>
         <div className="mini-board" style={{ gridTemplateColumns: `repeat(${config.width}, 1fr)`, width: `min(100%, ${config.width * 30}px)` }} aria-label={`${tiles} tiles`}>
           {Array.from({ length: tiles }, (_, i) => (
@@ -763,7 +780,7 @@ function BoardEditor() {
       </Block>
       <div className="row">
         <button className="btn small ghost" onClick={() => set({ width: DEFAULT_CONFIG.width, height: DEFAULT_CONFIG.height, obstacles: DEFAULT_CONFIG.obstacles })}>
-          <IconRestore /> Default board
+          <IconRestore />{' '}{tr('Default board')}
         </button>
       </div>
     </div>
@@ -783,7 +800,7 @@ function useFxChoice(key: string) {
   return [value, set] as const;
 }
 
-const usual = (id: string) => ({ label: FX[id] ? `Usual: ${FX[id].name}` : 'Nothing (usual)', id: id || undefined });
+const usual = (id: string) => ({ label: FX[id] ? tr('Usual: {name}', { name: FX[id].name }) : tr('Nothing (usual)'), id: id || undefined });
 
 /** "No effect" where nothing is the usual anyway is not a choice worth keeping. */
 const keep = (value: string | undefined, def: string) => (value === NONE && !def ? undefined : value);
@@ -824,21 +841,21 @@ function EffectsEditor() {
   const group = (name: Slot['group']) => SLOTS.filter((s: Slot) => s.group === name).map((s: Slot) => <SlotFx key={s.key} slot={s} />);
   return (
     <div className="editor rules">
-      <Block title="Healing and statuses">
+      <Block title={tr('Healing and statuses')}>
         <Shared />
-        <p className="shared">The same for everyone on the field, whoever causes it.</p>
+        <p className="shared">{tr('The same for everyone on the field, whoever causes it.')}</p>
         <div className="fx-slots">
           {group('Healing and stats')}
           {rules.statuses.map((s) => (
-            <StatusFx key={s.id} label={s.name} status={s} />
+            <StatusFx key={s.id} label={tr(s.name)} status={s} />
           ))}
         </div>
       </Block>
-      <Block title="Abilities and passives">
-        <p className="shared">Each card's own move. It plays first, then any healing or status it causes.</p>
+      <Block title={tr('Abilities and passives')}>
+        <p className="shared">{tr('Each card\'s own move. It plays first, then any healing or status it causes.')}</p>
         <div className="fx-slots">
           {cards.map((c) => (
-            <CardFx key={c.id} card={c} label={`${c.name} · ${c.ability!.name}`} />
+            <CardFx key={c.id} card={c} label={`${cardName(c)} · ${abilityName(c, 0)}`} />
           ))}
         </div>
       </Block>
@@ -849,7 +866,7 @@ function EffectsEditor() {
       ))}
       <div className="row">
         <button className="btn small ghost" onClick={() => saveConfig(cleanConfig({ ...config, fx: {} }))}>
-          <IconRestore /> Usual effects
+          <IconRestore />{' '}{tr('Usual effects')}
         </button>
       </div>
     </div>
@@ -863,13 +880,13 @@ function SeasonEditor() {
   const free = Array.from({ length: MAX_LEVEL - 1 }, (_, i) => i + 2).find((level) => !config.rewards.some((r) => r.level === level));
   return (
     <div className="editor rules">
-      <Block title="Season rewards">
+      <Block title={tr('Season rewards')}>
         <Shared />
         <div className="rows">
           {config.rewards.map((r) => (
             <div key={r.level} className="steppers reward">
               <Stepper
-                label="Level"
+                label={tr('Level')}
                 value={r.level}
                 min={2}
                 max={MAX_LEVEL}
@@ -878,8 +895,8 @@ function SeasonEditor() {
                   if (!config.rewards.some((o) => o !== r && o.level === level)) set(config.rewards.map((o) => (o === r ? { ...o, level } : o)));
                 }}
               />
-              <Stepper label="Crowns" value={r.crowns} min={LIMITS.crowns[0]} max={LIMITS.crowns[1]} onChange={(crowns) => set(config.rewards.map((o) => (o === r ? { ...o, crowns } : o)))} />
-              <button className="icon-btn" onClick={() => set(config.rewards.filter((o) => o !== r))} title="Remove">
+              <Stepper label={tr('Crowns')} value={r.crowns} min={LIMITS.crowns[0]} max={LIMITS.crowns[1]} onChange={(crowns) => set(config.rewards.map((o) => (o === r ? { ...o, crowns } : o)))} />
+              <button className="icon-btn" onClick={() => set(config.rewards.filter((o) => o !== r))} title={tr('Remove')}>
                 <IconX />
               </button>
             </div>
@@ -887,13 +904,13 @@ function SeasonEditor() {
         </div>
         {free !== undefined && (
           <button className="pill add" onClick={() => set([...config.rewards, { level: free, crowns: 1 }])}>
-            <IconPlus /> reward
+            <IconPlus />{' '}{tr('reward')}
           </button>
         )}
       </Block>
       <div className="row">
         <button className="btn small ghost" onClick={() => set(DEFAULT_CONFIG.rewards)}>
-          <IconRestore /> Default rewards
+          <IconRestore />{' '}{tr('Default rewards')}
         </button>
       </div>
     </div>
@@ -907,63 +924,63 @@ function RulesEditor({ rules, onChange }: { rules: Rules; onChange: (r: Rules) =
   const status = (i: number, patch: Partial<StatusDef>) => set({ statuses: rules.statuses.map((s, j) => (j === i ? { ...s, ...patch } : s)) });
   return (
     <div className="editor rules">
-      <Block title="Match">
+      <Block title={tr('Match')}>
         <div className="steppers">
-          <Stepper label="Fragments per turn" value={rules.coinsPerTurn} min={0} max={10} onChange={(coinsPerTurn) => set({ coinsPerTurn })} />
-          <Stepper label="Hand size" value={rules.handSize} min={1} max={6} onChange={(handSize) => set({ handSize })} />
-          <Stepper label="Kingdom size (+ king)" value={rules.deckSize} min={4} max={25} onChange={(deckSize) => set({ deckSize })} />
-          <Stepper label="Counter strength" value={rules.counterRatio} min={0} max={1} step={0.25} onChange={(counterRatio) => set({ counterRatio })} />
-          <Stepper label="Critical hit %" value={Math.round(rules.critChance * 100)} min={0} max={100} onChange={(v) => set({ critChance: v / 100 })} />
-          <Stepper label="Critical bonus %" value={Math.round(rules.critBonus * 100)} min={0} max={200} step={10} onChange={(v) => set({ critBonus: v / 100 })} />
-          <Stepper label="Parry %" value={Math.round(rules.parryChance * 100)} min={0} max={100} onChange={(v) => set({ parryChance: v / 100 })} />
-          <Stepper label="Hits and heals vary by ±" value={rules.variance} min={0} max={20} onChange={(variance) => set({ variance })} />
-          <Stepper label="Card swaps per turn" value={rules.cyclesPerTurn} min={0} max={3} onChange={(cyclesPerTurn) => set({ cyclesPerTurn })} />
-          <Stepper label="Turn limit, most cards alive wins (0 = never)" value={rules.turnLimit} min={0} max={100} onChange={(turnLimit) => set({ turnLimit })} />
+          <Stepper label={tr('Fragments per turn')} value={rules.coinsPerTurn} min={0} max={10} onChange={(coinsPerTurn) => set({ coinsPerTurn })} />
+          <Stepper label={tr('Hand size')} value={rules.handSize} min={1} max={6} onChange={(handSize) => set({ handSize })} />
+          <Stepper label={tr('Kingdom size (+ king)')} value={rules.deckSize} min={4} max={25} onChange={(deckSize) => set({ deckSize })} />
+          <Stepper label={tr('Counter strength')} value={rules.counterRatio} min={0} max={1} step={0.25} onChange={(counterRatio) => set({ counterRatio })} />
+          <Stepper label={tr('Critical hit %')} value={Math.round(rules.critChance * 100)} min={0} max={100} onChange={(v) => set({ critChance: v / 100 })} />
+          <Stepper label={tr('Critical bonus %')} value={Math.round(rules.critBonus * 100)} min={0} max={200} step={10} onChange={(v) => set({ critBonus: v / 100 })} />
+          <Stepper label={tr('Parry %')} value={Math.round(rules.parryChance * 100)} min={0} max={100} onChange={(v) => set({ parryChance: v / 100 })} />
+          <Stepper label={tr('Hits and heals vary by ±')} value={rules.variance} min={0} max={20} onChange={(variance) => set({ variance })} />
+          <Stepper label={tr('Card swaps per turn')} value={rules.cyclesPerTurn} min={0} max={3} onChange={(cyclesPerTurn) => set({ cyclesPerTurn })} />
+          <Stepper label={tr('Turn limit, most cards alive wins (0 = never)')} value={rules.turnLimit} min={0} max={100} onChange={(turnLimit) => set({ turnLimit })} />
         </div>
-        <Select label="Attacks and counters" value={rules.blockedShots ? 'round' : 'over'} options={[['round', 'go round rocks and enemies'], ['over', 'pass over them']]} onChange={(v) => set({ blockedShots: v === 'round' })} />
-        <Select label="Protect gives" value={rules.guardStatus} options={[['', 'nothing (no Protect)'], ...rules.statuses.map((s) => [s.id, s.name] as [string, string])]} onChange={(guardStatus) => set({ guardStatus })} />
+        <Select label={tr('Attacks and counters')} value={rules.blockedShots ? 'round' : 'over'} options={[['round', 'go round rocks and enemies'], ['over', 'pass over them']]} onChange={(v) => set({ blockedShots: v === 'round' })} />
+        <Select label={tr('Protect gives')} value={rules.guardStatus} options={[['', tr('nothing (no Protect)')], ...rules.statuses.map((s) => [s.id, s.name] as [string, string])]} onChange={(guardStatus) => set({ guardStatus })} />
       </Block>
       {rules.statuses.map((s, i) => (
-        <Block key={s.id} title={s.name}>
+        <Block key={s.id} title={tr(s.name)}>
           <div className="sentence">
             <label className="select">
-              <span>Name</span>
+              <span>{tr('Name')}</span>
               <input value={s.name} maxLength={18} onChange={(e) => status(i, { name: e.target.value })} />
             </label>
-            <Select label="Icon" value={s.icon} options={Object.keys(STATUS_ICONS).map((k) => [k, k])} onChange={(icon) => status(i, { icon })} />
+            <Select label={tr('Icon')} value={s.icon} options={Object.keys(STATUS_ICONS).map((k) => [k, k])} onChange={(icon) => status(i, { icon })} />
             <label className="select">
-              <span>Colour</span>
+              <span>{tr('Colour')}</span>
               <input type="color" value={s.color} onChange={(e) => status(i, { color: e.target.value })} />
             </label>
             <Select
-              label="Wears off"
+              label={tr('Wears off')}
               value={s.expires}
-              options={[['never', 'when cured'], ['ownerTurnStart', "at its owner's next turn"], ['ownerTurnEnd', "after its owner's turn"]]}
+              options={[['never', 'when cured'], ['ownerTurnStart', tr('at its owner\'s next turn')], ['ownerTurnEnd', tr('after its owner\'s turn')]]}
               onChange={(expires) => status(i, { expires })}
             />
-            <StatusFx label="Animation" status={s} />
+            <StatusFx label={tr('Animation')} status={s} />
           </div>
           <div className="steppers">
-            <Stepper label="Damage each turn" value={s.turnStartDamage} min={0} max={995} step={STEP} onChange={(turnStartDamage) => status(i, { turnStartDamage })} />
-            <Stepper label="Damage when it strikes" value={s.strikeSelfDamage} min={0} max={995} step={STEP} onChange={(strikeSelfDamage) => status(i, { strikeSelfDamage })} />
-            <Stepper label="% of life each turn" value={s.turnStartPct ?? 0} min={0} max={100} step={STEP} onChange={(turnStartPct) => status(i, { turnStartPct })} />
-            <Stepper label="% of life when it strikes" value={s.strikeSelfPct ?? 0} min={0} max={100} step={STEP} onChange={(strikeSelfPct) => status(i, { strikeSelfPct })} />
-            <Stepper label="Extra damage taken" value={s.bonusDamageTaken} min={0} max={995} step={STEP} onChange={(bonusDamageTaken) => status(i, { bonusDamageTaken })} />
-            <Stepper label="Damage multiplier" value={s.damageTakenMultiplier} min={0} max={3} step={0.25} onChange={(damageTakenMultiplier) => status(i, { damageTakenMultiplier })} />
+            <Stepper label={tr('Damage each turn')} value={s.turnStartDamage} min={0} max={995} step={STEP} onChange={(turnStartDamage) => status(i, { turnStartDamage })} />
+            <Stepper label={tr('Damage when it strikes')} value={s.strikeSelfDamage} min={0} max={995} step={STEP} onChange={(strikeSelfDamage) => status(i, { strikeSelfDamage })} />
+            <Stepper label={tr('% of life each turn')} value={s.turnStartPct ?? 0} min={0} max={100} step={STEP} onChange={(turnStartPct) => status(i, { turnStartPct })} />
+            <Stepper label={tr('% of life when it strikes')} value={s.strikeSelfPct ?? 0} min={0} max={100} step={STEP} onChange={(strikeSelfPct) => status(i, { strikeSelfPct })} />
+            <Stepper label={tr('Extra damage taken')} value={s.bonusDamageTaken} min={0} max={995} step={STEP} onChange={(bonusDamageTaken) => status(i, { bonusDamageTaken })} />
+            <Stepper label={tr('Damage multiplier')} value={s.damageTakenMultiplier} min={0} max={3} step={0.25} onChange={(damageTakenMultiplier) => status(i, { damageTakenMultiplier })} />
           </div>
           <div className="pills">
             <button className={`pill ${s.negative ? 'on' : ''}`} onClick={() => status(i, { negative: !s.negative })}>
-              harmful (can be cured)
+              {tr('harmful (can be cured)')}
             </button>
             <button className={`pill ${s.blocksAction ? 'on' : ''}`} onClick={() => status(i, { blocksAction: !s.blocksAction })}>
-              cannot act or counter
+              {tr('cannot act or counter')}
             </button>
             <button className={`pill ${s.basicOnly ? 'on' : ''}`} onClick={() => status(i, { basicOnly: !s.basicOnly })}>
-              Basic attack only
+              {tr('Basic attack only')}
             </button>
             {!DEFAULT_RULES.statuses.some((d) => d.id === s.id) && (
               <button className="pill" onClick={() => set({ statuses: rules.statuses.filter((_, j) => j !== i) })}>
-                <IconTrash /> remove
+                <IconTrash />{' '}{tr('remove')}
               </button>
             )}
           </div>
@@ -974,14 +991,14 @@ function RulesEditor({ rules, onChange }: { rules: Rules; onChange: (r: Rules) =
           className="btn small"
           onClick={() =>
             set({
-              statuses: [...rules.statuses, { ...DEFAULT_RULES.statuses[0], id: `status-${Date.now().toString(36)}`, name: 'New status', icon: 'star', color: '#888888' }],
+              statuses: [...rules.statuses, { ...DEFAULT_RULES.statuses[0], id: `status-${Date.now().toString(36)}`, name: tr('New status'), icon: 'star', color: '#888888' }],
             })
           }
         >
-          <IconPlus /> New status
+          <IconPlus />{' '}{tr('New status')}
         </button>
         <button className="btn small ghost" onClick={() => onChange(DEFAULT_RULES)}>
-          <IconRestore /> Default rules
+          <IconRestore />{' '}{tr('Default rules')}
         </button>
       </div>
     </div>
