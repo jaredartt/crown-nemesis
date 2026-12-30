@@ -2,10 +2,11 @@
 import { DEFAULT_LIBRARY } from '../data/cards';
 import type { CardDef, Effect, Rules } from '../engine/types';
 
-export const DATA_VERSION = 9; // 1: life and strength grew tenfold. 2: they go in fives. 3: structures and items left.
+export const DATA_VERSION = 10; // 1: life and strength grew tenfold. 2: they go in fives. 3: structures and items left.
 // 4: fire and poison take a share of a card's life, as in the first game. 5: battle music and effects start at half.
 // 6: the starter deck is led by King Stelaris. 7: and is called My Kingdom. 8: a turn brings 3 fragments, not 2,
-// and broken adds a quarter to damage taken instead of 10.
+// and broken adds a quarter to damage taken instead of 10. 9: effects start at 35.
+// 10: poison takes 5% a turn instead of 10, and fire 20% instead of 15.
 export const STEP = 5;
 
 /** Whether an effect's amount is counted in life and strength, not tiles, coins or cards. */
@@ -84,6 +85,14 @@ const quartered = (rules: Rules): Rules => ({
   ),
 });
 
+/** Poison and fire nobody had changed take their newer shares. */
+const retuned = (rules: Rules): Rules => ({
+  ...rules,
+  statuses: rules.statuses.map((s) =>
+    s.id === 'poisoned' && s.turnStartPct === 10 ? { ...s, turnStartPct: 5 } : s.id === 'burned' && s.strikeSelfPct === 15 ? { ...s, strikeSelfPct: 20 } : s,
+  ),
+});
+
 /** Sliders nobody had moved follow the newer, quieter starting levels; chosen ones stay. */
 export const quieter = <V extends { battle: number; sfx: number }>(v: V): V => ({ ...v, battle: v.battle === 0.6 ? 0.5 : v.battle, sfx: v.sfx === 0.8 ? 0.5 : v.sfx });
 /** 9: effects start at 35. */
@@ -109,5 +118,6 @@ export function upgrade(version: number, cards: Record<string, CardDef>, rules?:
   if (version < 4 && rules) rules = shares(rules);
   if (version < 8 && rules?.coinsPerTurn === 2) rules = { ...rules, coinsPerTurn: 3 };
   if (version < 8 && rules) rules = quartered(rules);
+  if (version < 10 && rules) rules = retuned(rules);
   return { cards, rules };
 }

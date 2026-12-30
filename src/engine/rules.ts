@@ -29,8 +29,8 @@ export const DEFAULT_RULES: Rules = {
   quietTurns: 20,
   blockedShots: true,
   statuses: [
-    status({ id: 'poisoned', name: 'Poisoned', icon: 'droplet', color: '#7bbf5a', turnStartPct: 10, vfx: 'tktk01_Dark3' }),
-    status({ id: 'burned', name: 'Burned', icon: 'flame', color: '#ef7d3c', strikeSelfPct: 15, vfx: 'tktk02_Fire2' }),
+    status({ id: 'poisoned', name: 'Poisoned', icon: 'droplet', color: '#7bbf5a', turnStartPct: 5, vfx: 'tktk01_Dark3' }),
+    status({ id: 'burned', name: 'Burned', icon: 'flame', color: '#ef7d3c', strikeSelfPct: 20, vfx: 'tktk02_Fire2' }),
     status({ id: 'broken', name: 'Broken', icon: 'shield-off', color: '#c96a8b', damageTakenMultiplier: 1.25, vfx: 'MAGICALxSPIRAL_Breakdown' }),
     status({
       id: 'protected',

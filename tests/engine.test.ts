@@ -170,9 +170,9 @@ describe('combat', () => {
     d.statuses.push({ id: 'broken', at: 1 }, { id: 'poisoned', at: 1 });
     s = run(s, { type: 'attack', uid: a.uid, target: d.uid });
     expect(get(s, d.uid).life).toBe(42); // 80 - (30 + a quarter, rounded up)
-    expect(get(s, a.uid).life).toBe(16); // 40 - 6 burn (15% of its life) - 18 counter
+    expect(get(s, a.uid).life).toBe(14); // 40 - 8 burn (20% of its life) - 18 counter
     s = run(s, { type: 'endTurn' });
-    expect(get(s, d.uid).life).toBe(44); // poison takes 8 (10% of its life), then Wuzu's own passive heals 10
+    expect(get(s, d.uid).life).toBe(48); // poison takes 4 (5% of its life), then Wuzu's own passive heals 10
   });
 
   it('never brings a fallen card back', () => {

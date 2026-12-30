@@ -10,6 +10,14 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.60',
+    date: '2026-12-30',
+    notes: [
+      'Poisoned now costs a card 5% of its life each turn instead of 10%.',
+      'Burned now costs 20% of its life each time it attacks or uses a power, instead of 15%.',
+    ],
+  },
+  {
     version: '0.59',
     date: '2026-12-29',
     notes: [
