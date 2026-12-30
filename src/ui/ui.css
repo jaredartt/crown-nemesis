@@ -1574,7 +1574,10 @@ body:has(.menu) .now-playing.toast { right: clamp(20px, 5.5vw, 96px); bottom: au
 /* a controller's pointer: a rhombus, over everything */
 .pad-cursor { position: fixed; top: 0; left: 0; z-index: 2000; width: 0; height: 0; pointer-events: none; }
 .pad-cursor::before { content: ''; position: absolute; top: -9px; left: -9px; width: 14px; height: 14px; border: 2px solid #fff; background: var(--blue); transform: rotate(45deg); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45); }
-.padding .pad-over { filter: brightness(1.2); outline: 2px solid var(--blue); outline-offset: 2px; }
+.padding .pad-over { filter: brightness(1.15); }
+/* what the D-pad has chosen */
+.pad-frame { position: fixed; top: 0; left: 0; z-index: 1999; pointer-events: none; box-sizing: border-box; border: 3px solid var(--blue); outline: 1px solid #fff; box-shadow: 0 0 14px rgba(47, 107, 255, 0.55); transition: transform 0.12s var(--glide, ease-out), width 0.12s, height 0.12s; }
+.pad-frame[hidden], .pad-cursor[hidden] { display: none; }
 .pad-settings { display: flex; flex-direction: column; gap: 6px; }
 .pad-settings p { margin: 0; }
 .pad-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 36px; font-size: 0.85rem; }

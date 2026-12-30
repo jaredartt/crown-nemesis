@@ -66,7 +66,7 @@ A change the owner asks for is meant to end up live. If this session works on a 
 - On a computer, a card pointed at shows large on the right; a clicked one stays there and the pointed one stands on the left; a click anywhere else puts it away. There is no small card window (removed in 0.73).
 - The battle view keeps banners and cards in flight clear of the top bar, and draws back a little when the match ends.
 - The game is in English and Spanish (Spain), chosen in Settings. All text goes through `src/lang/`: `tr()` with the English line as the key (`es.ts`), card words in `cards.es.ts`, what cards do in `describe.es.ts`, update notes in `changelog.es.ts`. Every new line, card or changelog entry gets its Spanish too. The owner refines the Spanish; keep their wording.
-- A controller drives its own pointer (`src/input/gamepad.ts`): anything a mouse can do, a pad can. A new back button gets `data-pad-back`; rows of tabs use `nav.pills` or `role="tablist"` so L1/R1 find them.
+- A controller drives its own pointer (`src/input/gamepad.ts`): the stick moves it freely, the D-pad jumps between buttons and board squares (the orders menu holds it while up). Anything a mouse can do, a pad can. A new back button gets `data-pad-back`; rows of tabs use `nav.pills` or `role="tablist"` so L1/R1 find them.
 - Training always plays Sauropod Spotting.
 - The game never ends a turn for you (only the clock does); End turn lights up when nothing is left to do.
 - Clicking your own card puts its orders up at once, Move first: it puts them away so the whole board shows while a tile is picked. With a target chosen they are only Confirm and Cancel.

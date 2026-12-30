@@ -91,7 +91,7 @@ export function Menu() {
     const face = ctx.lib[FACES[key]];
     return (
       <Push colour={{ play: 'red', decks: 'green', shop: 'purple', social: 'blue', watch: 'yellow' }[key]}>
-        <button className="btn big toned" onClick={onClick} {...tip(hintText)}>
+        <button className="btn big toned" data-pad-start={key === 'play' || undefined} onClick={onClick} {...tip(hintText)}>
           {face && <Art card={face} crop={{ ...face.art.token, zoom: 1 }} ratio={FACE_RATIO} className="face-in" />}
           {icon} {label}
         </button>

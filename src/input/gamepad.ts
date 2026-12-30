@@ -1,8 +1,8 @@
 /**
- * Playing with a controller (PS4, PS5, Xbox or any other the browser knows). It drives a pointer of its
- * own, so whatever a mouse can do, the pad can: the left stick moves it, the directions jump from one
- * thing to the next, and the accept button presses, or holds to drag a card. Buttons can be changed in
- * Settings. It does nothing until a controller is touched.
+ * Playing with a controller (PS4, PS5, Xbox or any other the browser knows). There are two ways about,
+ * as in most games: the left stick moves a pointer anywhere, so whatever a mouse can do, the pad can;
+ * the D-pad jumps from button to button (and square to square), with a frame round the chosen one.
+ * Buttons can be changed in Settings. It does nothing until a controller is touched.
  */
 import { create } from 'zustand';
 
@@ -51,6 +51,12 @@ export interface PadGame {
 }
 
 const CLICKABLE = 'button:not(:disabled), a[href], input:not([type="file"]), select, textarea, [role="button"], [role="tab"], [role="option"], .coach, .versus-screen, .guide-dim';
+interface Spot {
+  el: HTMLElement | null; // a button, or
+  tile: number | null; // a square of the board
+  r: DOMRect;
+}
+
 const DEAD = 0.2; // a stick at rest is never quite at zero
 
 export function startGamepad(game: PadGame): () => void {
@@ -58,7 +64,10 @@ export function startGamepad(game: PadGame): () => void {
   const dot = document.createElement('div');
   dot.className = 'pad-cursor';
   dot.hidden = true;
-  document.body.append(dot);
+  const frameBox = document.createElement('div');
+  frameBox.className = 'pad-frame';
+  frameBox.hidden = true;
+  document.body.append(dot, frameBox);
 
   let x = window.innerWidth / 2;
   let y = window.innerHeight / 2;
@@ -70,6 +79,12 @@ export function startGamepad(game: PadGame): () => void {
   let last = performance.now();
   let frame = 0;
   let ownEvent = false;
+  let dpad = false; // moving by the D-pad: a frame instead of the pointer
+  let chosen: { el: HTMLElement | null; tile: number | null } | null = null;
+  let square: number | null = null; // the last square stood on, to come back to when the orders close
+  let orders = ''; // the orders menu as last seen
+  let dealt = false; // whether a hand of cards was on screen
+  let looked = 0;
 
   const init = (extra: PointerEventInit = {}): PointerEventInit => ({
     bubbles: true, cancelable: true, composed: true, clientX: x, clientY: y, pointerId: 1, pointerType: 'mouse', isPrimary: true,
@@ -98,53 +113,157 @@ export function startGamepad(game: PadGame): () => void {
     if (held && Math.hypot(x - held.x, y - held.y) > 9) held.moved = true;
   };
 
+  const shown = () => document.documentElement.classList.contains('padding');
   const show = () => {
-    if (!dot.hidden) return;
-    dot.hidden = false;
+    if (shown()) return;
+    dot.hidden = dpad;
     document.documentElement.classList.add('padding');
   };
   const hide = () => {
     drop();
-    dot.hidden = true;
+    dot.hidden = frameBox.hidden = true;
+    chosen = null;
     document.documentElement.classList.remove('padding');
     over?.closest(CLICKABLE)?.classList.remove('pad-over');
   };
   const mouse = (e: PointerEvent) => !ownEvent && e.isTrusted && hide();
   window.addEventListener('pointermove', mouse, true);
 
-  /** Everything that can be pressed and is not behind something else, by its middle. */
-  const targets = () => {
-    const found: { x: number; y: number }[] = [];
-    const add = (r: DOMRect, mine: (at: Element) => boolean) => {
-      const cx = r.left + r.width / 2;
-      const cy = r.top + r.height / 2;
-      if (r.width < 2 || r.height < 2 || cx < 0 || cy < 0 || cx > window.innerWidth || cy > window.innerHeight) return;
-      const at = document.elementFromPoint(cx, cy);
-      if (at && mine(at)) found.push({ x: cx, y: cy });
-    };
-    document.querySelectorAll(CLICKABLE).forEach((el) => add(el.getBoundingClientRect(), (at) => el.contains(at)));
-    game.tiles().forEach((r) => add(r, (at) => at instanceof HTMLCanvasElement));
+  const seen = (el: Element, at: Element | null) => !!at && el.contains(at);
+  const middle = (r: DOMRect) => [r.left + r.width / 2, r.top + r.height / 2] as const;
+  const onScreen = (cx: number, cy: number) => cx >= 0 && cy >= 0 && cx < window.innerWidth && cy < window.innerHeight;
+  const scroller = (el: Element) => {
+    let p = el.parentElement;
+    while (p && !(p.scrollHeight > p.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(p).overflowY))) p = p.parentElement;
+    return p;
+  };
+
+  /** Can it be chosen: in sight with nothing over it, or only scrolled out of a list that is. */
+  const reachable = (el: Element) => {
+    const r = el.getBoundingClientRect();
+    if (r.width < 2 || r.height < 2) return false;
+    const [cx, cy] = middle(r);
+    if (onScreen(cx, cy) && seen(el, document.elementFromPoint(cx, cy))) return true;
+    const list = scroller(el);
+    if (!list) return false;
+    const box = list.getBoundingClientRect();
+    if (cy >= box.top && cy <= box.bottom && onScreen(cx, cy)) return false;
+    const [mx, my] = middle(box);
+    return seen(list, document.elementFromPoint(mx, my));
+  };
+
+  /** Everything that can be chosen: the buttons, and during a match the squares of the board. */
+  const targets = (): Spot[] => {
+    const found: Spot[] = [];
+    document.querySelectorAll<HTMLElement>(CLICKABLE).forEach((el) => reachable(el) && found.push({ el, tile: null, r: el.getBoundingClientRect() }));
+    game.tiles().forEach((r, tile) => {
+      const [cx, cy] = middle(r);
+      if (onScreen(cx, cy) && document.elementFromPoint(cx, cy) instanceof HTMLCanvasElement) found.push({ el: null, tile, r });
+    });
     return found;
   };
 
+  /** The chosen one, or whatever the pointer stands on. */
+  const current = (all: Spot[]) => {
+    const kept = chosen && all.find((s) => (chosen!.el ? s.el === chosen!.el : s.tile === chosen!.tile));
+    if (kept) return kept;
+    const under = all.filter((s) => x >= s.r.left && x <= s.r.right && y >= s.r.top && y <= s.r.bottom);
+    return under.sort((a, b) => a.r.width * a.r.height - b.r.width * b.r.height)[0] ?? null;
+  };
+
+  const goTo = (s: Spot) => {
+    chosen = { el: s.el, tile: s.tile };
+    if (s.tile !== null) square = s.tile;
+    s.el?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    [x, y] = middle(s.el ? s.el.getBoundingClientRect() : s.r);
+    point();
+  };
+
+  /** The one that reads as "next that way": straight ahead first, then the closest to the side. */
+  const toward = (from: DOMRect, all: Spot[], dx: number, dy: number) => {
+    const [fx, fy] = middle(from);
+    let best: Spot | null = null;
+    let score = Infinity;
+    for (const s of all) {
+      const [cx, cy] = middle(s.r);
+      if ((cx - fx) * dx + (cy - fy) * dy < 6) continue;
+      const gap = dx ? Math.max(0, dx > 0 ? s.r.left - from.right : from.left - s.r.right) : Math.max(0, dy > 0 ? s.r.top - from.bottom : from.top - s.r.bottom);
+      const side = dx ? Math.max(0, s.r.top - from.bottom, from.top - s.r.bottom) : Math.max(0, s.r.left - from.right, from.left - s.r.right);
+      const cost = gap + side * 4 + Math.abs(dx ? cx - fx : cy - fy) * 0.3 + Math.abs(dx ? cy - fy : cx - fx) * 0.5;
+      if (cost < score) [best, score] = [s, cost];
+    }
+    return best;
+  };
+
+  /** The orders beside a card, while they are up. */
+  const menu = (all: Spot[]) => all.filter((s) => s.el?.closest('.action-menu'));
+
+  /** Where the D-pad starts on a screen: the nearest to the last place, or else the first as you read it. */
+  const nearest = (all: Spot[]) => {
+    // the screen's main button, if it has one
+    const main = all.find((s) => s.el?.matches('[data-pad-start], .btn.primary'));
+    if (main && !game.inBattle()) return main;
+    // in a match, your hand
+    const card = all.find((s) => s.el?.matches('[data-hand]'));
+    if (card) return card;
+    const far = (s: Spot) => Math.hypot(middle(s.r)[0] - x, middle(s.r)[1] - y);
+    return [...all].sort((a, b) => far(a) - far(b))[0];
+  };
+
   const jump = (dx: number, dy: number) => {
-    // a slider under the pointer takes left and right for itself
-    const slider = over?.closest<HTMLInputElement>('input[type="range"]');
+    const all = targets();
+    const open = menu(all);
+    const from = current(all);
+    // a slider takes left and right for itself
+    const slider = (from?.el ?? over)?.closest<HTMLInputElement>('input[type="range"]');
     if (slider && dx) {
       const step = (Number(slider.max || 100) - Number(slider.min || 0)) / 20;
       return setValue(slider, String(Number(slider.value) + dx * step));
     }
-    let best: { x: number; y: number } | null = null;
-    let score = Infinity;
-    for (const t of targets()) {
-      const along = (t.x - x) * dx + (t.y - y) * dy;
-      const across = Math.abs((t.x - x) * dy) + Math.abs((t.y - y) * dx);
-      if (along < 6) continue;
-      const cost = along + across * 2.5;
-      if (cost < score) [best, score] = [t, cost];
+    // the orders hold the D-pad while they are up, going round from end to end
+    if (open.length && !held) {
+      const at = open.findIndex((s) => s.el === from?.el);
+      return goTo(open[at < 0 ? 0 : (at + (dy || dx) + open.length) % open.length]);
     }
-    if (best) [x, y] = [best.x, best.y];
-    point();
+    if (!from) {
+      const first = nearest(all);
+      return first && goTo(first);
+    }
+    // on the board, square by square; off its edge, on to whatever lies that way
+    const squares = from.tile !== null ? toward(from.r, all.filter((s) => s.tile !== null), dx, dy) : null;
+    const next = squares ?? toward(from.r, all, dx, dy);
+    goTo(next ?? from);
+  };
+
+  /** Keep the choice sensible as the screen changes under it. */
+  const follow = () => {
+    const all = targets();
+    const open = menu(all);
+    const now = open.map((s) => s.el!.textContent).join('|');
+    if (now !== orders) {
+      orders = now;
+      if (open.length) return goTo(open[0]); // the orders came up, or changed: their first
+      const back = all.find((s) => s.tile === square);
+      if (back) return goTo(back);
+    }
+    // cards just dealt: start on them
+    const card = all.find((s) => s.el?.matches('[data-hand]'));
+    const fresh = !!card && !dealt;
+    dealt = !!card;
+    if (fresh && !held) return goTo(card!);
+    if (current(all) || held) return;
+    const first = nearest(all);
+    if (first) goTo(first);
+  };
+
+  /** The frame sits round the chosen one, wherever it has moved to. */
+  const outline = () => {
+    const el = chosen?.el?.isConnected ? chosen.el : null;
+    const r = el ? el.getBoundingClientRect() : chosen?.tile != null ? game.tiles()[chosen.tile] : null;
+    frameBox.hidden = !dpad || !r || !r.width;
+    dot.hidden = dpad || !document.documentElement.classList.contains('padding');
+    if (frameBox.hidden) return;
+    Object.assign(frameBox.style, { transform: `translate(${r!.left - 3}px, ${r!.top - 3}px)`, width: `${r!.width + 6}px`, height: `${r!.height + 6}px` });
   };
 
   // React hears a change only if the value is set the way the browser sets it
@@ -155,7 +274,8 @@ export function startGamepad(game: PadGame): () => void {
   };
 
   const press = () => {
-    const target = document.elementFromPoint(x, y);
+    // by the D-pad the choice is pressed, even if it has slid from under its old middle
+    const target = dpad && chosen?.el?.isConnected ? chosen.el : document.elementFromPoint(x, y);
     if (!target) return;
     held = { target, x, y, moved: false, carry: !!target.closest('[data-hand]'), again: false };
     fire(target, 'pointerdown', { button: 0, buttons: 1 });
@@ -200,6 +320,7 @@ export function startGamepad(game: PadGame): () => void {
     const next = items[(on + step + items.length) % items.length];
     const r = next.getBoundingClientRect();
     [x, y] = [r.left + r.width / 2, r.top + r.height / 2];
+    chosen = { el: next, tile: null };
     if (row) next.click();
     point();
   };
@@ -238,7 +359,7 @@ export function startGamepad(game: PadGame): () => void {
     const { map, speed, waiting, name } = usePad.getState();
     if (!pad) {
       if (name) usePad.setState({ name: '', waiting: null });
-      if (!dot.hidden) hide();
+      if (shown()) hide();
       return;
     }
     if (name !== pad.id) usePad.setState({ name: pad.id });
@@ -265,18 +386,21 @@ export function startGamepad(game: PadGame): () => void {
     const dx = down[15] ? 1 : down[14] ? -1 : 0;
     const dy = down[13] ? 1 : down[12] ? -1 : 0;
     if (mx || my || dx || dy || down.some(Boolean) || Math.abs(ry) > DEAD) {
-      if (dot.hidden) {
+      if (!shown()) {
         show();
         point();
       }
     }
 
     if (mx || my) {
+      dpad = false;
+      chosen = null;
       x = Math.max(0, Math.min(window.innerWidth - 1, x + mx * 1100 * speed * dt));
       y = Math.max(0, Math.min(window.innerHeight - 1, y + my * 1100 * speed * dt));
       point();
     }
     if ((dx || dy) && now >= repeat) {
+      dpad = true;
       jump(dx, dx ? 0 : dy);
       repeat = now + (before[12] || before[13] || before[14] || before[15] ? 130 : 320);
     }
@@ -300,6 +424,13 @@ export function startGamepad(game: PadGame): () => void {
     }
     if (down[map.zoomIn]) zoom(-500 * dt);
     if (down[map.zoomOut]) zoom(500 * dt);
+    if (shown()) {
+      if (dpad && now - looked > 150) {
+        looked = now;
+        follow();
+      }
+      outline();
+    }
     before = down;
   };
   frame = requestAnimationFrame(tick);
@@ -309,5 +440,6 @@ export function startGamepad(game: PadGame): () => void {
     window.removeEventListener('pointermove', mouse, true);
     hide();
     dot.remove();
+    frameBox.remove();
   };
 }

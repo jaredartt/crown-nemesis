@@ -21,7 +21,7 @@ export function PadSettings() {
   return (
     <div className="pad-settings">
       <p className="fine">{name ? tr('Controller connected.') : tr('Connect a controller (cable or Bluetooth) and press any of its buttons.')}</p>
-      <p className="fine">{tr('Left stick: move the pointer. Directions: jump from one thing to the next. Right stick: scroll.')}</p>
+      <p className="fine">{tr('Left stick: move the pointer freely. D-pad: jump between buttons and squares. Right stick: scroll.')}</p>
       {PAD_ACTIONS.map((action) => (
         <div className="pad-row" key={action}>
           <span>{tr(NAMES[action])}</span>
