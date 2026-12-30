@@ -2,7 +2,7 @@
  * Music and sound effects, played with Web Audio. Browsers stay silent until the first tap,
  * so everything is set up then.
  */
-import { SONGS } from '../data/music';
+import { SONGS, urlOf } from '../data/music';
 import { useApp } from '../store/app';
 import { announce, songOf, stepSong, useMusic } from '../store/music';
 
@@ -78,7 +78,7 @@ export function hush(on: boolean) {
 }
 
 /** The menu and the battle each have a list to choose from; the two endings have one song each. */
-const fileOf = (track: Track) => `audio/${track === 'menu' || track === 'battle' ? songOf(track).file : `${track}.mp3`}`;
+const fileOf = (track: Track) => urlOf(track === 'menu' || track === 'battle' ? songOf(track).file : `${track}.mp3`);
 
 function play(track: Track) {
   const slot = music[track];
@@ -184,7 +184,8 @@ export function initAudio() {
   useMusic.subscribe((now, before) => {
     for (const list of ['menu', 'battle'] as const) {
       if (now[list] === before[list] || !ac) continue;
-      buffers.delete(`audio/${SONGS[list][before[list]].file}`); // a whole song is a lot to keep
+      const old = SONGS[list][before[list]];
+      if (old) buffers.delete(urlOf(old.file)); // a whole song is a lot to keep
       drop(list, 0.2);
       mix();
     }

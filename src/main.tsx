@@ -2,6 +2,7 @@ import '@fontsource/cinzel/500.css';
 import '@fontsource/lexend/400.css';
 import { createRoot } from 'react-dom/client';
 import { initAudio } from './audio/audio';
+import { loadSongs } from './net/songs';
 import { App } from './ui/App';
 import './ui/ui.css';
 
@@ -9,4 +10,5 @@ import './ui/ui.css';
 if (import.meta.env.DEV) void import('./devtools');
 
 initAudio();
+void loadSongs();
 createRoot(document.getElementById('root')!).render(<App />);

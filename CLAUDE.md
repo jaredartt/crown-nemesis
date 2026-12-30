@@ -26,7 +26,9 @@ A change the owner asks for is meant to end up live. If this session works on a 
 - There is one map, the all-white floating island (`island.ts`). Its rocks and grass are white; only the rocks that are obstacles on the board are darker (`stones.ts`). The old green one was deleted in 0.34 at the owner's wish. It has one banner at each corner (yours near, the rival's far); its grass and drifting leaves (`meadow.ts`) are scenery, not particle effects.
 - Minimalist, professional, competitive look. Smooth ease-out motion. 2D cards standing in a 3D world.
 - White and one dark blue (#1a1730, "Crown Nemesis black"; never a pure black) with a blue accent, rhomboid shapes. Titles in Cinzel 500, text in Lexend 400, Tabler icons. No underlined text.
-- A button darkens under the pointer, whatever its colour; it never turns blue.
+- A button darkens under the pointer, whatever its colour; it never turns blue. Except on the main menu: there a pointed-at button is pushed aside (small ones up along their slant) and a rhomboid grows where it was, never darkening. Play red, Kingdoms blue, Shop yellow, Social green, Watch purple, Quit white, Back gray, Ranked red, Informal blue, Vs bots and its levels green, the small ones blue, your profile white.
+- On a computer your profile is top right (Crowns as a yellow icon in its corner) and the small buttons bottom right.
+- Songs are added in Workbench → Music and kept on the server; the built-in ones are in `data/music.ts`.
 - The main menu's long buttons are white with a drawing clipped in (full strength on phones); the small ones and Quit game are dark. On a computer Quit game is half as wide and as tall as the rest. On a phone it, the small buttons and your banner are smaller still, and the logo stands on the left, in line with the buttons. On a computer the logo and buttons keep together half way up.
 - The logo is one piece (`.lockup` in `index.html`), identical on the loading screen and the menu, the version on the same line as "Nemesis".
 - Low-poly scenery, not smoothed high-poly.

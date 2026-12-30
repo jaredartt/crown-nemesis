@@ -10,6 +10,16 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.63',
+    date: '2026-12-30',
+    notes: [
+      'Your profile is now at the top right, with your Crowns in its corner, and the small buttons are at the bottom right.',
+      'Pointing at a button on the main menu pushes it aside and grows a colour beside it.',
+      'The experience bar has a glint at its tip.',
+      'The Workbench has a Music page for adding songs.',
+    ],
+  },
+  {
     version: '0.62',
     date: '2026-12-30',
     notes: [

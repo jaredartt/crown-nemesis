@@ -13,7 +13,7 @@ import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 
-const [stage, count] = process.argv.slice(2);
+const [stage, count, only] = process.argv.slice(2); // only: mirror probes whose names start with this
 if (!['field', 'mirror', 'values', 'check', 'apply'].includes(stage) || (!['values', 'apply'].includes(stage) && !Number(count))) {
   console.error('usage: node tools/measure.mjs field|mirror|check <count>, or: node tools/measure.mjs values');
   process.exit(1);
@@ -33,7 +33,7 @@ else {
   const started = Date.now();
   await Promise.all(
     Array.from({ length: workers }, (_, w) => {
-      const args = [w, workers, count, `.lab/${stage}/${w}.txt`].map(String);
+      const args = [w, workers, count, `.lab/${stage}/${w}.txt`, ...(only ? [only] : [])].map(String);
       return run(stage === 'check' ? ['play', ...args] : args);
     }),
   );

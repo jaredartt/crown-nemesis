@@ -125,10 +125,8 @@ svg { width: 1.1em; height: 1.1em; flex: none; }
 /* the long buttons are white; the front ones carry a drawing on the right that fades away toward the word,
    faint until pointed at */
 .menu nav .btn { background: var(--white); color: var(--ink); }
-.menu nav .btn:focus-visible { filter: brightness(0.84); }
 /* the small ones are dark */
 .menu .corner .btn, .menu nav .btn.quit { background: var(--bar); color: var(--white); }
-.menu .corner .btn:focus-visible, .menu nav .btn.quit:focus-visible { filter: brightness(0.84); }
 .menu .btn.toned { position: relative; isolation: isolate; }
 .menu .btn .face-in {
   position: absolute; z-index: -1; top: 0; right: 0; height: 100%; width: auto; aspect-ratio: 15 / 4; background: none; pointer-events: none;
@@ -141,28 +139,74 @@ svg { width: 1.1em; height: 1.1em; flex: none; }
 /* nothing hovers under a finger, so the drawings are shown in full from the start */
 @media (pointer: coarse), (max-width: 620px) { .menu .btn .face-in { opacity: 1; } }
 .menu nav .btn.level.primary .pips i.on { background: var(--blue); }
-/* the small ones share the buttons' height; on a wide screen they stand top right, level with the top of
-   the capitals in the logo's name */
-.menu .corner { right: var(--side); top: calc(var(--pad) + var(--logo) * 1.075); display: flex; }
+/* the small ones share the buttons' height; on a wide screen they stand bottom right, on the same line as
+   the menu's last button */
+.menu .corner { right: var(--side); bottom: var(--pad); display: flex; }
 .menu .corner .btn { width: 76px; height: var(--row); min-width: 0; padding: 0; justify-content: center; animation: slide-in 0.6s var(--ease) 0.2s backwards; }
 /* their slanted sides stand as far apart as the long buttons do: the lean is taken back out */
-.menu .corner .btn + .btn { margin-left: calc(9.5px - var(--rhomb-x)); }
+.menu .corner .push + .push { margin-left: calc(9.5px - var(--rhomb-x)); }
+/* each one clickable only where it is, not where its neighbour's box overlaps it */
+.menu .corner .push { display: flex; pointer-events: none; }
+.menu .corner .btn { pointer-events: auto; }
 .menu .corner svg { width: 24px; height: 24px; }
-/* you, bottom right, on the same bottom line as the menu's buttons */
+/* you, top right, level with the top of the capitals in the logo's name */
+.menu .me-push { position: absolute; right: var(--side); top: calc(var(--pad) + var(--logo) * 1.075); display: flex; justify-content: flex-end; }
 .me-card {
-  right: var(--side); bottom: var(--pad); display: flex; align-items: center; gap: 14px; width: min(340px, calc(100vw - 40px)); padding: 12px 28px 12px 22px;
+  position: relative; display: flex; align-items: center; gap: 14px; width: min(340px, calc(100vw - 40px)); padding: 14px 28px 12px 22px;
   text-align: left; color: var(--white); background: var(--bar);
-  clip-path: polygon(18px 0, 100% 0, calc(100% - 18px) 100%, 0 100%); transition: transform 0.35s var(--ease), filter 0.25s;
+  clip-path: polygon(18px 0, 100% 0, calc(100% - 18px) 100%, 0 100%); transition: transform 0.35s var(--ease);
 }
-.me-card::before { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--blue); }
-.me-card:hover { transform: translateY(-2px); filter: brightness(0.84); }
 .me-card .avatar { width: 62px; height: 62px; }
-.me-card > span { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1; }
-.me-card b { font-family: var(--title); font-weight: 500; font-size: 1.1rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.me-card > span:not(.crowns) { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1; }
+.me-card .crowns { position: absolute; top: 9px; right: 34px; display: flex; align-items: center; gap: 4px; font-size: 0.8rem; font-weight: 500; }
+.me-card .crowns svg { width: 16px; height: 16px; color: #f1c04a; }
+.me-card b { font-family: var(--title); font-weight: 500; font-size: 1.1rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-right: 52px; }
 .me-card small { font-size: 0.7rem; opacity: 0.75; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.me-card .xp { display: block; height: 8px; margin: 2px 0; background: rgba(255, 255, 255, 0.16); transform: skewX(-15deg); }
-.me-card .xp i { display: block; height: 100%; background: var(--blue); transition: width 0.5s var(--ease); }
-.me-card small.lv { display: flex; justify-content: space-between; gap: 8px; }
+.me-card .xp { display: block; height: 8px; margin: 3px 0; background: rgba(255, 255, 255, 0.16); transform: skewX(-15deg); }
+.me-card .xp i { position: relative; display: block; height: 100%; background: var(--blue); transition: width 0.5s var(--ease); }
+/* the glint at the tip of what you have, as Rocket League has it: a white sliver that stands out of the bar, in a soft glow */
+.me-card .xp i.lit::before { content: ''; position: absolute; top: 50%; right: -17px; width: 34px; height: 18px; translate: 0 -50%; pointer-events: none; background: radial-gradient(closest-side, rgba(215, 232, 255, 0.95), rgba(95, 150, 255, 0.55) 45%, transparent); animation: glint 2.4s ease-in-out infinite alternate; }
+.me-card .xp i.lit::after { content: ''; position: absolute; top: -4px; bottom: -4px; right: -1.5px; width: 3px; background: var(--white); transform: skewX(-12deg); box-shadow: 0 0 6px 1px rgba(190, 216, 255, 0.95); }
+@keyframes glint { from { opacity: 0.7; } to { opacity: 1; } }
+.me-card small.lv { display: flex; justify-content: space-between; gap: 8px; opacity: 1; }
+.me-card small.lv > span { opacity: 0.75; }
+.me-card small.lv > span.of { opacity: 0.6; }
+
+/* ───────── pointing at a button of the menu pushes it aside, and a rhomboid grows where it was */
+.push { position: relative; display: block; --grow: 16px; }
+.push > .btn, .push > .me-card { transition: transform 0.35s var(--ease), opacity 0.25s; }
+.menu .push > .btn:hover:not(:disabled), .menu .push > .me-card:hover { transform: none; filter: none; }
+.menu .push > .btn:active:not(:disabled), .menu .push > .me-card:active { scale: 0.97; }
+.push::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: var(--rhomb-x); background: var(--tone); clip-path: polygon(var(--rhomb-x) 0, 100% 0, calc(100% - var(--rhomb-x)) 100%, 0 100%); transition: width 0.35s var(--ease); cursor: pointer; }
+.push { --rhomb-x: 15px; }
+.push.me-push { --rhomb-x: 18px; }
+.push.red { --tone: var(--red); }
+.push.blue { --tone: var(--blue); }
+.push.yellow { --tone: #f1c04a; }
+.push.green { --tone: #2fa36b; }
+.push.purple { --tone: #8a5cf0; }
+.push.white { --tone: var(--white); }
+.push.gray { --tone: #9a95a8; }
+.menu nav .push.half { width: 50%; min-width: max-content; }
+.menu nav .push.half .btn.quit { width: 100%; }
+.menu nav .push:nth-child(2) > .btn { animation-delay: 0.05s; }
+.menu nav .push:nth-child(3) > .btn { animation-delay: 0.1s; }
+.menu nav .push:nth-child(4) > .btn { animation-delay: 0.15s; }
+.menu nav .push:nth-child(5) > .btn { animation-delay: 0.2s; }
+@media (hover: hover) {
+  .push:hover::before, .push:has(> :focus-visible)::before { width: calc(var(--rhomb-x) + var(--grow)); }
+  .push:hover > .btn:not(:disabled), .push:hover > .me-card, .push > :focus-visible { transform: translateX(calc(var(--grow) + 6px)); }
+  .menu .push:hover > .btn:hover:not(:disabled), .menu .push:hover > .me-card:hover { transform: translateX(calc(var(--grow) + 6px)); }
+}
+/* (an unseen strip keeps a small button pointed at while it lifts off the pointer) */
+.corner .push:hover::after { content: ''; position: absolute; left: var(--rhomb-x); right: var(--rhomb-x); bottom: 0; height: 20px; pointer-events: auto; }
+/* the small ones go up along their own slant, and the rhomboid grows from beneath them */
+.corner .push { --rhomb-x: 15px; --lift: 14px; --lean: calc(15px * 14 / 46); }
+.corner .push::before { top: auto; width: auto; height: 9px; clip-path: polygon(3px 0, 100% 0, calc(100% - 3px) 100%, 0 100%); right: var(--rhomb-x); transform: scaleY(0); transform-origin: bottom; transition: transform 0.35s var(--ease); }
+@media (hover: hover) {
+  .corner .push:hover::before, .corner .push:has(> :focus-visible)::before { width: auto; transform: scaleY(1); }
+  .menu .corner .push:hover > .btn, .menu .corner .push:hover > .btn:hover, .menu .corner .push > .btn:focus-visible { transform: translate(var(--lean), calc(-1 * var(--lift))); }
+}
 /* narrow or short screens: one column, everything the same, only stacked */
 @media (max-width: 720px), (max-height: 560px) {
   .menu { display: flex; flex-direction: column; align-items: flex-start; gap: 14px; overflow-y: auto; pointer-events: auto; padding: max(var(--pad), env(safe-area-inset-top)) var(--side) max(var(--pad), env(safe-area-inset-bottom)); }
@@ -1336,11 +1380,14 @@ ul { list-style: none; }
 }
 /* on a phone your banner is just your picture and your name, in the top right corner, and the lesser buttons are smaller */
 @media (max-width: 620px), (max-height: 560px) {
-  .menu .me-card { position: absolute; bottom: auto; top: max(var(--pad), env(safe-area-inset-top)); right: max(var(--side), env(safe-area-inset-right)); width: auto; max-width: calc(100vw - 2 * var(--side)); gap: 8px; padding: 5px 18px 7px 14px; clip-path: polygon(13px 0, 100% 0, calc(100% - 13px) 100%, 0 100%); }
-  .menu .me-card :is(.deck, .xp, .lv) { display: none; }
+  .menu .me-push { position: absolute; bottom: auto; top: max(var(--pad), env(safe-area-inset-top)); right: max(var(--side), env(safe-area-inset-right)); }
+  .menu .me-card { width: auto; max-width: calc(100vw - 2 * var(--side)); gap: 8px; padding: 5px 18px 7px 14px; clip-path: polygon(13px 0, 100% 0, calc(100% - 13px) 100%, 0 100%); }
+  .menu .me-card :is(.deck, .xp, .lv, .crowns) { display: none; }
+  .menu .me-card b { padding-right: 0; }
   .menu .me-card .avatar { width: 32px; height: 32px; }
   .menu .me-card b { font-size: 0.8rem; }
   .menu .corner .btn, .menu nav .btn.quit { height: calc(var(--row) * 0.8); --rhomb-x: 12px; }
+  .push.half, .corner .push { --rhomb-x: 12px; }
   /* there can be five small ones (Discord and the Workshop): they narrow to fit the screen */
   .menu .corner .btn { width: min(56px, 15vw); }
   .menu .corner svg { width: 20px; height: 20px; }
@@ -1507,3 +1554,5 @@ body:has(.menu) .now-playing.toast { right: clamp(20px, 5.5vw, 96px); bottom: au
 .pill.kingdom { display: inline-flex; align-items: center; gap: 6px; background: var(--kingdom); opacity: 0.55; }
 .pill.kingdom.on { background: var(--kingdom); opacity: 1; box-shadow: inset 0 0 0 2px var(--white); }
 .pill.kingdom img { width: 16px; height: 16px; }
+.songs .song-row { justify-content: space-between; gap: 12px; flex-wrap: nowrap; }
+.songs .block > div { display: flex; flex-direction: column; gap: 10px; }

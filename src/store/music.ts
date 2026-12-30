@@ -29,9 +29,11 @@ export const useMusic = create(() => ({
   battle: first('battle'),
   /** Goes up each time the menu's "now playing" should show itself. */
   announced: 0,
+  /** Goes up when songs arrive from the server or leave it. */
+  changed: 0,
 }));
 
-export const songOf = (list: Playlist) => SONGS[list][useMusic.getState()[list]];
+export const songOf = (list: Playlist) => SONGS[list][useMusic.getState()[list]] ?? SONGS[list][0];
 
 export function announce() {
   useMusic.setState((s) => ({ announced: s.announced + 1 }));

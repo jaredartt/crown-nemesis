@@ -10,7 +10,8 @@ const SLIDE = 550;
 
 export function NowPlaying({ list }: { list: Playlist }) {
   const index = useMusic((s) => s[list]);
-  const song = SONGS[list][index];
+  useMusic((s) => s.changed);
+  const song = SONGS[list][index] ?? SONGS[list][0];
   return (
     <>
       <button className="step" onClick={() => stepSong(list, -1)} aria-label="Previous song">

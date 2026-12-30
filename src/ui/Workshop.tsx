@@ -19,6 +19,7 @@ import { specialsOf } from '../engine/describe';
 import { MOVE_ICONS, moveIcon } from './moveIcons';
 import { FxField } from './FxPicker';
 import { STATUS_ICONS } from './icons';
+import { SongsEditor } from './SongsEditor';
 import { CardScore, CardValue, ValuesPage } from './Values';
 
 const TYPES: CardType[] = ['king', 'unit', 'structure', 'item'];
@@ -26,7 +27,7 @@ const TYPES: CardType[] = ['king', 'unit', 'structure', 'item'];
 export function Workshop() {
   const app = useApp();
   const ctx: Ctx = useMemo(() => ({ lib: libraryWith(app.edits), rules: app.rules }), [app.edits, app.rules]);
-  const [tab, setTab] = useState<'cards' | 'values' | 'rules' | 'board' | 'effects' | 'season' | 'bots'>('cards');
+  const [tab, setTab] = useState<'cards' | 'values' | 'rules' | 'board' | 'effects' | 'season' | 'bots' | 'music'>('cards');
   const [id, setId] = useState('keidos');
   const [query, setQuery] = useState('');
   // on a phone the list and the editor each take the whole screen
@@ -90,6 +91,9 @@ export function Workshop() {
           <button className={`pill ${tab === 'bots' ? 'on' : ''}`} onClick={() => setTab('bots')}>
             Bots
           </button>
+          <button className={`pill ${tab === 'music' ? 'on' : ''}`} onClick={() => setTab('music')}>
+            Music
+          </button>
         </nav>
         <div className="row end">
           <button className="btn small" onClick={download} title="Save your cards, rules and kingdoms to a file">
@@ -132,6 +136,8 @@ export function Workshop() {
         <SeasonEditor />
       ) : tab === 'bots' ? (
         <BotsEditor />
+      ) : tab === 'music' ? (
+        <SongsEditor />
       ) : (
         <div className={`workshop-body ${open ? 'editing' : ''}`}>
           <div className="phone-bar">

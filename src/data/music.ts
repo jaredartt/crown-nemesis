@@ -7,6 +7,17 @@ export interface Song {
   title: string;
   author: string;
   gain: number;
+  id?: number; // one added from the Workbench, kept on the server (its file is then a whole address)
+}
+
+/** Where a song is fetched from. */
+export const urlOf = (file: string) => (file.startsWith('http') ? file : `audio/${file}`);
+
+/** The root of the mean square of a song: what two songs compare by when matching their volume. */
+export function loudness(b: { numberOfChannels: number; length: number; getChannelData: (c: number) => Float32Array }) {
+  let sum = 0;
+  for (let c = 0; c < b.numberOfChannels; c++) for (const v of b.getChannelData(c)) sum += v * v;
+  return Math.sqrt(sum / (b.length * b.numberOfChannels));
 }
 
 export const SONGS = {
@@ -23,6 +34,6 @@ export const SONGS = {
     { file: 'themea.m4a', title: 'Battle Theme A', author: 'cynicmusic', gain: 0.26 },
     { file: 'pursuit.m4a', title: 'Determined Pursuit', author: 'Emma_MA', gain: 0.32 },
   ],
-} satisfies Record<string, Song[]>;
+} satisfies Record<string, Song[]> as Record<'menu' | 'battle', Song[]>;
 
 export type Playlist = keyof typeof SONGS;

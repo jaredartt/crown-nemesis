@@ -39,6 +39,9 @@ const NAME = /^[A-Za-z0-9_]{3,16}$/;
 const SEEKING_EVERY = 10 * 60_000; // how often the same match link is announced
 const ADMIN = 'jaredartt'; // the one account that may change the board and the season for everyone
 const CHAT_KEPT = 40; // lines shown to someone who joins late
+const SONG_LIMIT = 10 * 1024 * 1024;
+const SONGS_KEPT = 40;
+const PART = 1024 * 1024; // a song is stored in pieces: one row holds at most 2 MB
 
 /** How long the computer takes over what just happened, so both ends can follow it. */
 const PACE: Partial<Record<GameEvent['type'], number>> = { turnStart: 1800, summon: 1100, move: 600, attack: 2600, ability: 1600, item: 1600, death: 500 };
@@ -58,8 +61,8 @@ export default {
     if (!originAllowed(env, origin)) return new Response('Not allowed', { status: 403 });
     const cors = {
       'Access-Control-Allow-Origin': origin!,
-      'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-      'Access-Control-Allow-Headers': 'Content-Type',
+      'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS',
+      'Access-Control-Allow-Headers': 'Content-Type, Authorization',
       Vary: 'Origin',
     };
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
@@ -71,6 +74,36 @@ export default {
       const replay = await hub.replay(new URL(request.url).searchParams.get('id') ?? '');
       if (!replay) return new Response('Not found', { status: 404, headers: cors });
       return new Response(replay, { headers: { ...cors, 'Content-Type': 'application/json' } });
+    }
+    // songs added from the Workbench: anyone may listen, only the admin may add or remove one
+    const query = new URL(request.url).searchParams;
+    if (request.method === 'GET' && path === '/songs') return Response.json(await hub.songs(), { headers: cors });
+    if (request.method === 'GET' && path === '/song') {
+      const song = await hub.song(Number(query.get('id')));
+      if (!song) return new Response('Not found', { status: 404, headers: cors });
+      // an id is never used twice, so a song can be kept for good
+      return new Response(song.data, { headers: { ...cors, 'Content-Type': song.type, 'Cache-Control': 'public, max-age=31536000, immutable' } });
+    }
+    if (path === '/api/song' && (request.method === 'POST' || request.method === 'DELETE')) {
+      const session = (request.headers.get('Authorization') ?? '').replace(/^Bearer /, '');
+      const refuse = (error: string, status: number) => Response.json({ error }, { status, headers: cors });
+      // asked before the file is read
+      if (!(await hub.isAdmin(session))) return refuse('Only jaredartt can change the music. Sign in and try again.', 403);
+      if (request.method === 'DELETE') {
+        await hub.removeSong(Number(query.get('id')));
+        return Response.json({}, { headers: cors });
+      }
+      if (Number(request.headers.get('Content-Length') ?? Infinity) > SONG_LIMIT) return refuse('That song is over 10 MB.', 413);
+      const type = request.headers.get('Content-Type') ?? '';
+      const list = query.get('list') ?? '';
+      const title = tidy(query.get('title') ?? '', 60);
+      const author = tidy(query.get('author') ?? '', 60);
+      const gain = Number(query.get('gain'));
+      if (!['audio/mpeg', 'audio/mp4'].includes(type) || !['menu', 'battle'].includes(list) || !title || !author || !(gain > 0 && gain <= 1.5)) return refuse('Something about that song is missing.', 400);
+      const data = await request.arrayBuffer();
+      if (!data.byteLength || data.byteLength > SONG_LIMIT) return refuse('That song is over 10 MB.', 413);
+      const error = await hub.addSong({ list, title, author, licence: tidy(query.get('licence') ?? '', 30), gain, type }, data);
+      return error ? refuse(error, 400) : Response.json({}, { headers: cors });
     }
     if (request.method !== 'POST' || !['/api/register', '/api/login', '/api/oauth'].includes(path)) return new Response('Not found', { status: 404, headers: cors });
     const text = await request.text();
@@ -185,6 +218,8 @@ export class Hub extends DurableObject<Env> {
     sql.exec(`CREATE TABLE IF NOT EXISTS matches (id TEXT PRIMARY KEY, data TEXT)`);
     sql.exec(`CREATE TABLE IF NOT EXISTS identities (id TEXT PRIMARY KEY, key TEXT)`);
     sql.exec(`CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT)`);
+    sql.exec(`CREATE TABLE IF NOT EXISTS songs (id INTEGER PRIMARY KEY AUTOINCREMENT, list TEXT, title TEXT, author TEXT, licence TEXT, gain REAL, type TEXT)`);
+    sql.exec(`CREATE TABLE IF NOT EXISTS song_parts (id INTEGER, n INTEGER, data BLOB, PRIMARY KEY (id, n))`);
     // friends are kept both ways round; requests and blocks only from the one who made them
     sql.exec(`CREATE TABLE IF NOT EXISTS friends (key TEXT, other TEXT, PRIMARY KEY (key, other))`);
     sql.exec(`CREATE TABLE IF NOT EXISTS requests (key TEXT, other TEXT, PRIMARY KEY (key, other))`);
@@ -459,6 +494,42 @@ export class Hub extends DurableObject<Env> {
   }
 
   // ── sockets
+
+  async isAdmin(session: string) {
+    return !!session && (await this.sessionKey(session)) === ADMIN;
+  }
+
+  songs() {
+    return this.ctx.storage.sql.exec('SELECT id, list, title, author, licence, gain FROM songs ORDER BY id').toArray();
+  }
+
+  song(id: number) {
+    const sql = this.ctx.storage.sql;
+    const about = sql.exec<{ type: string }>('SELECT type FROM songs WHERE id = ?', id).toArray()[0];
+    if (!about) return null;
+    const parts = sql.exec<{ data: ArrayBuffer }>('SELECT data FROM song_parts WHERE id = ? ORDER BY n', id).toArray();
+    const data = new Uint8Array(parts.reduce((n, p) => n + p.data.byteLength, 0));
+    let at = 0;
+    for (const p of parts) {
+      data.set(new Uint8Array(p.data), at);
+      at += p.data.byteLength;
+    }
+    return { type: about.type, data };
+  }
+
+  /** Returns what went wrong, or null. */
+  addSong(s: { list: string; title: string; author: string; licence: string; gain: number; type: string }, data: ArrayBuffer) {
+    const sql = this.ctx.storage.sql;
+    if (sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM songs').one().n >= SONGS_KEPT) return 'There are enough songs. Remove one first.';
+    const { id } = sql.exec<{ id: number }>('INSERT INTO songs (list, title, author, licence, gain, type) VALUES (?, ?, ?, ?, ?, ?) RETURNING id', s.list, s.title, s.author, s.licence, s.gain, s.type).one();
+    for (let n = 0; n * PART < data.byteLength; n++) sql.exec('INSERT INTO song_parts VALUES (?, ?, ?)', id, n, data.slice(n * PART, (n + 1) * PART));
+    return null;
+  }
+
+  removeSong(id: number) {
+    this.ctx.storage.sql.exec('DELETE FROM songs WHERE id = ?', id);
+    this.ctx.storage.sql.exec('DELETE FROM song_parts WHERE id = ?', id);
+  }
 
   async fetch(): Promise<Response> {
     const [client, server] = Object.values(new WebSocketPair());
