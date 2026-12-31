@@ -1,5 +1,6 @@
 /** The update notes in Spanish, by version. A version missing here shows in English. */
 export const CHANGELOG_ES: Record<string, string[]> = {
+  '0.85': ['En la pantalla de inicio del iPhone, la hora y la batería tienen ahora su propia barra, para que el juego llegue hasta abajo. Tienes que volver a añadir el icono a la pantalla de inicio.'],
   '0.84': [
     'Novedad: la Clasificación, con todos los jugadores y su MMR. Pulsa el trofeo del menú principal y luego a cualquiera para ver su perfil.',
     'El botón de música ya no está en el menú principal. Las canciones se siguen cambiando en Ajustes.',
