@@ -23,7 +23,8 @@ import { Title } from './Title';
 import { Guide } from './Guide';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { specialsOf } from '../engine/describe';
-import { faceOf } from '../data/faces';
+import { faceOf, KINGDOMS } from '../data/faces';
+import { moveNameOf } from '../lang/card';
 import { attackTargets, canAct, cardOf, cardsAlive, maxLife, obstacleTargets, reachable, stat, statusesOf, unitById } from '../engine/query';
 import type { Side } from '../engine/types';
 import type { Stage } from '../scene/stage';
@@ -31,11 +32,11 @@ import { openPlayer, send, useNet } from '../net/client';
 import { useApp } from '../store/app';
 import { useIntro } from '../store/intro';
 import {
-  answerDraw, cancel, canSwap, chooseMenu, chooseMove, chosenEnough, clearPinned, clickHand, confirm, endDrag, endTurn, holdCard, hoverHand, keepThrown, leaveBattle, menuOptions, moveDrag, pause, placeGhost, pressSwap,
+  answerDraw, cancel, canSwap, chooseMenu, chooseMove, chosenEnough, clearPinned, clickHand, coachPress, confirm, setListed, endDrag, endTurn, holdCard, hoverHand, keepThrown, leaveBattle, menuOptions, moveDrag, pause, placeGhost, pressSwap,
   refresh, releaseHold, rematch, somethingLeft, startDrag, PLACE_WARNING, TURN_WARNING, useBattle,
 } from '../store/battle';
 import { Avatar } from './Avatar';
-import { Art, CardFace } from './CardFace';
+import { Art, CardFace, MoveBlock, iconFor } from './CardFace';
 
 // head and shoulders, for the guide's rhombus
 import { Copy } from './Copy';
@@ -139,8 +140,11 @@ export function Battle({ stage }: { stage: Stage }) {
   const lesson = coach ? LESSONS[coach.step] : null;
   const turnsLeft = shown?.phase === 'play' && ctx.rules.turnLimit > 0 ? ctx.rules.turnLimit - shown.turn + 1 : 0;
   // training keeps Swap out of sight until Wuzu gets to it
-  const swapKnown = !coach || coach.step >= LESSONS.findIndex((l) => l.button === 'swap');
+  const swapKnown = !coach || coach.step >= LESSONS.findIndex((l) => l.order?.do === 'swap');
   const presenting = useIntro((s) => !!s.intro);
+  const press = useCoachPress();
+  // in the training battle every card but the one asked for is grayed
+  const hush = (id: string) => (press ? (press.hand?.includes(id) ? 'coach-card' : 'coach-off') : '');
   const dragging = useCardDrag();
   const [w, h] = useWindowSize();
   const cardW = handCardWidth(w, h);
@@ -245,7 +249,7 @@ export function Battle({ stage }: { stage: Stage }) {
     <>
     <Versus />
     <div
-      className={`battle ${over && !replay ? 'ended' : ''} ${presenting ? 'presenting' : ''} ${watching ? 'spectating' : ''} ${lesson?.button && !busy ? `teach-${lesson.button}` : ''} ${lesson?.fragments ? 'teach-fragments' : ''}`}
+      className={`battle ${over && !replay ? 'ended' : ''} ${presenting ? 'presenting' : ''} ${watching ? 'spectating' : ''} ${lesson?.fragments ? 'teach-fragments' : ''}`}
       style={{ ['--hand-w' as string]: `${cardW}px`, ['--top-h' as string]: `${bars[0]}px`, ['--dock-h' as string]: `${bars[1]}px` }}
       onContextMenu={(e) => e.preventDefault()}
     >
@@ -341,7 +345,7 @@ export function Battle({ stage }: { stage: Stage }) {
         <div className="hand" hidden={watching}>
           {placing && (
             <button
-              className={`slot king ${drag?.king ? 'lifted' : ''} ${lesson ? 'coach-card' : ''}`}
+              className={`slot king ${drag?.king ? 'lifted' : ''} ${hush(me.kingId)}`}
               data-hand={me.kingId}
               {...dragging.handlers(me.kingId, true)}
               onClick={(e) => dragging.click(() => clickHand(me.kingId, e.currentTarget))}
@@ -359,7 +363,7 @@ export function Battle({ stage }: { stage: Stage }) {
             return (
               <button
                 key={id}
-                className={`slot ${picked ? 'picked' : ''} ${card.cost > me.coins ? 'poor' : ''} ${drag?.cardId === id ? 'lifted' : ''} ${lesson?.card === id && !busy ? 'coach-card' : ''}`}
+                className={`slot ${picked ? 'picked' : ''} ${card.cost > me.coins ? 'poor' : ''} ${drag?.cardId === id ? 'lifted' : ''} ${hush(id)}`}
                 data-hand={id}
                 {...dragging.handlers(id, false)}
                 onClick={(e) => dragging.click(() => clickHand(id, e.currentTarget))}
@@ -385,7 +389,7 @@ export function Battle({ stage }: { stage: Stage }) {
             <>
               <Wallet coins={me.coins} />
               <div>
-                <button className={`btn primary end ${spent || (lesson?.button === 'end' && !busy) ? 'done' : ''}`} disabled={!myTurn} onClick={endTurn}>
+                <button className={`btn primary end ${spent || press?.button === 'end' ? 'done' : ''}`} {...teach(press, 'end', !myTurn)} onClick={endTurn}>
                   {state.active === 1 && state.phase === 'play' ? (
                     <>
                       <IconHourglass />{' '}{tr('Enemy')}
@@ -399,7 +403,7 @@ export function Battle({ stage }: { stage: Stage }) {
                 {ctx.rules.cyclesPerTurn > 0 && swapKnown && (
                   <button
                     className={`btn ghost swap ${swapping || (selection?.kind === 'hand' && canSwap()) ? 'on' : ''} ${swappable ? 'target' : ''} ${drag?.swap ? 'drop' : ''}`}
-                    disabled={!canSwap()}
+                    {...teach(press, 'swap', !canSwap())}
                     onClick={pressSwap}
                     title={tr('Trade a card in your hand for a new draw')}
                   >
@@ -636,8 +640,25 @@ function aims(sel: { mode: string }) {
 }
 
 /** While choosing a target: what the ability does, and the way back, under the board. */
+/** The training battle's next press, kept up to date. */
+function useCoachPress() {
+  useBattle((s) => s.coach);
+  useBattle((s) => s.selection);
+  useBattle((s) => s.shown);
+  useBattle((s) => s.listed);
+  useBattle((s) => s.busy);
+  return coachPress();
+}
+
+/** On a button: lit if the training battle asks for it now, grayed if it asks for something else. */
+const teach = (press: ReturnType<typeof coachPress>, button: string, off = false) => ({
+  disabled: off || (!!press && press.button !== button),
+  'data-press': press?.button === button || undefined,
+});
+
 function Aiming() {
   const { selection: sel, busy, ctx } = useBattle();
+  const press = useCoachPress();
   if (sel?.kind !== 'unit' || sel.mode === 'move' || busy || !aims(sel)) return null;
   if (sel.mode === 'attack' && sel.target !== null) return null;
   const options = menuOptions();
@@ -650,7 +671,7 @@ function Aiming() {
       {/* once everything is picked, the orders sit beside the card */}
       {!chosenEnough(sel) && (
         <div>
-          <button className="btn small ghost" onClick={cancel}>
+          <button className="btn small ghost" disabled={!!press} onClick={cancel}>
             <IconX />{' '}{tr('Back')}
           </button>
         </div>
@@ -694,7 +715,7 @@ function ActionMenu({ stage }: { stage: Stage }) {
     const add = (t: { x: number; y: number }, weight: number) => wanted.push([t, weight]);
     const { shown, ctx: c, coach } = useBattle.getState();
     const unit = shown && unitById(shown, sel.uid);
-    const taught = coach && LESSONS[coach.step].tile;
+    const taught = coach && coachPress()?.tile;
     if (taught) add({ x: taught[0], y: taught[1] }, 1000);
     if (shown && unit) {
       const prey = sel.target !== null ? (unitById(shown, sel.target) ?? shown.obstacles.find((o) => o.uid === sel.target)) : sel.tile;
@@ -742,10 +763,11 @@ function ActionMenu({ stage }: { stage: Stage }) {
   }, [sel, stage]);
 
   // the list of what this card can use, opened by Action; it belongs to the card it was opened for
-  const [listed, setListed] = useState<number | null>(null);
+  const listed = useBattle((s) => s.listed);
   useEffect(() => {
     if (!sel || sel.mode !== 'menu' && sel.mode !== 'move') setListed(null);
   }, [sel]);
+  const press = useCoachPress();
 
   if (!sel) return null;
   const options = menuOptions();
@@ -755,6 +777,7 @@ function ActionMenu({ stage }: { stage: Stage }) {
   const resting = sel.mode === 'menu' || sel.mode === 'move';
   const listing = resting && listed === sel.uid;
   const strength = stat(ctx, useBattle.getState().shown!, options.unit, 'strength');
+  const kingdom = KINGDOMS.find((k) => k.id === faceOf(card).kingdom) ?? KINGDOMS[0];
 
   return (
     <div className="action-menu" ref={ref}>
@@ -763,52 +786,59 @@ function ActionMenu({ stage }: { stage: Stage }) {
         {resting && !listing && (
           <>
             {options.move && (
-              <button onClick={chooseMove}>
+              <button {...teach(press, 'move')} onClick={chooseMove}>
                 <IconShoe />{' '}{tr('Move')}
               </button>
             )}
             {(strength > 0 || options.ability) && (
-              <button className="o-ability" onClick={() => setListed(sel.uid)}>
+              <button {...teach(press, 'action')} onClick={() => setListed(sel.uid)}>
                 <IconSwords />{' '}{tr('Action')}
               </button>
             )}
             {options.protect && (
-              <button className="o-defend" onClick={() => chooseMenu('defend')} title={tr('An ally next to this card takes less damage until your next turn')}>
+              <button {...teach(press, 'defend')} onClick={() => chooseMenu('defend')} title={tr('An ally next to this card takes less damage until your next turn')}>
                 <IconShield />{' '}{tr('Protect')}
               </button>
             )}
-            <button onClick={() => chooseMenu('wait')}>
+            <button {...teach(press, 'wait')} onClick={() => chooseMenu('wait')}>
               <IconCheck />{' '}{tr('Wait')}
             </button>
           </>
         )}
         {listing && (
-          <>
-            {/* the plain attack, then the special move; passives are always on, so they are not listed */}
-            <button className="use" disabled={!options.attack} onClick={() => chooseMenu('attack')}>
-              <span>
-                <b>{faceOf(card).moveName}</b>
-              </span>
-              {strength > 0 && <em>{strength}</em>}
+          // the plain attack, then the special move, drawn as on the card; passives are always on, so they are not listed
+          <div className="fc-foot" style={{ ['--kingdom' as string]: kingdom.color }}>
+            <button className="use" {...teach(press, 'attack', !options.attack)} onClick={() => chooseMenu('attack')}>
+              <section className="fc-move hits">
+                <MoveBlock icon={faceOf(card).moveIcon} />
+                <div>
+                  <h5>{moveNameOf(card, faceOf(card).moveName)}</h5>
+                  <p>{tr('Reach')} {stat(ctx, useBattle.getState().shown!, options.unit, 'reach')}</p>
+                </div>
+                <b className="fc-num fc-hits" title={tr('Attack')}>{strength}</b>
+              </section>
             </button>
             {options.ability && used && (
-              <button className="use o-ability" disabled={!options.ability.ready} onClick={() => chooseMenu('ability')}>
-                <span>
-                  <b>{used.name}</b>
-                  <small>{rich(ctx, used.text)}</small>
-                </span>
-                {used.hits !== null && <em>{used.hits}</em>}
+              <button className="use" {...teach(press, 'ability', !options.ability.ready)} onClick={() => chooseMenu('ability')}>
+                <section className={`fc-special ${used.hits !== null ? 'hits' : ''}`}>
+                  <MoveBlock icon={faceOf(card).specialIcon ?? (used.ability ? iconFor(used.ability) : 'shield')} tall />
+                  <div>
+                    <h5>{used.name}</h5>
+                    <p>{rich(ctx, used.text)}</p>
+                  </div>
+                  {used.hits !== null && <b className="fc-num fc-hits">{used.hits}</b>}
+                </section>
               </button>
             )}
-          </>
+          </div>
         )}
         {sel.mode === 'ability' && used && !chosenEnough(sel) && <p>{rich(ctx, used.text)}</p>}
         {(sel.mode === 'attack' || sel.mode === 'ability') && (
-          <button className="go" onClick={confirm}>
+          <button className="go" {...teach(press, 'confirm')} onClick={confirm}>
             <IconCheck />{' '}{tr('Confirm')}
           </button>
         )}
-        <button className="back" onClick={listing ? () => setListed(null) : cancel}>
+        <button className="back" disabled={!!press} onClick={listing ? () => setListed(null) : cancel}>
           <IconX />{' '}{tr('Cancel')}
         </button>
       </div>

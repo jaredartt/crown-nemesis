@@ -1,7 +1,7 @@
 /** Drives a match: what is selected, what gets highlighted, when the computer plays. */
 import { create } from 'zustand';
 import type { Gain } from '../net/season';
-import { LESSONS, TUTORIAL_CTX, tutorialStart } from './tutorial';
+import { LESSONS, TUTORIAL_CTX, tutorialLibrary, tutorialStart } from './tutorial';
 import { LIFE_PER_TILE, tilesOf } from '../engine/obstacles';
 import { setEnding, setTraining, sfx } from '../audio/audio';
 import { nextMove } from '../bot/client';
@@ -24,11 +24,13 @@ import { onBoard } from '../net/settings';
 import { flipReplay, stateAt, turnStops, type Replay } from '../net/social';
 import type { Banner, DuelSide, Stage, Tile } from '../scene/stage';
 import type { MarkKind } from '../scene/meshes';
-import { currentCtx, deckProblem, useApp } from './app';
+import { currentCtx, deckProblem, libraryWith, useApp } from './app';
 import { forgetLooks, noteLook, playLook } from './looks';
 import { cancelIntro, playIntro, type Fighter } from './intro';
 import { addEntries, describeAction, type HistoryEntry } from './history';
-import { abilityName, cardName } from '../lang/card';
+import { abilityName, cardName, moveNameOf } from '../lang/card';
+import { faceOf } from '../data/faces';
+import { specialsOf } from '../engine/describe';
 import { tr } from '../lang';
 
 export interface PreviewRef {
@@ -132,6 +134,7 @@ interface BattleState {
   drag: Drag | null;
   touch: boolean; // the last press was a finger, so cards open by holding them
   held: PreviewRef | null; // the card a finger is resting on
+  listed: number | null; // the card whose moves are listed, after Action
   coach: { step: number; miss: number; read?: boolean } | null; // in the training battle: the lesson, wrong tries at it, and whether its line was tapped
   rival: { name: string; avatar: string } | null; // who you face offline; online, the match says
   paused: boolean; // the pause menu is up
@@ -144,6 +147,7 @@ interface BattleState {
 }
 
 const initial = (): BattleState => ({
+  listed: null,
   online: null,
   replay: null,
   ctx: currentCtx(),
@@ -272,7 +276,7 @@ export function startTutorial() {
   canon = null;
   stopClock();
   const state = tutorialStart();
-  const ctx = TUTORIAL_CTX;
+  const ctx = { ...TUTORIAL_CTX, lib: tutorialLibrary(libraryWith(app.edits)) };
   stage.reset();
   stage.ctx = ctx;
   stage.setBoard(ctx.rules.width, ctx.rules.height, 7);
@@ -305,12 +309,67 @@ export function readLesson() {
   if (coach) set({ coach: { ...coach, read: true } });
 }
 
+/** The one thing to press next in the training battle. Everything else is grayed out and does nothing. */
+export interface Press {
+  say: string; // what Wuzu says; {it} is filled with the name below
+  it?: string;
+  tile?: [number, number]; // on the board
+  hand?: string[]; // cards in your hand
+  button?: 'move' | 'action' | 'attack' | 'ability' | 'defend' | 'confirm' | 'end' | 'swap';
+}
+
+export function coachPress(): Press | null {
+  const { coach, selection: sel, shown, listed, busy, ctx } = get();
+  if (!coach || busy || !shown) return null;
+  const o = LESSONS[coach.step].order;
+  if (!o) return null;
+  const card = (id: string) => ctx.lib[id];
+  if (o.do === 'king') {
+    const id = shown.players[0].kingId;
+    return { say: 'Drag {it} from the bottom onto the glowing tile.', it: cardName(card(id)), hand: [id], tile: o.tile };
+  }
+  if (o.do === 'summon') return { say: 'Drag {it} onto the glowing tile.', it: cardName(card(o.card)), hand: [o.card], tile: o.tile };
+  if (o.do === 'end') return { say: 'Tap {end}.', button: 'end' };
+  if (o.do === 'swap')
+    return sel?.kind === 'hand' ? { say: 'Now tap {swap}.', button: 'swap', hand: [sel.cardId] } : { say: 'Tap a card you don’t want.', hand: shown.players[0].hand };
+
+  const unit = shown.units.find((u) => u.owner === 0 && u.cardId === o.who);
+  if (!unit) return null;
+  if (sel?.kind !== 'unit' || sel.uid !== unit.uid) return { say: 'Tap {it} on the board.', it: cardName(card(o.who)), tile: [unit.x, unit.y] };
+  if (o.from && (sel.to.x !== o.from[0] || sel.to.y !== o.from[1]))
+    return sel.mode === 'walk' ? { say: 'Now tap the glowing tile to walk there.', tile: o.from } : { say: 'Tap {move} to walk.', button: 'move' };
+  if (sel.mode === 'menu' || sel.mode === 'move') {
+    if (o.do === 'defend') return { say: 'Tap {protect}.', button: 'defend' };
+    if (listed !== sel.uid) return { say: 'Tap {action} to see the moves.', button: 'action' };
+    return o.do === 'attack'
+      ? { say: 'Tap {it}, the attack.', it: moveNameOf(card(o.who), faceOf(card(o.who)).moveName), button: 'attack' }
+      : { say: 'Tap {it}, the special move.', it: specialsOf(ctx, card(o.who)).find((p) => p.ability?.kind === 'ability')?.name ?? '', button: 'ability' };
+  }
+  const aim = typeof o.on === 'number' ? shown.obstacles.find((x) => x.uid === o.on) : shown.units.find((u) => u.cardId === o.on);
+  if (sel.mode === 'protect' || sel.target === null)
+    return aim ? { say: typeof o.on === 'number' ? 'Now tap the rock.' : 'Now tap {it}.', it: typeof o.on === 'number' ? undefined : cardName(card(o.on)), tile: [aim.x, aim.y] } : null;
+  return { say: 'Tap {confirm}.', button: 'confirm' };
+}
+
+/** Is this card in your hand one the lesson does not ask for? */
+const heldBack = (cardId: string) => {
+  const press = coachPress();
+  return !!press && !press.hand?.includes(cardId);
+};
+
+export const setListed = (listed: number | null) => {
+  if (get().listed === listed) return;
+  set({ listed });
+  if (get().coach) refresh();
+};
+
 /** In the training battle only the order being taught goes through; then the rival plays its part. */
 async function coached(actions: Action[]) {
   const mine = session;
   const { coach, state } = get();
   const lesson = LESSONS[coach!.step];
-  const walked = !lesson.stand || actions.some((a) => a.type === 'move' && a.x === lesson.stand![0] && a.y === lesson.stand![1]);
+  const from = lesson.order && 'from' in lesson.order ? lesson.order.from : undefined; // later steps count on it
+  const walked = !from || actions.some((a) => a.type === 'move' && a.x === from[0] && a.y === from[1]);
   if (!walked || !lesson.wants?.(actions[actions.length - 1], state!)) {
     // not what was asked: put everything back and point again
     stage!.setPath(null);
@@ -1144,6 +1203,8 @@ async function clickTile(tile: Tile | null) {
     refresh();
   }
   if (busy) return stage?.hurry();
+  const press = coachPress();
+  if (press && !(press.tile && tile && press.tile[0] === tile.x && press.tile[1] === tile.y)) return;
   if (state.pending) {
     // a card is in the air: whoever set the trap says where it lands
     if (state.pending.side === 0 && tile && !watching() && throwTiles(ctx, state).some(([x, y]) => x === tile.x && y === tile.y))
@@ -1241,7 +1302,7 @@ async function clickTile(tile: Tile | null) {
 /** The card of yours standing on this tile, as you see it, if it still has an order to take. */
 function grabbable(tile: Tile | null): number | null {
   const { state, ctx, selection: sel, busy, coach } = get();
-  if (!tile || !state || busy || state.phase !== 'play' || state.active !== 0 || state.pending || watching() || (coach && sel?.kind === 'hand')) return null;
+  if (!tile || !state || busy || coach || state.phase !== 'play' || state.active !== 0 || state.pending || watching()) return null;
   // a chosen card may be standing where it is about to go
   if (sel?.kind === 'unit' && same(sel.to, tile)) return sel.uid;
   const u = unitAt(state, tile.x, tile.y);
@@ -1298,7 +1359,7 @@ function dropAction(cardId: string, king: boolean, tile: Tile | null): Action | 
 
 export function startDrag(cardId: string, king: boolean, x: number, y: number, touch: boolean) {
   const { busy } = get();
-  if (busy) return;
+  if (busy || heldBack(cardId)) return;
   if (!king) {
     release();
     set({ selection: myTurn() ? { kind: 'hand', cardId, target: null } : null });
@@ -1404,7 +1465,7 @@ export function releaseHold() {
 
 export function clickHand(cardId: string, element: HTMLElement) {
   const { selection: sel, state, busy, swapping } = get();
-  if (!state || busy) return;
+  if (!state || busy || heldBack(cardId)) return;
   if (swapping) return swapCard(cardId);
   const again = sel?.kind === 'hand' && sel.cardId === cardId;
   release();
@@ -1611,13 +1672,12 @@ export function refresh() {
     const flying = unitById(state, state.pending.uid);
     if (flying) mark(flying.x, flying.y, 'selected');
   }
+  // the thing to press, or the card being talked about, in gold: it stands apart from the other squares lit
   const { coach } = get();
-  const point = coach && !busy ? LESSONS[coach.step].tile : undefined;
-  // in gold, so that "here" stands apart from the other squares that are lit
-  if (point) marks.set(`${point[0]},${point[1]}`, 'selected');
-  const who = coach && !busy ? LESSONS[coach.step].who : undefined;
-  const lit = who ? state?.units.find((u) => u.owner === 0 && u.cardId === who) : undefined;
-  if (lit) marks.set(`${lit.x},${lit.y}`, 'selected');
+  const lesson = coach && !busy ? LESSONS[coach.step] : undefined;
+  const talked = lesson && !lesson.order && lesson.who ? state?.units.find((u) => u.owner === 0 && u.cardId === lesson.who) : undefined;
+  const gold = coachPress()?.tile ?? (talked ? [talked.x, talked.y] : undefined);
+  if (gold) marks.set(`${gold[0]},${gold[1]}`, 'selected');
   stage.setMarks(marks);
   stage.setPath(path);
   // the cursor rests on the chosen target, or else on the card you are commanding, until you point somewhere else
