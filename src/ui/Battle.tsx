@@ -21,7 +21,7 @@ import {
 import { LESSONS } from '../store/tutorial';
 import { Title } from './Title';
 import { Guide } from './Guide';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { specialsOf } from '../engine/describe';
 import { faceOf } from '../data/faces';
 import { attackTargets, canAct, cardOf, cardsAlive, maxLife, obstacleTargets, reachable, stat, statusesOf, unitById } from '../engine/query';
@@ -63,6 +63,9 @@ function useWindowSize() {
 /** A phone held sideways: so little height that the hand has to give most of it back to the board.
  *  The same test as the one in ui.css. */
 const sideways = (w: number, h: number) => w > h && h <= 500;
+
+const LOG_EDGE = 22; // where the board may begin beside the battle log on an upright phone (its cards start further in)
+const TIP_TIME = 1600; // how long a speech bubble stays
 
 export function handCardWidth(w: number, h: number) {
   if (sideways(w, h)) return 72;
@@ -157,12 +160,13 @@ export function Battle({ stage }: { stage: Stage }) {
     return () => watch.disconnect();
   }, [inBattle]);
   useEffect(() => {
-    // Wide screens keep room for the log on the left and the card on the right; phones lay the log out in
-    // a row under the top bar. The board stands right on the hand. Nothing in a turn moves the view.
+    // Wide screens keep room for the log on the left and the card on the right; an upright phone keeps the
+    // log's narrow column on the left. The board stands right on the hand. Nothing in a turn moves the view.
     // the tutorial's speaker stands beside the board on a wide screen, and above it on an upright phone
     const upright = !wide && h > w;
     const side = wide ? (teaching ? Math.max(250, Math.min(340, w * 0.24)) : 250) : teaching && !upright ? Math.min(230, w * 0.28) : 2;
-    stage.setInsets({ top: bars[0] + (wide || sideways(w, h) ? 6 : teaching && upright ? 120 : 52), bottom: bars[1] + 2, left: side, right: side });
+    const log = upright && !teaching ? LOG_EDGE : 0; // the tutorial has no log
+    stage.setInsets({ top: bars[0] + (teaching && upright ? 120 : 6), bottom: bars[1] + 2, left: side, right: side, log });
     return () => stage.setInsets({ top: 0, bottom: 0, left: 0, right: 0 });
   }, [stage, bars, wide, teaching, w, h]);
 
@@ -223,6 +227,18 @@ export function Battle({ stage }: { stage: Stage }) {
   else if (selection?.kind === 'unit' && selection.mode === 'attack' && selection.target === null) hint = tr('Choose an enemy');
 
   const swappable = !!drag && !drag.king && canSwap();
+
+  // what the tip is about, for its bubble to point at
+  const tipAt = (): Spot | null => {
+    const edge = (found: string, under = false): Spot | null => {
+      const r = document.querySelector(found)?.getBoundingClientRect();
+      return r ? { x: r.left + r.width / 2, y: under ? r.bottom : r.top, under } : null;
+    };
+    if (online && state.phase === 'placeKing' && !placing) return edge('.topbar .king-bar.side-1', true);
+    if (drag?.swap) return edge('.tray .btn.swap');
+    if (selectedCard && selectedCard.cost > me.coins) return edge('.tray .coins');
+    return (swapping ? null : stage.litSpot()) ?? edge('.dock .hand');
+  };
   // the turn is never passed for you; the button shines when that is all there is left to do
   const spent = myTurn && !coach && state.phase === 'play' && !state.pending && !somethingLeft(ctx, state);
 
@@ -313,11 +329,12 @@ export function Battle({ stage }: { stage: Stage }) {
 
       {/* one place for what to do next */}
       <div className="status">
-        {hint && !busy && !coach && <div className="hint">{hint}</div>}
+        {hint && !busy && !coach && wide && <div className="hint">{hint}</div>}
         {!over && <Aiming />}
         {!over && <Thrown />}
       </div>
 
+      {hint && !busy && !coach && !wide && !over && <Tip text={hint} about={selection} at={tipAt} />}
       {lesson && !busy && !over && <Guide stage={stage} />}
 
       {/* your hand, and under it the bar: fragments, end turn, swap */}
@@ -852,12 +869,48 @@ function ForecastPanel() {
 
 const KINDS = { king: 'King', unit: 'Unit', structure: 'Structure', item: 'Item' };
 
+interface Spot {
+  x: number;
+  y: number;
+  under?: boolean; // the bubble hangs below what it points at
+}
+
+/** A speech bubble pointing at what it is about. It goes after a moment, or at the next touch. */
+function Tip({ text, about, at }: { text: string; about: unknown; at: () => Spot | null }) {
+  const [spot, setSpot] = useState<Spot | null>(null);
+  const box = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    setSpot(at());
+    const gone = () => setSpot(null);
+    const timer = setTimeout(gone, TIP_TIME);
+    window.addEventListener('pointerdown', gone, true);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener('pointerdown', gone, true);
+    };
+  }, [text, about]);
+  // kept on the screen, its tail still on the spot
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el || !spot) return;
+    const left = Math.max(8, Math.min(spot.x - el.offsetWidth / 2, window.innerWidth - el.offsetWidth - 8));
+    el.style.left = `${left}px`;
+    el.style.setProperty('--tail', `${spot.x - left}px`);
+  }, [spot, text]);
+  if (!spot) return null;
+  return (
+    <div ref={box} className={`tip-bubble ${spot.under ? 'under' : ''}`} style={{ top: spot.y }} role="status">
+      {text}
+    </div>
+  );
+}
+
 function DuelHud() {
   const duel = useBattle((s) => s.duel)!;
   return (
     <div className="duel">
       {duel.map((d, i) => (
-        <div key={i} className={`fighter side-${d.owner} ${i ? 'right' : 'left'}`}>
+        <div key={i} className={`fighter side-${d.owner} ${i ? 'right' : 'left'}`} style={{ left: d.x, top: d.y, width: Math.max(120, d.w) }}>
           <h3>{d.name}</h3>
           <div className="line">
             <b key={d.life}>{d.life}</b>

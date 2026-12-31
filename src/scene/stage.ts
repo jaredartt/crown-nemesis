@@ -6,6 +6,7 @@ import type { CardDef, Ctx, GameEvent, GameState, Side, VfxName } from '../engin
 import { arrowGeometry } from './arrow';
 import { SLOTS, cardFx, slotFx, statusFx, type SlotKey } from '../data/fx';
 import { useApp } from '../store/app';
+import { Backdrop } from './backdrop';
 import { Focus, FRONT_LAYER } from './focus';
 import { Glow } from './glow';
 import { setGrade } from './grade';
@@ -36,6 +37,9 @@ export interface DuelSide {
   life: number;
   max: number;
   owner: Side;
+  x: number; // the middle of the card's foot on screen, and the card's width
+  y: number;
+  w: number;
 }
 export interface Banner {
   text: string;
@@ -125,6 +129,10 @@ export class Stage {
   private height = 5;
   ctx!: Ctx;
   duels = true;
+  private backdrop = new Backdrop();
+  private handheld = matchMedia('(pointer: coarse)').matches;
+  private still3d = false; // a fight wants the world held
+  private kept = false; // and it has been
   on: StageEvents = { hover: () => {}, click: () => {}, hold: () => false, release: () => {}, cancel: () => {}, grab: () => null, lift: () => {}, drop: () => {}, banner: () => {}, duel: () => {} };
   turnText: [string, string] = ['Your turn', "Rival's turn"]; // what the banner says for each side
   backs: (string | undefined)[] = []; // the card back of each side
@@ -264,6 +272,8 @@ export class Stage {
     const ratio = this.renderer.getPixelRatio();
     this.glow.setSize(w * ratio, h * ratio);
     this.focus.setSize(this.renderer.domElement.width, this.renderer.domElement.height);
+    this.backdrop.setSize(this.renderer.domElement.width, this.renderer.domElement.height);
+    this.kept = false;
     this.rig.resize(w, h);
     // the phone was turned, or the window reshaped
     if (this.island && this.tall() !== this.snug) this.buildLand();
@@ -275,6 +285,7 @@ export class Stage {
     this.fx.dispose();
     this.glow.dispose();
     this.focus.dispose();
+    this.backdrop.dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();
     this.popups.remove();
@@ -302,10 +313,18 @@ export class Stage {
     for (const [uid, token] of this.tokens) {
       token.face.position.y = uid === this.picked ? 0.07 : 0.02;
     }
-    this.draw();
-    // crystals bloom more after dark
-    const bloom = 0.95 + this.sky.night * 0.55;
-    if (this.fancy) this.glow.render(this.renderer, this.scene, this.rig.camera, bloom);
+    // behind a fight nothing is looked at: on a phone that frame is kept and laid down again, not drawn anew
+    if (this.still3d && this.kept) this.backdrop.show(this.renderer);
+    else {
+      this.draw();
+      // crystals bloom more after dark
+      const bloom = 0.95 + this.sky.night * 0.55;
+      if (this.fancy) this.glow.render(this.renderer, this.scene, this.rig.camera, bloom);
+      if (this.still3d) {
+        this.backdrop.keep(this.renderer);
+        this.kept = true;
+      }
+    }
     for (const token of this.tokens.values()) token.pulse(this.time);
     this.ambientFx();
     this.fx.tick(dt, this.rig.camera);
@@ -638,6 +657,18 @@ export class Stage {
       mesh.material.color.set(look.color);
       mesh.material.opacity = look.opacity;
     });
+  }
+
+  /** The far edge of one of the lit squares on screen, the one nearest the middle: a tip points there. */
+  litSpot(): { x: number; y: number } | null {
+    const middle = { x: this.container.clientWidth / 2, y: this.container.clientHeight / 2 };
+    let best: { x: number; y: number } | null = null;
+    this.marks.forEach((mesh) => {
+      if (!mesh.visible) return;
+      const at = this.project(new V(mesh.position.x, 0, mesh.position.z - TILE * 0.25));
+      if (!best || Math.hypot(at.x - middle.x, at.y - middle.y) < Math.hypot(best.x - middle.x, best.y - middle.y)) best = at;
+    });
+    return best;
   }
 
   /** Obstacles keep their health to themselves until one of these asks for it. */
@@ -1219,6 +1250,7 @@ export class Stage {
   }
 
   private hideDim() {
+    this.still3d = false;
     this.dim.visible = false;
     this.dim.material.opacity = 0;
   }
@@ -1246,9 +1278,10 @@ export class Stage {
     };
     // your card stands on the left, like an RPG battle screen
     const [left, right] = a.info.owner === 0 ? [a, d] : [d, a];
+    let under: (uid: number) => { x: number; y: number; w: number };
     const hud = () =>
       !stale() &&
-      this.on.duel([left, right].map((t) => ({ name: cardName(t.card), life: t.info.life, max: t.info.maxLife, owner: t.info.owner })) as [DuelSide, DuelSide]);
+      this.on.duel([left, right].map((t) => ({ name: cardName(t.card), life: t.info.life, max: t.info.maxLife, owner: t.info.owner, ...under(t.uid) })) as [DuelSide, DuelSide]);
 
     if (!this.duels) return this.quickAttack(events, start, a, d, involved);
 
@@ -1262,6 +1295,17 @@ export class Stage {
     d.setOrder(21);
     a.lift(true);
     d.lift(true);
+    a.update({ bare: true });
+    d.update({ bare: true });
+    under = (uid) => {
+      const { p, q, s } = poses.get(uid)!;
+      // the card lies in its own x and z
+      const foot = this.project(new V(0, 0, (TOKEN / 2) * s).applyQuaternion(q).add(p));
+      const edge = this.project(new V((TOKEN / 2) * s, 0, 0).applyQuaternion(q).add(p));
+      return { x: foot.x, y: foot.y, w: 2 * (edge.x - this.project(p).x) };
+    };
+    this.still3d = this.handheld;
+    this.kept = false;
     hud();
     await Promise.all([this.showDim(), this.fly(a.group, poses.get(a.uid)!, 0.45, 0.3, easeOutSoft), this.fly(d.group, poses.get(d.uid)!, 0.45, 0.3, easeOutSoft)]);
     await this.tweens.wait(0.18);
@@ -1337,6 +1381,7 @@ export class Stage {
     back.forEach((t) => {
       t.setOrder(0);
       t.lift(false);
+      t.update({ bare: false });
     });
     this.hideDim();
     this.rig.frozen = false;

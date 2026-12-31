@@ -1,5 +1,11 @@
 /** The update notes in Spanish, by version. A version missing here shows in English. */
 export const CHANGELOG_ES: Record<string, string[]> = {
+  '0.87': [
+    'En el móvil, el registro de la partida va ahora en el lado izquierdo, y los consejos son bocadillos que señalan lo que dicen. El tablero gana el espacio.',
+    'Al alejar del todo, la vista se queda ahora en la que abre la partida.',
+    'En un combate, la vida de cada carta está justo debajo de ella, y la carta ya no muestra una segunda barra.',
+    'Los combates en el móvil deberían verse más fluidos.',
+  ],
   '0.86': [
     'En el móvil, los botones ya no se mueven bajo tu dedo: se aclaran un poco, y los blancos se oscurecen un poco.',
     'En el iPhone, al mantener el dedo ya no debería salir la lupa.',
