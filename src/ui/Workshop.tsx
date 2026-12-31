@@ -744,7 +744,7 @@ function TutorialEditor({ ctx }: { ctx: Ctx }) {
     const own = lines[key]?.[lang];
     const unknown = [...(own ?? '').matchAll(/\{(\w+)\}/g)].map((m) => m[0]).filter((h) => !(h.slice(1, -1) in holes));
     return (
-      <label className="line">
+      <label className="wuzu-line">
         <small>{lang === 'en' ? 'English' : 'Español'}</small>
         <textarea rows={Math.ceil((own ?? original).length / 30) + 1} maxLength={600} value={own ?? original} onChange={(e) => setLine(key, lang, e.target.value === original ? null : e.target.value)} />
         {unknown.length > 0 && <small className="warn">{tr('These will not fill themselves in: {list}', { list: unknown.join(' ') })}</small>}

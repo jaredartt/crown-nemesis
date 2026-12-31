@@ -1,5 +1,6 @@
 /** The update notes in Spanish, by version. A version missing here shows in English. */
 export const CHANGELOG_ES: Record<string, string[]> = {
+  '0.99': ['Vuelven las barras de vida bajo las cartas en un combate.', 'Los carteles de «Tu turno» y «Turno del rival» son más grandes.'],
   '0.98': ['Menú principal: las formas de color son más finas y van pegadas a sus botones, y el deslizamiento de un botón siempre termina antes de volver.', 'En la partida la vista ya no se aleja en el turno del rival, y sus banderas quedan justo bajo la barra superior.', 'Vuelve el cielo original, sin las rayas de abajo.'],
   '0.97': ['Un nuevo mar de nubes bajo la isla, visto desde arriba: la isla vuelve a flotar sobre él en vez de estar contra una pared.'],
   '0.96': ['Banco de trabajo → Tutorial: cambia cualquier cosa que diga Wuzu, en inglés y en español.'],
