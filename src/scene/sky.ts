@@ -29,6 +29,8 @@ const LOOKS: Record<Name, Look> = {
 };
 
 export const CYCLE = 240;
+/** Where full day begins: the menu and every match start here. */
+const MORNING = 28;
 /** [seconds into the cycle, sky]: the first half is day, the second night. */
 const TIMELINE: [number, Name][] = [
   [0, 'dawn'], [28, 'day'], [88, 'day'], [116, 'sunset'], [148, 'night'], [212, 'night'], [240, 'dawn'],
@@ -120,8 +122,7 @@ export class Sky {
   private hemi = new THREE.HemisphereLight();
   private sun = new THREE.DirectionalLight();
   private rim = new THREE.DirectionalLight();
-  // half the matches open in daylight, half at night
-  private offset = Math.random() < 0.5 ? 36 : 156;
+  private offset = MORNING; // seconds into the cycle when the clock read 0
   private hdr = {} as Record<Name, THREE.DataTexture>;
   private envScene = new THREE.Scene();
   private envMaterial: THREE.ShaderMaterial;
@@ -178,6 +179,11 @@ export class Sky {
     this.sun.shadow.radius = 2;
     this.rim.position.set(5, 4, -6);
     scene.add(this.mesh, this.hemi, this.sun, this.rim);
+  }
+
+  /** Turn the day back to its beginning, `time` being now. */
+  restart(time: number) {
+    this.offset = MORNING - time;
   }
 
   /** Make the shadows cover an island this far across from its middle. */

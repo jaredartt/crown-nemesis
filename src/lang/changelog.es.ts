@@ -1,5 +1,11 @@
 /** The update notes in Spanish, by version. A version missing here shows in English. */
 export const CHANGELOG_ES: Record<string, string[]> = {
+  '0.83': [
+    'En la pantalla de inicio del iPhone, la parte de arriba está un poco más abajo y ya no se ve cortada.',
+    'El menú y cada partida empiezan ahora de día, al principio del día.',
+    'En el móvil, los botones se mueven bajo tu dedo como con el ratón.',
+    'El botón de volver del menú principal es la mitad de ancho.',
+  ],
   '0.82': ['El saludo del menú principal ya no está.'],
   '0.81': ['El menú principal ahora te saluda encima de sus botones.'],
   '0.80': ['Una versión nueva nunca interrumpe una partida. En cuanto termina, hay que actualizar antes de volver a jugar.'],

@@ -115,6 +115,7 @@ export function App() {
       setStage(created);
       void boot.done().then(async () => {
         if (!live) return;
+        created!.morning(); // the loading screen used none of the day
         const back = takeReturn(); // sent back by Google or Discord
         const match = arrivedBy(); // opened from a match link
         const { player, welcomed } = useApp.getState();

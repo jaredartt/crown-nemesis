@@ -1,4 +1,5 @@
 :root {
+  --safe-top: env(safe-area-inset-top, 0px);
   --white: #ffffff;
   --ink: #1a1730;
   --ink-2: #2b2745;
@@ -17,6 +18,13 @@
   font-family: 'Lexend', sans-serif;
   color: var(--white);
   -webkit-font-smoothing: antialiased;
+}
+/* an iPhone blurs a little way below its status bar over a home screen app: nothing is put there
+   (the sum stays 0 where there is no status bar) */
+@supports (-webkit-touch-callout: none) {
+  @media (display-mode: standalone) {
+    :root { --safe-top: min(env(safe-area-inset-top, 0px) * 100, env(safe-area-inset-top, 0px) + 16px); }
+  }
 }
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -201,7 +209,7 @@ svg { width: 1.1em; height: 1.1em; flex: none; }
 .push.purple { --tone: #8a5cf0; }
 .push.white { --tone: var(--white); }
 .push.gray { --tone: #9a95a8; }
-.menu nav .push.half { width: 50%; min-width: max-content; }
+.menu nav .push.half, .menu nav .push.back { width: 50%; min-width: max-content; }
 .menu nav .push.half .btn.quit { width: 100%; }
 @media (hover: hover) {
   .push:hover::before, .push:has(> :focus-visible)::before { width: calc(var(--rhomb-x) + var(--grow)); }
@@ -219,7 +227,7 @@ svg { width: 1.1em; height: 1.1em; flex: none; }
 }
 /* narrow or short screens: one column, everything the same, only stacked */
 @media (max-width: 720px), (max-height: 560px) and (max-width: 899px), (max-height: 480px) {
-  .menu { display: flex; flex-direction: column; align-items: flex-start; gap: 14px; overflow-y: auto; pointer-events: auto; padding: max(var(--pad), env(safe-area-inset-top)) var(--side) max(var(--pad), env(safe-area-inset-bottom)); }
+  .menu { display: flex; flex-direction: column; align-items: flex-start; gap: 14px; overflow-y: auto; pointer-events: auto; padding: max(var(--pad), var(--safe-top)) var(--side) max(var(--pad), env(safe-area-inset-bottom)); }
   .menu > * { position: static; flex: none; }
   .menu > :first-child { margin-top: auto; }
   .menu > :last-child { margin-bottom: auto; }
@@ -339,7 +347,7 @@ button.key { font-weight: 500; padding: 0 0.3em; background: color-mix(in srgb, 
 .topbar, .dock { pointer-events: auto; }
 .topbar {
   background: var(--bar); position: absolute; top: 0; left: 0; right: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 14px;
-  padding: max(8px, env(safe-area-inset-top)) 14px 8px; border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  padding: max(8px, var(--safe-top)) 14px 8px; border-bottom: 1px solid rgba(255, 255, 255, 0.1);
 }
 .topbar .king-bar { min-width: 0; }
 .topbar .king-bar > div:not(.avatar, .alive) { min-width: 0; flex: 1; }
@@ -601,7 +609,7 @@ button.key { font-weight: 500; padding: 0 0.3em; background: color-mix(in srgb, 
 @keyframes banner { 0% { opacity: 0; translate: -70px 0; } 18% { opacity: 1; translate: 0 0; } 78% { opacity: 1; translate: 0 0; } 100% { opacity: 0; translate: 50px 0; visibility: hidden; } }
 
 /* the board stays in sight under a dark wash, with the verdict and what comes next in the middle */
-.result { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; text-align: center; pointer-events: none; padding: max(16px, env(safe-area-inset-top)) 12px max(16px, env(safe-area-inset-bottom)); background: rgba(12, 9, 22, 0.76); -webkit-backdrop-filter: saturate(0.45); backdrop-filter: saturate(0.45); animation: fade 0.9s var(--ease); z-index: 10; }
+.result { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; text-align: center; pointer-events: none; padding: max(16px, var(--safe-top)) 12px max(16px, env(safe-area-inset-bottom)); background: rgba(12, 9, 22, 0.76); -webkit-backdrop-filter: saturate(0.45); backdrop-filter: saturate(0.45); animation: fade 0.9s var(--ease); z-index: 10; }
 .result.lost { background: rgba(44, 13, 19, 0.84); }
 .result.won { background: rgba(13, 20, 46, 0.8); }
 .result header, .result footer { display: flex; flex-direction: column; align-items: center; gap: 10px; max-width: 100%; }
@@ -639,7 +647,7 @@ button.key { font-weight: 500; padding: 0 0.3em; background: color-mix(in srgb, 
 
 /* ───────── full pages */
 .page { position: fixed; inset: 0; display: flex; flex-direction: column; animation: fade 0.45s var(--ease); }
-.page > header { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; padding: max(14px, env(safe-area-inset-top)) 18px 14px; }
+.page > header { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; padding: max(14px, var(--safe-top)) 18px 14px; }
 .page h2 { font-size: 1.5rem; letter-spacing: 0.1em; text-transform: uppercase; }
 input, select, textarea { background: rgba(255, 255, 255, 0.1); border: 0; border-bottom: 2px solid rgba(255, 255, 255, 0.25); padding: 6px 10px; min-width: 0; -webkit-user-select: text; user-select: text; }
 input:focus, select:focus, textarea:focus { outline: 0; border-bottom-color: rgba(255, 255, 255, 0.7); }
@@ -933,7 +941,7 @@ ul { list-style: none; }
 .blocked > div { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 0; }
 .blocked b { font-weight: 400; }
 .menu .count { display: grid; place-items: center; width: 24px; height: 24px; margin-left: auto; font-style: normal; font-size: 0.72rem; background: var(--blue); color: var(--white); clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
-.notices { position: fixed; z-index: 30; left: 50%; translate: -50% 0; top: max(10px, env(safe-area-inset-top)); display: flex; flex-direction: column; align-items: center; gap: 8px; width: min(420px, calc(100vw - 20px)); pointer-events: none; }
+.notices { position: fixed; z-index: 30; left: 50%; translate: -50% 0; top: max(10px, var(--safe-top)); display: flex; flex-direction: column; align-items: center; gap: 8px; width: min(420px, calc(100vw - 20px)); pointer-events: none; }
 .notices > * { pointer-events: auto; background: var(--raised); box-shadow: 0 14px 30px rgba(8, 5, 16, 0.5); border-radius: 10px; animation: sheet-in 0.35s var(--ease); }
 .notices > p { margin: 0; padding: 10px 18px; font-size: 0.84rem; }
 .notices > div { display: flex; align-items: center; gap: 8px; width: 100%; padding: 10px 10px 10px 16px; }
@@ -993,7 +1001,7 @@ ul { list-style: none; }
   .duel { bottom: 6%; }
 
   .builder { display: flex; flex-direction: column; }
-  .builder > header { flex-wrap: nowrap; gap: 10px; padding: max(10px, env(safe-area-inset-top)) 10px 8px; }
+  .builder > header { flex-wrap: nowrap; gap: 10px; padding: max(10px, var(--safe-top)) 10px 8px; }
   .builder > header h2 { display: none; }
   .builder > header .pills { flex: 1; min-width: 0; flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; }
   .builder > header .pill { flex: none; min-height: 36px; }
@@ -1019,7 +1027,7 @@ ul { list-style: none; }
   .deck-panel li button { height: 44px; font-size: 0.9rem; }
   .deck-actions { position: sticky; bottom: -14px; padding: 8px 0 4px; background: #1a1730; }
   .deck-actions .btn { min-height: 44px; }
-  .workshop > header { gap: 8px 12px; padding: max(10px, env(safe-area-inset-top)) 10px 10px; }
+  .workshop > header { gap: 8px 12px; padding: max(10px, var(--safe-top)) 10px 10px; }
   .workshop > header h2 { font-size: 1.1rem; }
   .workshop-body { display: flex; flex-direction: column; gap: 10px; overflow: auto; overscroll-behavior: contain; padding: 0 10px max(16px, env(safe-area-inset-bottom)); }
   .editor.rules { min-height: 0; padding: 0 10px max(16px, env(safe-area-inset-bottom)); }
@@ -1367,7 +1375,7 @@ ul { list-style: none; }
 @media (max-height: 640px) and (max-width: 899px), (max-height: 480px) { .menu { --pad: 14px; } }
 /* narrow screens: one column, your profile at the top, everything looking the same */
 @media (max-width: 620px) {
-  .menu { display: flex; flex-direction: column; align-items: flex-start; gap: 16px; overflow-y: auto; pointer-events: auto; padding: max(var(--pad), env(safe-area-inset-top)) var(--side) max(var(--pad), env(safe-area-inset-bottom)); }
+  .menu { display: flex; flex-direction: column; align-items: flex-start; gap: 16px; overflow-y: auto; pointer-events: auto; padding: max(var(--pad), var(--safe-top)) var(--side) max(var(--pad), env(safe-area-inset-bottom)); }
   .menu > * { position: static; flex: none; }
   .menu .title { margin-top: auto; }
   /* the words and buttons reach most of the way across, and so does the shade behind them */
@@ -1376,7 +1384,7 @@ ul { list-style: none; }
 }
 /* on a phone your banner is just your picture and your name, in the top right corner, and the lesser buttons are smaller */
 @media (max-width: 620px), (max-height: 560px) and (max-width: 899px), (max-height: 480px) {
-  .menu .me-push { position: absolute; bottom: auto; top: max(var(--pad), env(safe-area-inset-top)); right: max(var(--side), env(safe-area-inset-right)); }
+  .menu .me-push { position: absolute; bottom: auto; top: max(var(--pad), var(--safe-top)); right: max(var(--side), env(safe-area-inset-right)); }
   .menu .me-card { width: auto; max-width: calc(100vw - 2 * var(--side)); gap: 8px; padding: 5px 18px 7px 14px; clip-path: polygon(13px 0, 100% 0, calc(100% - 13px) 100%, 0 100%); }
   .menu .me-card :is(.deck, .xp, .lv, .crowns) { display: none; }
   .menu .me-card b { padding-right: 0; }
@@ -1458,7 +1466,7 @@ ul { list-style: none; }
 .fx-field .fx-anim { width: 56px; height: 56px; flex: none; }
 .fx-anim { display: block; background: #2a2538 no-repeat; }
 @keyframes fx-strip { from { background-position: 0 0; } to { background-position: 100% 0; } }
-.fx-picker { position: fixed; inset: 0; z-index: 90; display: grid; grid-template-columns: minmax(0, 1fr) clamp(260px, 30vw, 380px); grid-template-rows: auto minmax(0, 1fr); grid-template-areas: 'head head' 'list side'; gap: 12px 16px; padding: max(14px, env(safe-area-inset-top)) 16px max(14px, env(safe-area-inset-bottom)); background: var(--bar); animation: fade 0.3s var(--ease); }
+.fx-picker { position: fixed; inset: 0; z-index: 90; display: grid; grid-template-columns: minmax(0, 1fr) clamp(260px, 30vw, 380px); grid-template-rows: auto minmax(0, 1fr); grid-template-areas: 'head head' 'list side'; gap: 12px 16px; padding: max(14px, var(--safe-top)) 16px max(14px, env(safe-area-inset-bottom)); background: var(--bar); animation: fade 0.3s var(--ease); }
 .fx-picker > header { grid-area: head; display: flex; align-items: center; gap: 14px; }
 .fx-picker h3 { font-family: var(--title); font-weight: 500; text-transform: uppercase; letter-spacing: 0.08em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .fx-picker > header input { flex: 1; max-width: 360px; margin-left: auto; font: inherit; color: inherit; }
