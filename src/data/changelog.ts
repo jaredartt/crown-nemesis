@@ -10,6 +10,11 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.97',
+    date: '2026-12-31',
+    notes: ['A new sea of clouds under the island, seen from above, so the island floats over it again instead of standing against a wall.'],
+  },
+  {
     version: '0.96',
     date: '2026-12-31',
     notes: ['Workbench → Tutorial: rewrite anything Wuzu says, in English and Spanish.'],

@@ -1,5 +1,6 @@
 /** The update notes in Spanish, by version. A version missing here shows in English. */
 export const CHANGELOG_ES: Record<string, string[]> = {
+  '0.97': ['Un nuevo mar de nubes bajo la isla, visto desde arriba: la isla vuelve a flotar sobre él en vez de estar contra una pared.'],
   '0.96': ['Banco de trabajo → Tutorial: cambia cualquier cosa que diga Wuzu, en inglés y en español.'],
   '0.95': ['Las nubes bajo la isla se ven ya nítidas.'],
   '0.94': ['Las fotos de perfil son ahora solo reyes y unidades: se acabaron las bombas, los muros y los barriles.'],
