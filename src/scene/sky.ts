@@ -88,11 +88,19 @@ void main() {
   float around = atan(d.z, d.x) / 6.2831853 + 0.5;
   // the camera looks down on a floating island, so the sky is bent up into view
   float raw = 14.0 + (elevation + 60.0) * 0.7;
-  float bent = min(raw < 6.0 ? 12.0 - raw : raw, 62.0); // mirrored below the horizon, never smeared
+  float bent = min(raw < 6.0 ? 12.0 - raw : raw, 62.0); // mirrored below the horizon
   vec2 uv = vec2(around + uTime * 0.0011, (bent - 3.0) / 63.0);
   vec3 col = mix(texture2D(uA, uv).rgb, texture2D(uB, uv).rgb, uMix);
+  // Looking steeply down, a panorama's lines all meet in one point and smear. So what lies below is the same
+  // sky laid flat, a sea of cloud under the floating island, where nothing meets anywhere.
+  float under = smoothstep(44.0, 62.0, -elevation);
+  vec2 below = d.xz / max(-d.y, 0.3);
+  if (under > 0.0) {
+    vec2 laid = vec2(0.5 + below.x * 0.12 + uTime * 0.0011, 0.45 + below.y * 0.5);
+    col = mix(col, mix(texture2D(uA, laid).rgb, texture2D(uB, laid).rgb, uMix), under);
+  }
 
-  vec2 grid = vec2(around * 700.0, elevation * 2.6);
+  vec2 grid = under > 0.5 ? below * 150.0 : vec2(around * 700.0, elevation * 2.6); // stars must not smear either
   vec2 cell = floor(grid);
   float h = hash(cell);
   if (h > 0.985) {
@@ -123,6 +131,8 @@ export class Sky {
   private sun = new THREE.DirectionalLight();
   private rim = new THREE.DirectionalLight();
   private offset = MORNING; // seconds into the cycle when the clock read 0
+  /** The training battle's: the day does not move on. */
+  still = false;
   private hdr = {} as Record<Name, THREE.DataTexture>;
   private envScene = new THREE.Scene();
   private envMaterial: THREE.ShaderMaterial;
@@ -248,7 +258,8 @@ export class Sky {
   }
 
   update(time: number, camera: THREE.PerspectiveCamera) {
-    const { a, b, mix } = skyAt(time + this.offset);
+    const now = this.still ? MORNING : time + this.offset;
+    const { a, b, mix } = skyAt(now);
     const u = this.mesh.material.uniforms;
     u.uInverseProjection.value.copy(camera.projectionMatrixInverse);
     u.uCameraWorld.value.copy(camera.matrixWorld);
@@ -263,7 +274,7 @@ export class Sky {
     const to = LOOKS[b];
     const n = (x: number, y: number) => x + (y - x) * mix;
     const colour = (target: THREE.Color, x: string, y: string) => target.set(x).lerp(scratch.set(y), mix);
-    const arc = orbit(time + this.offset);
+    const arc = orbit(now);
     const env = this.fancy && this.env ? n(from.env, to.env) : 0;
     u.uStars.value = this.night = n(from.stars, to.stars);
     const low = (name: Name) => (name === 'sunset' || name === 'dawn' ? 1 : 0);
