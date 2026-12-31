@@ -93,10 +93,11 @@ void main() {
   vec3 col = mix(texture2D(uA, uv).rgb, texture2D(uB, uv).rgb, uMix);
   // Looking steeply down, a panorama's lines all meet in one point and smear. So what lies below is the same
   // sky laid flat, a sea of cloud under the floating island, where nothing meets anywhere.
-  float under = smoothstep(44.0, 62.0, -elevation);
+  float under = smoothstep(30.0, 46.0, -elevation);
   vec2 below = d.xz / max(-d.y, 0.3);
   if (under > 0.0) {
-    vec2 laid = vec2(0.5 + below.x * 0.12 + uTime * 0.0011, 0.45 + below.y * 0.5);
+    // about a picture dot to a screen dot: stretched any further it turns to mush
+    vec2 laid = vec2(0.5 + below.x * 0.42 + uTime * 0.0022, 0.45 + below.y * 2.4);
     col = mix(col, mix(texture2D(uA, laid).rgb, texture2D(uB, laid).rgb, uMix), under);
   }
 
@@ -231,6 +232,7 @@ export class Sky {
       (Object.keys(LOOKS) as Name[]).map(async (name) => {
         const texture = await loader.loadAsync(`sky/${name}${fine ? '-8k' : ''}.jpg`);
         texture.wrapS = THREE.RepeatWrapping;
+        texture.wrapT = THREE.MirroredRepeatWrapping; // the cloud sea below runs on past the picture's edge
         // no mipmaps: they would draw a seam where the panorama wraps
         texture.generateMipmaps = false;
         texture.minFilter = THREE.LinearFilter;
