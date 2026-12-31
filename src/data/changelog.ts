@@ -10,6 +10,11 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.85',
+    date: '2026-12-31',
+    notes: ['On an iPhone home screen, the clock and battery now have their own bar, so the game can reach the bottom. You need to add the icon to the home screen again to get it.'],
+  },
+  {
     version: '0.84',
     date: '2026-12-31',
     notes: [
