@@ -61,7 +61,6 @@ export interface StageEvents {
 }
 
 const V = THREE.Vector3;
-const ENEMY_DISTANCE = 1.12;
 type Pose = { p: THREE.Vector3; q: THREE.Quaternion; s: number };
 
 /** Where whatever drifts over the board is centred. */
@@ -719,15 +718,10 @@ export class Stage {
 
   // ───────────────────────── state
 
-  private watch(side: Side) {
-    this.rig.distance = side === 1 ? ENEMY_DISTANCE : 1;
-  }
-
   reset() {
     this.generation++;
     this.pace(1);
     this.endHold();
-    this.watch(0);
     for (const t of this.tokens.values()) t.dispose();
     this.tokens.clear();
     for (const stone of this.stones.values()) stone.dispose();
@@ -791,7 +785,6 @@ export class Stage {
   }
 
   sync(s: GameState) {
-    if (s.phase === 'play') this.watch(s.active);
     this.syncStones(s);
     for (const u of s.units) {
       const token = this.tokens.get(u.uid) ?? this.makeToken(s, u.uid, u.cardId, u.owner, u.x, u.y);
@@ -983,7 +976,8 @@ export class Stage {
     if (e.side === 1 && e.fromHand) flying.mesh.rotateZ(Math.PI);
 
     const hover: Pose = {
-      p: rest.clone().add(new V(0, 1.15, 0.25)),
+      // over the far rows it stays lower and nearer, or it would go behind the top bar
+      p: rest.clone().add(rest.z < 0 ? new V(0, 0.75, 0.8) : new V(0, 1.15, 0.25)),
       q: new THREE.Quaternion().setFromEuler(new THREE.Euler(0.62, 0, 0)),
       s: 1.22,
     };
@@ -1492,7 +1486,6 @@ export class Stage {
           await this.crumble(e.uid);
           break;
         case 'turnStart':
-          this.watch(e.side);
           if (e.side === 0) sfx('turn');
           this.on.banner({ text: this.turnText[e.side], side: e.side, kind: 'turn' });
           await this.tweens.wait(0.85);

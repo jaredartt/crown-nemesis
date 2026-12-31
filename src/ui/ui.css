@@ -195,7 +195,7 @@ svg { width: 1.1em; height: 1.1em; flex: none; }
 .me-card small.lv > span.of { opacity: 0.6; }
 
 /* ───────── pointing at a button of the menu pushes it aside, and a rhomboid grows where it was */
-.push { position: relative; display: block; --grow: 16px; --glide: 0.55s cubic-bezier(0.33, 1, 0.68, 1); }
+.push { position: relative; display: block; --grow: 12px; --glide: 0.55s cubic-bezier(0.33, 1, 0.68, 1); }
 .push > .btn, .push > .me-card { transition: transform var(--glide), opacity 0.25s; }
 .menu .push > .btn:hover:not(:disabled), .menu .push > .me-card:hover { transform: none; filter: none; }
 .menu .push > .btn:active:not(:disabled), .menu .push > .me-card:active { scale: 0.97; }
@@ -211,20 +211,16 @@ svg { width: 1.1em; height: 1.1em; flex: none; }
 .push.gray { --tone: #9a95a8; }
 .menu nav .push.half, .menu nav .push.back { width: 50%; min-width: max-content; }
 .menu nav .push.half .btn.quit { width: 100%; }
-@media (hover: hover) {
-  .push:hover::before, .push:has(> :focus-visible)::before { width: calc(var(--rhomb-x) + var(--grow)); }
-  .push:hover > .btn:not(:disabled), .push:hover > .me-card, .push > :focus-visible { transform: translateX(calc(var(--grow) + 6px)); }
-  .menu .push:hover > .btn:hover:not(:disabled), .menu .push:hover > .me-card:hover { transform: translateX(calc(var(--grow) + 6px)); }
-}
+/* the rhomboid stays against the button: the two move as one (the half pixel hides the seam) */
+.push.out::before, .push:has(> :focus-visible)::before { width: calc(var(--rhomb-x) + var(--grow)); }
+.menu .push.out > .btn:not(:disabled), .menu .push.out > .me-card, .push > :focus-visible { transform: translateX(calc(var(--grow) - 0.5px)); }
 /* (an unseen strip keeps a small button pointed at while it lifts off the pointer) */
-.corner .push:hover::after { content: ''; position: absolute; left: var(--rhomb-x); right: var(--rhomb-x); bottom: 0; height: 20px; pointer-events: auto; }
+.corner .push.out::after { content: ''; position: absolute; left: var(--rhomb-x); right: var(--rhomb-x); bottom: 0; height: 20px; pointer-events: auto; }
 /* the small ones go up along their own slant, and the rhomboid grows from beneath them */
-.corner .push { --rhomb-x: 15px; --lift: 14px; --lean: calc(15px * 14 / 46); }
-.corner .push::before { top: auto; width: auto; height: 9px; clip-path: polygon(3px 0, 100% 0, calc(100% - 3px) 100%, 0 100%); right: var(--rhomb-x); transform: scaleY(0); transform-origin: bottom; transition: transform var(--glide); }
-@media (hover: hover) {
-  .corner .push:hover::before, .corner .push:has(> :focus-visible)::before { width: auto; transform: scaleY(1); }
-  .menu .corner .push:hover > .btn, .menu .corner .push:hover > .btn:hover, .menu .corner .push > .btn:focus-visible { transform: translate(var(--lean), calc(-1 * var(--lift))); }
-}
+.corner .push { --rhomb-x: 15px; --lift: 7px; --lean: calc(15px * 7 / 46); }
+.corner .push::before { top: auto; width: auto; height: calc(var(--lift) + 0.5px); clip-path: polygon(var(--lean) 0, 100% 0, calc(100% - var(--lean)) 100%, 0 100%); right: calc(var(--rhomb-x) - var(--lean)); transform: scaleY(0); transform-origin: bottom; transition: transform var(--glide); }
+.corner .push.out::before, .corner .push:has(> :focus-visible)::before { width: auto; transform: scaleY(1); }
+.menu .corner .push.out > .btn:not(:disabled), .menu .corner .push > .btn:focus-visible { transform: translate(var(--lean), calc(-1 * var(--lift))); }
 /* narrow or short screens: one column, everything the same, only stacked */
 @media (max-width: 720px), (max-height: 560px) and (max-width: 899px), (max-height: 480px) {
   .menu { display: flex; flex-direction: column; align-items: flex-start; gap: 14px; overflow-y: auto; pointer-events: auto; padding: max(var(--pad), var(--safe-top)) var(--side) max(var(--pad), env(safe-area-inset-bottom)); }
@@ -1416,6 +1412,8 @@ ul { list-style: none; }
   .menu .me-card b { font-size: 0.8rem; }
   .menu .corner .btn, .menu nav .btn.quit { height: calc(var(--row) * 0.8); --rhomb-x: 12px; }
   .push.half, .corner .push { --rhomb-x: 12px; }
+  .corner .push { --lean: calc(12px * 7 / 33); }
+  .push.me-push { --rhomb-x: 13px; }
   /* there can be five small ones (Discord and the Workshop): they narrow to fit the screen */
   .menu .corner .btn { width: min(56px, 15vw); }
   .menu .corner svg { width: 20px; height: 20px; }
