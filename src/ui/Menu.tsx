@@ -2,7 +2,7 @@
 import {
   IconArrowLeft, IconAward, IconBrandDiscord, IconBuildingStore, IconCards, IconCrownFilled, IconEye, IconHammer, IconPlayerPlayFilled, IconPower, IconRobot, IconSettings, IconSwords, IconTrophy, IconTrophyFilled, IconUsers,
 } from '@tabler/icons-react';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode, useRef, type PointerEvent } from 'react';
 import { VERSION } from '../data/changelog';
 import type { Difficulty } from '../engine/ai';
 import { useNet } from '../net/client';
@@ -32,10 +32,26 @@ const LEVELS: [Difficulty, string][] = [
 const FACES = { play: 'mako', decks: 'eva', shop: 'umiro', social: 'anna-unno', watch: 'wuzu' } as const;
 
 /** Hovering pushes a button aside: a rhomboid of this colour grows where it was. */
+const PUSH_MS = 550; // as long as --glide in ui.css
+
 function Push({ colour, className = '', children }: { colour: string; className?: string; children: ReactNode }) {
+  // pushed by hand, not by :hover, so that a quick pass of the pointer still plays the whole push before it goes back
+  const [out, setOut] = useState(false);
+  const since = useRef(0);
+  const back = useRef<number>(undefined);
+  useEffect(() => () => clearTimeout(back.current), []);
+  const enter = (e: PointerEvent) => {
+    if (e.pointerType === 'touch') return; // under a finger a button does not move
+    clearTimeout(back.current);
+    if (!out) since.current = performance.now();
+    setOut(true);
+  };
+  const leave = () => {
+    back.current = window.setTimeout(() => setOut(false), Math.max(0, since.current + PUSH_MS - performance.now()));
+  };
   return (
     // the rhomboid is part of the button: a click on it counts
-    <span className={`push ${colour} ${className}`} onClick={(e) => e.target === e.currentTarget && e.currentTarget.querySelector<HTMLElement>('button, a')?.click()}>
+    <span className={`push ${colour} ${className} ${out ? 'out' : ''}`} onPointerEnter={enter} onPointerLeave={leave} onClick={(e) => e.target === e.currentTarget && e.currentTarget.querySelector<HTMLElement>('button, a')?.click()}>
       {children}
     </span>
   );

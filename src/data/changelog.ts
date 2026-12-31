@@ -10,6 +10,15 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.98',
+    date: '2026-12-31',
+    notes: [
+      'Main menu: the coloured shapes are thinner and sit right against their buttons, and a button’s slide always finishes before it goes back.',
+      'In a match the view no longer draws back on the rival’s turn, and the rival’s flags sit right under the top bar.',
+      'The original sky is back, without the streaks at the bottom.',
+    ],
+  },
+  {
     version: '0.97',
     date: '2026-12-31',
     notes: ['A new sea of clouds under the island, seen from above, so the island floats over it again instead of standing against a wall.'],

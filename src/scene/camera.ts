@@ -36,8 +36,6 @@ export class CameraRig {
   pull = 1; // above 1 the view stands a little further back
   insets: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
   frozen = false;
-  /** How far back the match camera sits: 1 on your turn, a little more while the enemy plays. */
-  distance = 1;
   private eased = 1;
   private width = 1;
   private height = 1;
@@ -213,7 +211,7 @@ export class CameraRig {
   /** Once round the table and into the seat: hold at the start for `delay`, then fly for `duration` (ms). */
   flyover(delay: number, duration: number) {
     this.resetView();
-    this.eased = this.distance = 1;
+    this.eased = 1;
     this.flight = { from: performance.now() + delay, duration };
   }
 
@@ -252,13 +250,10 @@ export class CameraRig {
     const hw = (this.board.width / 2) * TILE + (portrait ? 0.14 : 0.12);
     const hd = (this.board.height / 2) * TILE + 0.08;
     const points = [-hw, hw].flatMap((x) => [new THREE.Vector3(x, 0, -hd), new THREE.Vector3(x, 0, hd), new THREE.Vector3(x, 0.45, -hd)]);
-    // what must never go behind the top bar: the flags at the far corners, and a card being played on the
-    // far row, at the top of its flourish (stage.ts)
+    // the tops of the rival's flags stand just under the top bar, on every screen (the owner's framing)
     const flag = this.mode === 'battle' ? (this.board.width / 2) * TILE + (portrait ? 0.33 : 0.79) : 0;
-    const high = [
-      ...[-flag, flag].map((x) => new THREE.Vector3(x, 1.45, -(this.board.height / 2) * TILE - (portrait ? 0.5 : 0))),
-      new THREE.Vector3(0, 2.15, -(this.board.height / 2) * TILE + TILE / 2 - 0.45),
-    ];
+    const high = this.mode === 'battle' ? [-flag, flag].map((x) => new THREE.Vector3(x, 1.37, -(this.board.height / 2) * TILE - (portrait ? 0.5 : 0))) : [];
+    const roof = insets.top - 2; // the insets leave 6px under the bar: this is 4px under it
     // and the feet of your own two flags, which must clear the hand: seen from nearly above, the hem of the
     // cloth, hanging in front of the pole, is what reaches lowest
     const own = portrait ? (this.board.width / 2) * TILE - 0.2 : flag; // yours stand further in there (island.ts)
@@ -269,7 +264,7 @@ export class CameraRig {
       camera.position.set(0, Math.sin(pitch) * d, tz + Math.cos(pitch) * d);
       camera.lookAt(0, 0, tz);
       camera.updateMatrixWorld();
-      const low = high.every((p) => ((1 - probe.copy(p).project(camera).y) / 2) * H >= insets.top + (insets.top ? 8 : 0));
+      const low = high.every((p) => ((1 - probe.copy(p).project(camera).y) / 2) * H >= roof);
       const clear = feet.every((p) => ((1 - probe.copy(p).project(camera).y) / 2) * H <= H - insets.bottom - hem);
       return low && clear && points.every((p) => {
         probe.copy(p).project(camera);
@@ -289,17 +284,16 @@ export class CameraRig {
       }
       if (hi < best.d) best = { d: hi, tz };
     }
-    // A narrow screen has height to spare: the board sits down by the hand, and the spare is above it.
-    // The picture is slid down rather than the camera moved, which would widen the near edge past the sides.
+    // A narrow screen has height to spare: the picture is slid up until the far flags meet the bar, and the
+    // spare is by the hand. It is the picture that slides, not the camera, which would widen the near edge.
     const d = best.d * 1.005;
     const { tz } = best;
     fits(d, tz);
-    if (insets.bottom) {
-      const down = (p: THREE.Vector3) => ((1 - probe.copy(p).project(camera).y) / 2) * H;
-      const lowest = Math.max(...points.map(down), ...feet.map((p) => down(p) + (portrait ? HEM : 0)));
+    if (insets.bottom && high.length) {
+      const top = Math.min(...high.map((p) => ((1 - probe.copy(p).project(camera).y) / 2) * H));
       const across = points.map((p) => ((probe.copy(p).project(camera).x + 1) / 2) * W);
       const slide = Math.max(0, Math.min((insets.log ?? 0) - Math.min(...across), W - insets.right - Math.max(...across)));
-      camera.setViewOffset(W, H, W / 2 - cx - slide, H / 2 - cy - (H - insets.bottom - lowest), W, H);
+      camera.setViewOffset(W, H, W / 2 - cx - slide, H / 2 - cy + (top - roof), W, H);
       camera.updateProjectionMatrix();
     }
     this.homeTarget.set(0, 0, tz);
@@ -317,8 +311,8 @@ export class CameraRig {
       goal.set(Math.sin(a) * r * 0.75, r * 0.55, Math.cos(a) * r * 0.75);
       target.set(0, 0.2, 0);
     }
-    // a slow glide out for the enemy's turn and back in for yours
-    this.eased += (this.distance * this.pull - this.eased) * (1 - Math.exp(-dt * 1.6));
+    // drawing back at the end of a match (never for the rival's turn: the owner hates it)
+    this.eased += (this.pull - this.eased) * (1 - Math.exp(-dt * 1.6));
     if (this.mode === 'battle') {
       const close = this.close;
       goal.sub(target).multiplyScalar(this.eased / Math.max(this.zoom, close?.zoom ?? 0)).add(target);

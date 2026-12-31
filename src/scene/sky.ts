@@ -5,7 +5,6 @@
  */
 import * as THREE from 'three';
 import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
-import { cloudNoise } from './clouds';
 
 type Name = 'day' | 'sunset' | 'night' | 'dawn';
 const NAMES: Name[] = ['day', 'sunset', 'night', 'dawn'];
@@ -20,17 +19,18 @@ interface Look {
   rimPower: number;
   stars: number;
   env: number; // how strongly the HDRI sky lights the scenery
-  sea: [string, string, string]; // the cloud sea below: the depths, a cloud's lit side, its shaded side
 }
 
 const LOOKS: Record<Name, Look> = {
-  day: { sky: '#eaf2ff', ground: '#6d5a58', fill: 0.95, sun: '#fff0da', power: 2.7, rim: '#8fb0ff', rimPower: 0.5, stars: 0, env: 0.3, sea: ['#6d8cc2', '#fbfcff', '#aebfe0'] },
-  sunset: { sky: '#ffb07a', ground: '#6a3c40', fill: 0.8, sun: '#ff6a14', power: 2.9, rim: '#9a6cff', rimPower: 0.8, stars: 0.12, env: 0.24, sea: ['#6f5d8c', '#ffc69c', '#ad7890'] },
-  night: { sky: '#4a58a8', ground: '#0c0b1c', fill: 0.1, sun: '#8fa6ff', power: 0.14, rim: '#4a57e0', rimPower: 0.16, stars: 1, env: 0.015, sea: ['#10122c', '#2c3259', '#1b1f40'] },
-  dawn: { sky: '#ffc49c', ground: '#66404a', fill: 0.8, sun: '#ff8a30', power: 2.8, rim: '#938fff', rimPower: 0.7, stars: 0.1, env: 0.28, sea: ['#7d74a2', '#ffd1ad', '#b389a2'] },
+  day: { sky: '#eaf2ff', ground: '#6d5a58', fill: 0.95, sun: '#fff0da', power: 2.7, rim: '#8fb0ff', rimPower: 0.5, stars: 0, env: 0.3 },
+  sunset: { sky: '#ffb07a', ground: '#6a3c40', fill: 0.8, sun: '#ff6a14', power: 2.9, rim: '#9a6cff', rimPower: 0.8, stars: 0.12, env: 0.24 },
+  night: { sky: '#4a58a8', ground: '#0c0b1c', fill: 0.1, sun: '#8fa6ff', power: 0.14, rim: '#4a57e0', rimPower: 0.16, stars: 1, env: 0.015 },
+  dawn: { sky: '#ffc49c', ground: '#66404a', fill: 0.8, sun: '#ff8a30', power: 2.8, rim: '#938fff', rimPower: 0.7, stars: 0.1, env: 0.28 },
 };
 
 export const CYCLE = 240;
+/** The furthest down the sky is ever looked at from, however steep the camera. */
+const STEEPEST = THREE.MathUtils.degToRad(44);
 /** Where full day begins: the menu and every match start here. */
 const MORNING = 28;
 /** [seconds into the cycle, sky]: the first half is day, the second night. */
@@ -67,10 +67,16 @@ export function orbit(seconds: number) {
 const vertex = /* glsl */ `
 uniform mat4 uInverseProjection;
 uniform mat4 uCameraWorld;
+uniform float uTilt;
 varying vec3 vDir;
 void main() {
   vec4 p = uInverseProjection * vec4(position.xy, 1.0, 1.0);
-  vDir = mat3(uCameraWorld) * (p.xyz / p.w);
+  // The match camera looks almost straight down, and there a sky wrapped round you smears into streaks. So the
+  // sky is drawn as if the eye were raised by uTilt: the same sky, never as far down as the streaks.
+  vec3 v = p.xyz / p.w;
+  float c = cos(uTilt);
+  float s = sin(uTilt);
+  vDir = mat3(uCameraWorld) * vec3(v.x, v.y * c - v.z * s, v.y * s + v.z * c);
   gl_Position = vec4(position.xy, 1.0, 1.0);
 }`;
 
@@ -80,20 +86,7 @@ uniform sampler2D uB;
 uniform float uMix;
 uniform float uStars;
 uniform float uTime;
-uniform sampler2D uNoise;
-uniform vec3 uDeep;
-uniform vec3 uCloud;
-uniform vec3 uShade;
-uniform vec2 uSunAcross;
 varying vec3 vDir;
-
-/** How thick the cloud sea is at a spot: broad drifts, heaped up into round billows. */
-float heap(vec2 p) {
-  float broad = texture2D(uNoise, p * 0.37).r;
-  vec2 fine = texture2D(uNoise, p).rg;
-  float curl = texture2D(uNoise, p * 3.1 + 0.57).g; // the small bumps that keep an edge crisp close up
-  return broad * 0.62 + fine.g * 0.34 + (fine.r - 0.5) * 0.34 + (curl - 0.5) * 0.14;
-}
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 
@@ -103,35 +96,18 @@ void main() {
   float around = atan(d.z, d.x) / 6.2831853 + 0.5;
   // the camera looks down on a floating island, so the sky is bent up into view
   float raw = 14.0 + (elevation + 60.0) * 0.7;
-  float bent = min(raw < 6.0 ? 12.0 - raw : raw, 62.0); // mirrored below the horizon
+  float bent = min(raw < 6.0 ? 12.0 - raw : raw, 62.0); // mirrored below the horizon, never smeared
   vec2 uv = vec2(around + uTime * 0.0011, (bent - 3.0) / 63.0);
   vec3 col = mix(texture2D(uA, uv).rgb, texture2D(uB, uv).rgb, uMix);
-  // Looking down, past the island: a sea of cloud far below, seen from above. It is flat, so it shrinks
-  // into the distance like a floor, and hazes into the sky before it gets there.
-  float under = smoothstep(12.0, 42.0, -elevation);
-  vec2 below = d.xz / max(-d.y, 0.3);
-  float cover = 0.0;
-  if (under > 0.0) {
-    vec2 p = below * 1.55 + vec2(uTime * 0.005, uTime * 0.0018);
-    p += (texture2D(uNoise, p * 0.55 + 0.31).rg - 0.5) * 0.16; // so no billow is a plain circle
-    float thick = heap(p);
-    cover = smoothstep(0.5, 0.63, thick);
-    float lit = clamp((thick - heap(p + uSunAcross * 0.022)) * 7.0, -1.0, 1.0);
-    vec3 cloud = mix(uShade, uCloud, clamp(0.5 + lit * 0.5 + (thick - 0.6) * 1.4, 0.0, 1.0));
-    vec3 sea = mix(uDeep, cloud, cover * 0.94);
-    float far = 1.0 - smoothstep(30.0, 75.0, -elevation);
-    sea = mix(sea, mix(uDeep, uCloud, 0.35), far * 0.3);
-    col = mix(col, sea, under);
-  }
 
-  vec2 grid = under > 0.5 ? below * 150.0 : vec2(around * 700.0, elevation * 2.6); // stars must not smear either
+  vec2 grid = vec2(around * 700.0, elevation * 2.6);
   vec2 cell = floor(grid);
   float h = hash(cell);
   if (h > 0.985) {
     vec2 at = vec2(hash(cell + 7.0), hash(cell + 19.0)) * 0.6 + 0.2;
     float glow = smoothstep(0.22, 0.0, length(fract(grid) - at));
     float twinkle = 0.65 + 0.35 * sin(uTime * (1.0 + h * 3.0) + h * 90.0);
-    col += glow * twinkle * uStars * 0.8 * (1.0 - cover * under);
+    col += glow * twinkle * uStars * 0.8;
   }
   gl_FragColor = vec4(col, 254.0 / 255.0); // tells the depth of field that this is sky (focus.ts)
 }`;
@@ -197,11 +173,7 @@ export class Sky {
           uMix: { value: 0 },
           uStars: { value: 0 },
           uTime: { value: 0 },
-          uNoise: { value: cloudNoise() },
-          uDeep: { value: new THREE.Color() },
-          uCloud: { value: new THREE.Color() },
-          uShade: { value: new THREE.Color() },
-          uSunAcross: { value: new THREE.Vector2(1, 0) },
+          uTilt: { value: 0 },
         },
         depthTest: false,
         depthWrite: false,
@@ -293,6 +265,8 @@ export class Sky {
     u.uInverseProjection.value.copy(camera.projectionMatrixInverse);
     u.uCameraWorld.value.copy(camera.matrixWorld);
     u.uTime.value = time;
+    const down = Math.asin(THREE.MathUtils.clamp(-camera.getWorldDirection(scratchDir).y, -1, 1));
+    u.uTilt.value = Math.max(0, down - STEEPEST);
     if (this.textures[a]) {
       u.uA.value = this.textures[a];
       u.uB.value = this.textures[b];
@@ -320,14 +294,9 @@ export class Sky {
     this.sunColour.copy(this.sun.color).multiplyScalar(this.sun.intensity);
     colour(this.rim.color, from.rim, to.rim);
     this.rim.intensity = n(from.rimPower, to.rimPower);
-    // the sea's colours go to the screen as written, like the photographs (no colour space turned over)
-    [u.uDeep, u.uCloud, u.uShade].forEach((shade, i) => {
-      const written = THREE.LinearSRGBColorSpace;
-      (shade.value as THREE.Color).setStyle(from.sea[i], written).lerp(scratch.setStyle(to.sea[i], written), mix);
-    });
-    u.uSunAcross.value.set(arc.x, arc.z).normalize();
     this.light(a, b, mix, time);
   }
 }
 
 const scratch = new THREE.Color();
+const scratchDir = new THREE.Vector3();

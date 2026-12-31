@@ -164,7 +164,7 @@ export function Battle({ stage }: { stage: Stage }) {
   }, [inBattle]);
   useEffect(() => {
     // Wide screens keep room for the log on the left and the card on the right; an upright phone keeps the
-    // log's narrow column on the left. The board stands right on the hand. Nothing in a turn moves the view.
+    // log's narrow column on the left. The rival's flags stand just under the top bar. Nothing in a turn moves the view.
     // The tutorial is framed exactly as a match is: Wuzu lies over it, and nothing makes room for them.
     const upright = !wide && h > w;
     const side = wide ? 250 : 2;
