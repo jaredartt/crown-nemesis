@@ -566,7 +566,14 @@ export class Stage {
     if (moved < 12) this.on.click(this.tileFromEvent(e));
   };
 
+  /** Back to the start of day. */
+  morning() {
+    this.sky.restart(this.time);
+  }
+
   setMode(mode: 'menu' | 'battle') {
+    // every match, and the menu on the way back from one
+    if (mode === 'battle' || this.rig.mode !== mode) this.morning();
     if (mode === 'battle' && this.rig.mode !== 'battle') this.rig.intro();
     this.rig.mode = mode;
     this.rig.setInsets(this.rig.insets); // a match is framed with its flags

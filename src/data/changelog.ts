@@ -10,6 +10,16 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.83',
+    date: '2026-12-31',
+    notes: [
+      'On an iPhone home screen, the top of the screen sits a little lower, so it is no longer cut off.',
+      'The menu and every match now start in daylight, at the beginning of the day.',
+      'On a phone, buttons move under your finger as they do under a mouse.',
+      'Back on the main menu is half as wide.',
+    ],
+  },
+  {
     version: '0.82',
     date: '2026-12-30',
     notes: ['The greeting on the main menu is gone.'],

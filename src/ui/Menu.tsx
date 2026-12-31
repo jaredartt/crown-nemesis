@@ -18,6 +18,7 @@ import { Mark } from './Mark';
 import { Quit } from './Quit';
 import { announce } from '../store/music';
 import { tr, heard } from '../lang';
+import { onFinger } from '../input/finger';
 
 type Panel = 'root' | 'play' | 'bots';
 const FACE_RATIO = 15 / 4; // the shape of the drawing at the right end of a front button (ui.css has the same)
@@ -66,8 +67,9 @@ export function Menu() {
     setPanel(next);
   };
   const tip = (text: string) => ({
-    onPointerEnter: () => setHint(text),
-    onPointerLeave: () => setHint(''),
+    'data-hint': text,
+    onPointerEnter: (e: React.PointerEvent) => e.pointerType !== 'touch' && setHint(text),
+    onPointerLeave: (e: React.PointerEvent) => e.pointerType !== 'touch' && setHint(''),
     onFocus: () => setHint(text),
     onBlur: () => setHint(''),
   });
@@ -76,6 +78,9 @@ export function Menu() {
     if (problem) fixDeck();
     else startBattle();
   };
+
+  // a finger's phrase follows it from button to button (the rhomboid beside one counts as the button)
+  useEffect(() => onFinger((el) => setHint(el?.closest('.menu .push')?.querySelector<HTMLElement>('[data-hint]')?.dataset.hint ?? '')), []);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -164,7 +169,7 @@ export function Menu() {
                 <IconRobot />{' '}{tr('Vs bots')}
               </button>
             </Push>
-            <Push colour="gray">
+            <Push colour="gray" className="back">
               <button data-pad-back className="btn big ghost" onClick={() => open('root')} {...tip(tr('Back to the main menu.'))}>
                 <IconArrowLeft />{' '}{tr('Back')}
               </button>
@@ -185,7 +190,7 @@ export function Menu() {
                 </button>
               </Push>
             ))}
-            <Push colour="gray">
+            <Push colour="gray" className="back">
               <button data-pad-back className="btn big ghost" onClick={() => open('play')} {...tip(tr('Back to choosing who to face.'))}>
                 <IconArrowLeft />{' '}{tr('Back')}
               </button>
