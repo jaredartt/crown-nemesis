@@ -81,6 +81,25 @@ export interface Lesson {
   rival?: (s: GameState) => Action[]; // what the rival does when you have done it
 }
 
+/** The short lines that say what to press, one press at a time. */
+export const PRESS = {
+  king: 'Drag {it} from the bottom onto the glowing tile.',
+  summon: 'Drag {it} onto the glowing tile.',
+  end: 'Tap {end}.',
+  pickCard: 'Tap a card you don’t want.',
+  swap: 'Now tap {swap}.',
+  pickUnit: 'Tap {it} on the board.',
+  walk: 'Tap {move} to walk.',
+  walkTo: 'Now tap the glowing tile to walk there.',
+  action: 'Tap {action} to see the moves.',
+  attack: 'Tap {it}, the attack.',
+  ability: 'Tap {it}, the special move.',
+  protect: 'Tap {protect}.',
+  aim: 'Now tap {it}.',
+  rock: 'Now tap the rock.',
+  confirm: 'Tap {confirm}.',
+};
+
 const uidOf = (s: GameState, cardId: string) => s.units.find((u) => u.cardId === cardId)!.uid;
 const pass = (): Action[] => [{ type: 'endTurn' }];
 

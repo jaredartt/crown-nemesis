@@ -21,6 +21,9 @@ import { MOVE_ICONS, moveIcon } from './moveIcons';
 import { FxField } from './FxPicker';
 import { STATUS_ICONS } from './icons';
 import { SongsEditor } from './SongsEditor';
+import { words } from './Guide';
+import { LESSONS, PRESS, TUTORIAL_CTX, tutorialLibrary } from '../store/tutorial';
+import { ES } from '../lang/es';
 import { CardScore, CardValue, ValuesPage } from './Values';
 import { tr, spanish } from '../lang';
 import { abilityName, cardName, flavorOf, moveNameOf } from '../lang/card';
@@ -32,7 +35,7 @@ const TYPES: CardType[] = ['king', 'unit', 'structure', 'item'];
 export function Workshop() {
   const app = useApp();
   const ctx: Ctx = useMemo(() => ({ lib: libraryWith(app.edits), rules: app.rules }), [app.edits, app.rules]);
-  const [tab, setTab] = useState<'cards' | 'values' | 'rules' | 'board' | 'effects' | 'season' | 'bots' | 'music'>('cards');
+  const [tab, setTab] = useState<'cards' | 'values' | 'rules' | 'board' | 'effects' | 'season' | 'bots' | 'music' | 'tutorial'>('cards');
   const [id, setId] = useState('keidos');
   const [query, setQuery] = useState('');
   // on a phone the list and the editor each take the whole screen
@@ -99,6 +102,9 @@ export function Workshop() {
           <button className={`pill ${tab === 'music' ? 'on' : ''}`} onClick={() => setTab('music')}>
             {tr('Music')}
           </button>
+          <button className={`pill ${tab === 'tutorial' ? 'on' : ''}`} onClick={() => setTab('tutorial')}>
+            {tr('Tutorial')}
+          </button>
         </nav>
         <div className="row end">
           <button className="btn small" onClick={download} title={tr('Save your cards, rules and kingdoms to a file')}>
@@ -143,6 +149,8 @@ export function Workshop() {
         <BotsEditor />
       ) : tab === 'music' ? (
         <SongsEditor />
+      ) : tab === 'tutorial' ? (
+        <TutorialEditor ctx={ctx} />
       ) : (
         <div className={`workshop-body ${open ? 'editing' : ''}`}>
           <div className="phone-bar">
@@ -722,6 +730,51 @@ function Shared() {
     <p className="shared">
       {me?.admin ? tr('Changes here apply to everyone, from their next match.') : tr('Sign in as jaredartt to apply these to everyone. For now they stay on this device.')}
     </p>
+  );
+}
+
+/** What Wuzu says in the tutorial, in both languages. */
+function TutorialEditor({ ctx }: { ctx: Ctx }) {
+  const lines = useApp((s) => s.lines);
+  const setLine = useApp((s) => s.setLine);
+  const names = words({ ...TUTORIAL_CTX, lib: tutorialLibrary(ctx.lib) });
+  const holes: Record<string, string | number> = { ...names, it: tr('the card or move to tap') };
+  const box = (key: string, lang: 'en' | 'es') => {
+    const original = lang === 'en' ? key : (ES[key] ?? key);
+    const own = lines[key]?.[lang];
+    const unknown = [...(own ?? '').matchAll(/\{(\w+)\}/g)].map((m) => m[0]).filter((h) => !(h.slice(1, -1) in holes));
+    return (
+      <label className="line">
+        <small>{lang === 'en' ? 'English' : 'Español'}</small>
+        <textarea rows={Math.ceil((own ?? original).length / 30) + 1} maxLength={600} value={own ?? original} onChange={(e) => setLine(key, lang, e.target.value === original ? null : e.target.value)} />
+        {unknown.length > 0 && <small className="warn">{tr('These will not fill themselves in: {list}', { list: unknown.join(' ') })}</small>}
+      </label>
+    );
+  };
+  const row = (key: string, title: string) => (
+    <Block key={key} title={title}>
+      {box(key, 'en')}
+      {box(key, 'es')}
+      {lines[key] && (
+        <button className="btn small ghost" onClick={() => (setLine(key, 'en', null), setLine(key, 'es', null))}>
+          <IconRestore />{' '}{tr('Back to the original')}
+        </button>
+      )}
+    </Block>
+  );
+  return (
+    <div className="editor rules">
+      <SharedState />
+      <p>{tr('Words in {braces} fill themselves in with the names as they are now. An empty box shows the original.')}</p>
+      <p className="holes">
+        {Object.entries(holes).map(([key, value]) => (
+          <small key={key}>{`{${key}}`} = {value}</small>
+        ))}
+      </p>
+      {LESSONS.map((l, i) => row(l.text, tr('Step {n}', { n: i + 1 })))}
+      <h3>{tr('What to press')}</h3>
+      {Object.values(PRESS).map((key, i) => row(key, tr('Instruction {n}', { n: i + 1 })))}
+    </div>
   );
 }
 
