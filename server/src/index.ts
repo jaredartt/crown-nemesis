@@ -17,8 +17,7 @@ import { CARD_BACKS } from '../../src/net/backs';
 import { award, current, seasonOf, type Gain, type Purse } from '../../src/net/season';
 import { DEFAULT_CONFIG, cleanConfig, onBoard, type GameConfig } from '../../src/net/settings';
 import {
-  CHALLENGE_MS, MATCHES_LISTED, recorded, type Frame, type PlayerCard, type Profile, type Relation, type Replay, type ReplayMeta,
-} from '../../src/net/social';
+  CHALLENGE_MS, MATCHES_LISTED, recorded, type Frame, type PlayerCard, type Profile, type Relation, type Replay, type ReplayMeta, type Standing, byStanding } from '../../src/net/social';
 import { matchLink } from '../../src/net/invite';
 import { identify, type ProviderIds } from './signin';
 import {
@@ -236,6 +235,7 @@ export class Hub extends DurableObject<Env> {
   private tries = new Map<string, { n: number; until: number }>();
   private talk = new Map<string, { n: number; until: number }>(); // chat messages lately, per player
   private looks = new Map<string, { n: number; until: number }>(); // searches and profiles lately, per player
+  private table: { at: number; list: Standing[] } | null = null; // the leaderboard, kept a moment
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -680,6 +680,8 @@ export class Hub extends DurableObject<Env> {
       this.sit(ws, { ...seat, market: true });
       return this.send(ws, { t: 'market', list: this.listings() });
     }
+
+    if (msg.t === 'ladder') return this.send(ws, { t: 'ladder', list: this.standings() });
 
     if (!seat.name) return this.send(ws, { t: 'error', code: 'signin', message: 'Sign in first.' });
 
@@ -1252,6 +1254,21 @@ export class Hub extends DurableObject<Env> {
 
   private has(table: 'friends' | 'requests' | 'blocks', key: string, other: string) {
     return this.ctx.storage.sql.exec(`SELECT 1 FROM ${table} WHERE key = ? AND other = ?`, key, other).toArray().length > 0;
+  }
+
+  /** Every player, best first. Worked out at most every few seconds, however many ask. */
+  private standings(): Standing[] {
+    if (this.table && Date.now() - this.table.at < 5000) return this.table.list;
+    const list = this.ctx.storage.sql
+      .exec<{ key: string }>('SELECT key FROM players')
+      .toArray()
+      .map(({ key }) => {
+        const p = this.player(key);
+        return { name: p.name, avatar: p.avatar ?? '', mmr: mmrOf(p.mu), placed: recordOf(p).games >= PLACEMENTS };
+      })
+      .sort(byStanding);
+    this.table = { at: Date.now(), list };
+    return list;
   }
 
   /** Who a player is to others, and whether they are around. */

@@ -1,5 +1,9 @@
 /** The update notes in Spanish, by version. A version missing here shows in English. */
 export const CHANGELOG_ES: Record<string, string[]> = {
+  '0.84': [
+    'Novedad: la Clasificación, con todos los jugadores y su MMR. Pulsa el trofeo del menú principal y luego a cualquiera para ver su perfil.',
+    'El botón de música ya no está en el menú principal. Las canciones se siguen cambiando en Ajustes.',
+  ],
   '0.83': [
     'En la pantalla de inicio del iPhone, la parte de arriba está un poco más abajo y ya no se ve cortada.',
     'El menú y cada partida empiezan ahora de día, al principio del día.',

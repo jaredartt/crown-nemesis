@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { after, earned, readKey, softReset, titleText, type SeasonRecord } from '../src/net/ladder';
 import { LEAGUES, START, leagueOf, mmrOf } from '../src/net/mmr';
+import { byStanding } from '../src/net/social';
 
 const fresh: SeasonRecord = { season: 1, games: 0, wins: 0, peak: 0 };
 
@@ -29,5 +30,14 @@ describe('ranked season', () => {
     expect([mmrOf(high.mu), mmrOf(low.mu)]).toEqual([1000, 440]);
     expect(softReset(START).mu).toBe(START.mu);
     expect(high.sigma).toBeGreaterThan(2.5);
+  });
+});
+
+describe('leaderboard', () => {
+  const player = (name: string, mmr: number, placed = true) => ({ name, mmr, placed, avatar: '' });
+
+  it('lists the best first, and whoever is still in placements after them', () => {
+    const list = [player('new', 900, false), player('low', 500), player('high', 800), player('also', 500)].sort(byStanding);
+    expect(list.map((p) => p.name)).toEqual(['high', 'also', 'low', 'new']);
   });
 });

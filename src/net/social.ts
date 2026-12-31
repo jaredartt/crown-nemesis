@@ -19,6 +19,17 @@ export interface PlayerCard {
   match?: string; // the one being played, to watch it
 }
 
+/** One line of the leaderboard. */
+export interface Standing {
+  name: string;
+  avatar: string; // a card id, empty when never chosen
+  mmr: number;
+  placed: boolean; // the placement matches of this season are done
+}
+
+/** Best first; whoever is still in placements comes after everyone who has a rank. */
+export const byStanding = (a: Standing, b: Standing) => Number(b.placed) - Number(a.placed) || b.mmr - a.mmr || a.name.localeCompare(b.name);
+
 export interface Social {
   friends: PlayerCard[];
   incoming: PlayerCard[]; // asking to be your friend

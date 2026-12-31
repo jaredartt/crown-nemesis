@@ -15,6 +15,7 @@ import { Battle } from './Battle';
 import { DeckBuilder } from './DeckBuilder';
 import { STATUS_ICONS } from './icons';
 import { Menu } from './Menu';
+import { Leaderboard } from './Leaderboard';
 import { MusicToast } from './Music';
 import { Notices } from './Notices';
 import { Season } from './Season';
@@ -159,6 +160,7 @@ export function App() {
       {screen === 'ranked' && <Ranked />}
       {screen === 'informal' && <Ranked casual />}
       {screen === 'social' && <Social />}
+      {screen === 'leaderboard' && <Leaderboard />}
       {settingsOpen && <Settings />}
       {screen !== 'battle' && screen !== 'loading' && accountOpen && <Account />}
       <PlayerWindow />
