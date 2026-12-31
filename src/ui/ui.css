@@ -467,9 +467,11 @@ button.key { font-weight: 500; padding: 0 0.3em; background: color-mix(in srgb, 
 .coins { position: relative; }
 .coins.gained { z-index: 2; animation: gained 1.5s var(--ease); }
 .coins.gained::after { content: ''; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 35%, rgba(255, 255, 255, 0.95) 50%, transparent 65%); transform: translateX(-100%); animation: shine 0.8s ease-in-out 0.15s 2; }
-.coins.gained svg { animation: spin-in 0.9s var(--ease); }
+.coins.gained svg { animation: spin-in 0.9s var(--ease), gained-piece 1.5s var(--ease); }
 @keyframes gained { 12%, 62% { transform: scale(1.16); background: var(--blue); color: var(--white); } 36% { transform: scale(1.07); background: var(--blue); color: var(--white); } }
-.coins.gained svg, .coins.gained b { color: inherit; }
+.coins.gained b { color: inherit; }
+/* the diamond is blue, and white only while the box itself is */
+@keyframes gained-piece { 12%, 62% { color: var(--white); } }
 @keyframes shine { to { transform: translateX(100%); } }
 @keyframes spin-in { from { transform: rotate(-180deg) scale(1.8); } }
 .got { position: absolute; left: 50%; bottom: 100%; translate: -50% 0; font-family: var(--title); font-style: normal; font-size: 2rem; color: var(--white); text-shadow: 0 0 12px var(--blue), 0 2px 4px #1a1730; pointer-events: none; opacity: 0; z-index: 3; animation: got 1.6s var(--ease); }
@@ -1247,7 +1249,7 @@ ul { list-style: none; }
 /* phones: a new line waits in the middle of a dimmed screen for your tap */
 .guide-dim { position: fixed; inset: 0; z-index: 11; pointer-events: auto; background: rgba(14, 10, 24, 0.55); animation: fade 0.25s var(--ease); }
 .guide.reading { z-index: 12; }
-@media (max-width: 899px) and (orientation: portrait) { .guide { transition: top 0.35s var(--ease); } }
+@media (max-width: 899px) and (orientation: portrait) { .guide { transition: top 0.6s var(--ease); } .guide.resting .coach { pointer-events: none; } }
 .turns-left { position: absolute; z-index: 7; top: calc(var(--top-h) + 10px); left: 50%; translate: -50% 0; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 9px 22px 10px; background: var(--white); color: var(--ink); border-radius: 6px; box-shadow: 0 12px 26px rgba(8, 5, 16, 0.4); white-space: nowrap; pointer-events: none; animation: turns-left 3.2s var(--ease) forwards; }
 .turns-left b { font-family: var(--title); font-weight: 500; font-size: 1.15rem; }
 .turns-left small { font-size: 0.72rem; color: var(--mute); }
@@ -1261,9 +1263,8 @@ ul { list-style: none; }
   .guide.right { right: max(8px, env(safe-area-inset-right)); }
   .coach { padding: 8px 10px; }
   .coach p { font-size: 0.78rem; line-height: 1.35; }
-  .battle:has(.guide) .history { visibility: hidden; }
 }
-/* upright there is none: Wuzu takes the sky above the board, from one side and then the other */
+/* upright there is none: Wuzu lies over the board, from one side and then the other */
 @media (max-width: 899px) and (orientation: portrait) {
   .guide, .guide.left, .guide.right { --face: 58px; top: calc(var(--top-h) + 10px); left: 8px; right: 8px; width: auto; flex-direction: row; align-items: flex-start; gap: 12px; }
   .guide.right { flex-direction: row-reverse; }
@@ -1271,10 +1272,15 @@ ul { list-style: none; }
   .coach::before { left: -8px; top: 22px; translate: none; width: 9px; height: 18px; clip-path: polygon(0 50%, 100% 0, 100% 100%); }
   .guide.right .coach::before { left: auto; right: -8px; clip-path: polygon(100% 50%, 0 0, 0 100%); }
   .coach p { font-size: 0.84rem; line-height: 1.38; }
-  .battle:has(.guide) .history { visibility: hidden; }
 }
 @keyframes beckon { 50% { box-shadow: 0 0 26px 10px rgba(255, 216, 116, 0.75); } }
 .hand .slot.coach-card .card, .teach-swap .tray .swap, .teach-ability .action-menu .o-ability, .teach-defend .action-menu .o-defend { animation: beckon 1.3s ease-in-out infinite; }
+
+/* while Wuzu talks about fragments their box stands out of the dim, glowing. The glow is on what is round
+   the box, which is cut to its slant and would cut its own */
+.teach-fragments .tray .wallet { z-index: 12; animation: lit 1.3s ease-in-out infinite; }
+.battle.teach-fragments:has(.guide-dim) .tray { z-index: auto; }
+@keyframes lit { 0%, 100% { filter: drop-shadow(0 0 8px rgba(255, 216, 116, 0.8)); } 50% { filter: drop-shadow(0 0 20px rgb(255, 216, 116)); } }
 
 .steppers.reward { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; align-items: end; gap: 8px; max-width: 420px; }
 

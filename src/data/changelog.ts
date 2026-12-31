@@ -10,6 +10,20 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.90',
+    date: '2026-12-31',
+    notes: [
+      'In the tutorial, Wuzu no longer says “Not quite!” after a wrong move.',
+      'The box with your fragments lights up while Wuzu talks about them.',
+      'The fragment diamond in that box stays blue.',
+      'In the tutorial on a phone, after you tap, Wuzu glides up to the top of the screen.',
+      'The tutorial shows the board just as a match does, battle log included.',
+      'The card of yours that Wuzu is talking about glows on the board.',
+      'Fixed: Wuzu’s orders now name the real buttons, step by step, moving next to the witch and the queen before striking.',
+      'Fixed: Wuzu no longer jumps back to the middle after you have tapped.',
+    ],
+  },
+  {
     version: '0.89',
     date: '2026-12-31',
     notes: ['On a phone, the battle log is a little bigger, and the view sits higher so your blue banners show above your hand.'],

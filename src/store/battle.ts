@@ -132,7 +132,7 @@ interface BattleState {
   drag: Drag | null;
   touch: boolean; // the last press was a finger, so cards open by holding them
   held: PreviewRef | null; // the card a finger is resting on
-  coach: { step: number; miss: number } | null; // in the training battle: the lesson, and wrong tries at it
+  coach: { step: number; miss: number; read?: boolean } | null; // in the training battle: the lesson, wrong tries at it, and whether its line was tapped
   rival: { name: string; avatar: string } | null; // who you face offline; online, the match says
   paused: boolean; // the pause menu is up
   offer: 'mine' | 'theirs' | null; // a draw waiting for an answer
@@ -299,6 +299,12 @@ export function nextLesson() {
   refresh();
 }
 
+/** Wuzu's line has been read: they get out of the way, and stay there if the board is busy for a moment. */
+export function readLesson() {
+  const { coach } = get();
+  if (coach) set({ coach: { ...coach, read: true } });
+}
+
 /** In the training battle only the order being taught goes through; then the rival plays its part. */
 async function coached(actions: Action[]) {
   const mine = session;
@@ -310,7 +316,7 @@ async function coached(actions: Action[]) {
     stage!.setPath(null);
     stage!.sync(state!);
     sfx('back');
-    set({ selection: null, forecast: null, pinned: null, coach: { step: coach!.step, miss: coach!.miss + 1 } });
+    set({ selection: null, forecast: null, pinned: null, coach: { ...coach!, miss: coach!.miss + 1 } });
     return refresh();
   }
   await perform(actions);
@@ -1609,6 +1615,9 @@ export function refresh() {
   const point = coach && !busy ? LESSONS[coach.step].tile : undefined;
   // in gold, so that "here" stands apart from the other squares that are lit
   if (point) marks.set(`${point[0]},${point[1]}`, 'selected');
+  const who = coach && !busy ? LESSONS[coach.step].who : undefined;
+  const lit = who ? state?.units.find((u) => u.owner === 0 && u.cardId === who) : undefined;
+  if (lit) marks.set(`${lit.x},${lit.y}`, 'selected');
   stage.setMarks(marks);
   stage.setPath(path);
   // the cursor rests on the chosen target, or else on the card you are commanding, until you point somewhere else

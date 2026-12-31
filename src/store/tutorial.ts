@@ -41,6 +41,8 @@ export interface Lesson {
   stand?: [number, number]; // where the card giving that order must have walked to first
   tile?: [number, number]; // picked out on the board
   card?: string; // picked out in your hand
+  who?: string; // your card on the board that is to be tapped, or is being talked about: it glows like the tile
+  fragments?: boolean; // your fragments are what is being talked about: their box lights up
   button?: 'end' | 'swap' | 'ability' | 'defend';
   rival?: (s: GameState) => Action[]; // what the rival does when you have done it
 }
@@ -62,6 +64,7 @@ export const LESSONS: Lesson[] = [
     text: 'Nice! Cards cost fragments, the blue diamonds. Drag Mako next to your king.',
     wants: summon('mako', 1, 3),
     card: 'mako',
+    fragments: true,
     tile: [1, 3],
   },
   {
@@ -70,7 +73,13 @@ export const LESSONS: Lesson[] = [
     button: 'end',
     rival: () => [{ type: 'summon', cardId: 'cheneus', x: 1, y: 1 }, { type: 'endTurn' }],
   },
-  { text: 'A witch! Tap Mako, the witch, then Confirm.', wants: attack('mako', 'cheneus'), tile: [1, 1] },
+  {
+    text: 'A witch! Tap Mako, Move to the glowing tile. Then Action, Sly Cut, the witch, Confirm.',
+    wants: attack('mako', 'cheneus'),
+    stand: [1, 2], // the rest of the lessons count on finding Mako here
+    who: 'mako',
+    tile: [1, 2],
+  },
   { text: 'Nice hit! Enemies in reach hit back.' },
   { text: 'Marin can heal. Drag Marin next to your king.', wants: summon('marin', 0, 4), card: 'marin', tile: [0, 4] },
   {
@@ -79,16 +88,17 @@ export const LESSONS: Lesson[] = [
     button: 'end',
     rival: (s) => [{ type: 'ability', uid: uidOf(s, 'cheneus'), target: uidOf(s, 'mako') }, { type: 'endTurn' }],
   },
-  { text: 'Mako’s on fire! Burned cards get hurt when they attack.' },
+  { text: 'Mako’s on fire! Burned cards get hurt when they attack.', who: 'mako' },
   {
-    text: 'Tap Marin, the glowing tile, Action, Tidal Mend, then Mako.',
+    text: 'Tap Marin, Move to the glowing tile. Then Action, Tidal Mend, Mako, Confirm.',
     wants: (a, s) => a.type === 'ability' && a.uid === uidOf(s, 'marin') && a.target === uidOf(s, 'mako'),
     stand: [0, 2],
     button: 'ability',
+    who: 'marin',
     tile: [0, 2],
   },
-  { text: 'All better! Now smash that rock: tap your king, the rock, Confirm.', wants: attack('dereo', ROCK), tile: [2, 4] },
-  { text: 'Boom! Finish off the witch with Mako.', wants: attack('mako', 'cheneus'), tile: [1, 1] },
+  { text: 'All better! Smash that rock: your king, Action, Royal Flare, the rock, Confirm.', wants: attack('dereo', ROCK), who: 'dereo', tile: [2, 4] },
+  { text: 'Boom! Finish her off: Mako, Action, Sly Cut, the witch, Confirm.', wants: attack('mako', 'cheneus'), who: 'mako', tile: [1, 1] },
   {
     text: 'Great! End your turn.',
     wants: endsTurn,
@@ -99,6 +109,7 @@ export const LESSONS: Lesson[] = [
     text: 'A knight! Tap Marin, Protect, then Mako.',
     wants: (a, s) => a.type === 'defend' && a.uid === uidOf(s, 'marin') && a.target === uidOf(s, 'mako'),
     button: 'defend',
+    who: 'mako',
     tile: [0, 2],
   },
   {
@@ -110,5 +121,5 @@ export const LESSONS: Lesson[] = [
   { text: 'Protect softens the blow. Well done!' },
   { text: 'Don’t like a card? Drag it onto Swap. Once a turn.', wants: (a) => a.type === 'cycle', button: 'swap' },
   { text: 'Hold a card to read it. Pinch or scroll to zoom.' },
-  { text: 'The queen’s wide open. Get her, Mako!', wants: attack('mako', 'aurelle'), tile: [1, 0] },
+  { text: 'The queen’s wide open! Mako, Move to the glowing tile. Action, Sly Cut, her, Confirm.', wants: attack('mako', 'aurelle'), who: 'mako', tile: [1, 1] },
 ];
