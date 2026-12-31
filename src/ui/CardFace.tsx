@@ -97,9 +97,24 @@ function Face({ card, ctx, detail, live, statuses = [], className = '' }: Props)
     );
   };
   const tone_ = (key: keyof Live) => tone(live?.[key] ?? card[key], card[key]);
+  // move and reach: in the bottom corners of the hand's card, in a row on top of the moves on the reading card
+  const range = plays && (
+    <div className="fc-range">
+      {card.type !== 'structure' && (
+        <span className="move" title={tr('Move')}>
+          <IconShoe />
+          <b className={tone_('speed')}>{live?.speed ?? card.speed}</b>
+        </span>
+      )}
+      <span className="reach" title={tr('Reach')}>
+        <IconTarget />
+        <b className={tone_('reach')}>{live?.reach ?? card.reach}</b>
+      </span>
+    </div>
+  );
   return (
     <div className={`card detail ${detail ? '' : 'brief'} type-${card.type} ${className}`} onClick={told ? shut : undefined} style={{ ['--kingdom' as string]: kingdom.color }}>
-      <Art card={card} ratio={5 / 7} crop={{ x: card.art.card.x, y: 0.5, zoom: 1 }} />
+      <Art card={card} ratio={5 / 7} crop={{ x: card.art.card.x, y: 0.5, zoom: 1, ...card.art.tall }} />
       <div className="fc-top">
         <div className="fc-name">
           <span className="fc-emblem" style={{ ['--tex' as string]: `url(${asset('card/tex-square.png')})` }} title={kingdom.name}>
@@ -124,20 +139,7 @@ function Face({ card, ctx, detail, live, statuses = [], className = '' }: Props)
         )}
       </div>
       <p className="fc-tag" hidden={!detail || (!face.number && !face.flavor)}>{[face.number ? String(face.number).padStart(3, '0') : '', flavorOf(card, face.flavor)].filter(Boolean).join(' | ')}</p>
-      {plays && (
-        <div className="fc-range">
-          {card.type !== 'structure' && (
-            <span className="move" title={tr('Move')}>
-              <IconShoe />
-              <b className={tone_('speed')}>{live?.speed ?? card.speed}</b>
-            </span>
-          )}
-          <span className="reach" title={tr('Reach')}>
-            <IconTarget />
-            <b className={tone_('reach')}>{live?.reach ?? card.reach}</b>
-          </span>
-        </div>
-      )}
+      {!detail && range}
       {detail && (
       <div className="fc-foot">
         {statuses.length > 0 && (
@@ -149,6 +151,7 @@ function Face({ card, ctx, detail, live, statuses = [], className = '' }: Props)
             </p>
           </section>
         )}
+        {range}
         {plays && (card.type !== 'structure' || card.strength > 0) && (
           <section className="fc-move hits">
             {block(face.moveIcon, false)}

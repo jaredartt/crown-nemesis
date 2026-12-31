@@ -10,6 +10,18 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.86',
+    date: '2026-12-31',
+    notes: [
+      'On a phone, buttons no longer move under your finger: they turn a little lighter, and white ones a little darker.',
+      'On an iPhone, holding a finger down should no longer bring up the magnifying glass.',
+      'On the menu, the song card no longer covers the small buttons.',
+      'On the big card, move and reach now sit just above the moves.',
+      'Keidos is drawn a little closer.',
+      'The number a card heals is marked with a heart, as damage is with a sword.',
+    ],
+  },
+  {
     version: '0.85',
     date: '2026-12-31',
     notes: ['On an iPhone home screen, the clock and battery now have their own bar, so the game can reach the bottom. You need to add the icon to the home screen again to get it.'],

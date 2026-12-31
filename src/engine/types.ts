@@ -14,6 +14,7 @@ export interface CardArt {
   h: number;
   card: Crop; // poker (5:7) crop
   token: Crop; // square crop used on the board
+  tall?: { y: number; zoom: number }; // the hand's and the reading card: closer than the drawing's whole height
 }
 
 export type Keyword = 'strikeFirst' | 'doubleStrike' | 'rush' | 'flying' | 'noCounter' | 'parryAll' | 'shelter';
