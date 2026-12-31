@@ -59,7 +59,7 @@ A change the owner asks for is meant to end up live. If this session works on a 
 - A sound of winning or losing rings out first (`blender/build_stings.py`), then its music.
 - When fragments arrive their button swells, shines and shows how many.
 - Announcements go in the middle of the screen. The rival sits along the top, the player along the bottom.
-- On a phone the battle log is a column down the left, and tips are white speech bubbles pointing at what they mean, gone after 1.6 s or at the next touch (`Tip` in Battle.tsx).
+- On a phone the battle log is a column down the left, beside the board and below the far banner, and tips are white speech bubbles pointing at what they mean, gone after 1.6 s or at the next touch (`Tip` in Battle.tsx).
 - Zooming out stops at the opening view (`limits` in camera.ts).
 - In a fight the cards carry no life bar; each one's name, number and bar stand right under it. On touch screens the world behind a fight is held as one frame (`scene/backdrop.ts`).
 - The battle log never lists card swaps. It sits at half opacity until pointed at or clicked, and a click keeps it clear until a click elsewhere.

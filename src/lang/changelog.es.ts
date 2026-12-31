@@ -1,5 +1,6 @@
 /** The update notes in Spanish, by version. A version missing here shows in English. */
 export const CHANGELOG_ES: Record<string, string[]> = {
+  '0.88': ['En el móvil, el registro de la partida está ahora más abajo, a la izquierda del tablero.'],
   '0.87': [
     'En el móvil, el registro de la partida va ahora en el lado izquierdo, y los consejos son bocadillos que señalan lo que dicen. El tablero gana el espacio.',
     'Al alejar del todo, la vista se queda ahora en la que abre la partida.',

@@ -982,8 +982,8 @@ ul { list-style: none; }
   .zoom.on-board { --zoom-w: min(50vw, 200px, 26vh); }
   /* opened by holding a finger on a card, so it can be large */
   .zoom.held { --zoom-w: min(80vw, 320px, 64dvh); }
-  /* down the left edge, newest first */
-  .history { --entry: 24px; left: max(1px, env(safe-area-inset-left)); top: calc(var(--top-h) + 6px); gap: 8px; padding: 5px 2px; }
+  /* down the left edge, newest first, beside the board rather than over the banner at its far corner */
+  .history { --entry: 24px; left: max(1px, env(safe-area-inset-left)); top: calc(var(--top-h) + (100% - var(--top-h) - var(--dock-h)) * 0.22); gap: 8px; padding: 5px 2px; }
   .battle .history button:hover, .battle .history button.on { transform: translateX(3px); }
   .history .kind { width: 16px; height: 16px; top: -4px; right: -5px; }
   .history .kind svg { width: 9px; height: 9px; }
@@ -1130,7 +1130,7 @@ ul { list-style: none; }
 @keyframes unroll { from { transform: scaleY(0); opacity: 0; } }
 /* the log and the card window step down with it on a phone */
 /* and what hangs below the top bar makes room for it */
-.battle:has(.turn-clock) .history { margin-top: 22px; }
+@media (min-width: 900px) { .battle:has(.turn-clock) .history { margin-top: 22px; } }
 .turn-clock > div { width: min(520px, 70vw); height: 7px; background: rgba(255, 255, 255, 0.18); transform: skewX(-30deg); }
 .turn-clock i { display: block; height: 100%; background: var(--blue); transition: width 0.1s linear; }
 .turn-clock b { min-width: 2ch; text-align: right; font-weight: 400; font-size: 0.85rem; }
