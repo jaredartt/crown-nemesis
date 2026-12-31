@@ -31,6 +31,7 @@ A change the owner asks for is meant to end up live. If this session works on a 
 - Change only what was asked; ask before anything else. Use the filled icon wherever one exists.
 - Depth of field (`scene/focus.ts`): the 0.12 blur, which the owner likes best: sharp on the board, softer the further out, small islands clearly soft; never the sky. Check it by zooming into a small island. Songs fade in and out.
 - Your profile on the main menu is white (on trial since 0.69).
+- Profile pictures are only kings' and units', and only once a card has its own drawing (`hasFace` in `Avatar.tsx`).
 - On a computer your profile is top right (Crowns as a yellow icon in its corner) and the small buttons bottom right.
 - Songs are added in Workbench → Music and kept on the server; the built-in ones are in `data/music.ts`.
 - The main menu's long buttons are white with a drawing clipped in (full strength on phones); the small ones and Quit game are dark. On a computer Quit game is half as wide and as tall as the rest. On a phone it, the small buttons and your banner are smaller still, and the logo stands on the left, in line with the buttons. On a computer the logo and buttons keep together half way up.
