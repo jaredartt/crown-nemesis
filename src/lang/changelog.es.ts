@@ -1,5 +1,13 @@
 /** The update notes in Spanish, by version. A version missing here shows in English. */
 export const CHANGELOG_ES: Record<string, string[]> = {
+  '0.86': [
+    'En el móvil, los botones ya no se mueven bajo tu dedo: se aclaran un poco, y los blancos se oscurecen un poco.',
+    'En el iPhone, al mantener el dedo ya no debería salir la lupa.',
+    'En el menú, la tarjeta de la canción ya no tapa los botones pequeños.',
+    'En la carta grande, el movimiento y el alcance están ahora justo encima de los movimientos.',
+    'Keidos se dibuja un poco más de cerca.',
+    'El número que cura una carta va marcado con un corazón, como el daño con una espada.',
+  ],
   '0.85': ['En la pantalla de inicio del iPhone, la hora y la batería tienen ahora su propia barra, para que el juego llegue hasta abajo. Tienes que volver a añadir el icono a la pantalla de inicio.'],
   '0.84': [
     'Novedad: la Clasificación, con todos los jugadores y su MMR. Pulsa el trofeo del menú principal y luego a cualquiera para ver su perfil.',

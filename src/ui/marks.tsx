@@ -84,8 +84,8 @@ function noted(word: string, about: string): Mark {
 
 /**
  * Rules text with status names, healing and fragments in colour, each behind its icon. A number that is
- * dealt as damage stands in red behind the sword, without the word. `word(note)` shows the word only, and
- * the note when it is asked about. With `tell`, the words can be tapped.
+ * dealt as damage stands in red behind the sword, without the word, and one that is healed in green behind the
+ * heart. `word(note)` shows the word only, and the note when it is asked about. With `tell`, the words can be tapped.
  */
 export function rich(ctx: Ctx, text: string, tell?: Tell): ReactNode[] {
   const { damage, heal, coins } = common(ctx.rules);
@@ -110,19 +110,24 @@ export function rich(ctx: Ctx, text: string, tell?: Tell): ReactNode[] {
       spanish() ? String.raw`\b(inflige )(\d+)(?: de daño)?` : String.raw`\b(deals? )(\d+)(?: damage\b)?`, // "deal 40"
       spanish() ? String.raw`\b(\d+) de daño` : String.raw`\b(\d+) damage\b`,
       String.raw`\b(${words.map(([w]) => escape(w)).join('|')})\b`,
+      String.raw`\b(\d+)\b(?!%|[.,]\d)`, // a number, marked if it is what is healed
     ].join('|'),
     'giu',
   );
+  // "heal 10", "heal an ally in reach by 35"; "cura 10", "recupera 10 de vida"
+  const healing = spanish() ? /\b(?:cura[ns]?|curar|recupera[n]?) $/i : /\bheals?(?:\b[^.;\n]*\bby)? $/i;
   const out: ReactNode[] = [];
   let at = 0;
   for (const m of text.matchAll(find)) {
-    const [all, noteWord, note, deal, dealt, hurt, plain] = m;
+    const [all, noteWord, note, deal, dealt, hurt, plain, number] = m;
+    if (number !== undefined && !healing.test(text.slice(0, m.index))) continue;
     out.push(text.slice(at, m.index));
     at = m.index + all.length;
     const key = m.index;
     if (noteWord !== undefined) out.push(<Word key={key} mark={noted(noteWord, note)} text={noteWord} tell={tell} />);
     else if (deal !== undefined) out.push(deal, <Word key={key} mark={damage} text={dealt} tell={tell} />);
     else if (hurt !== undefined) out.push(<Word key={key} mark={damage} text={hurt} tell={tell} />);
+    else if (number !== undefined) out.push(<Word key={key} mark={heal} text={number} tell={tell} />);
     else out.push(<Word key={key} mark={words.find(([w]) => w === plain.toLowerCase())![1]} text={plain} tell={tell} />);
   }
   out.push(text.slice(at));

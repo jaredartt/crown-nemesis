@@ -39,13 +39,13 @@ A change the owner asks for is meant to end up live. If this session works on a 
 - The camera never moves with the mouse.
 - The menu and every match start at the beginning of day.
 - In the iPhone home-screen app the status bar is solid (`default`, tinted by theme-color), so the game reaches the bottom; `black-translucent` left an empty strip there (0.85, on trial until the owner has seen it).
-- With a finger, a button under it looks and moves as under a mouse (`input/finger.ts`; `:hover` styles are copied for it at build).
+- With a finger, a button under it does not move: it turns a little lighter, a white one a little darker (`input/finger.ts`). Moving it like under a mouse was tried in 0.83 and removed in 0.86.
 - On the main menu, Back is half as wide as the other buttons.
 - The main menu has no music button (songs are changed in Settings). Its place is the Leaderboard's trophy: every player with their rank and MMR, the first three larger, your own line pinned below, those in placements last as Unranked.
 - Cards on the board are a little smaller than their tile, with a soft shadow round the edges and no outline. The drawings keep their true colours: never light or shade the art itself (normal maps were tried in 0.19 and the owner hated it). The one exception, asked for in 0.73: uncoloured sketches (Miah, Aurelle) are darkened a little in their file so the card's white boxes stand out; do the same for any new sketch.
 - Health bars on the board show no numbers.
 - The card in the hand is the large card cut down to its top (name, fragments, life; no number or flavor) with move and reach in the bottom corners, boxes as tall as the fragment and life ones; pointing at it or holding it brings up the whole card, which comes out in 3D and drifts. The card in flight to the board is painted to match (`paintCard`). A king's rhombus on the deck page carries a crown; unchosen rhombuses there are dark, the chosen ones white. Corners are poker corners (4.76% / 3.4%). No shadows under the move boxes.
-- The large card follows the owner's printed design and poker ratio (5:7): emblem and name on a white bar, number and flavor under it, blue fragments and red life top right, move and reach below them, then the **Move** (the plain attack, its red number is strength) and each **Special move** (ability or passive) in white boxes with a white icon on the kingdom's colour. Moves cost nothing. Kingdoms: Namiria (crown), Koros (burst), Synthea (squares), Abyssum (evil face), Altea (arrow) — `data/faces.ts`. Classes are not printed; only flavor text hints at them.
+- The large card follows the owner's printed design and poker ratio (5:7): emblem and name on a white bar, number and flavor under it, blue fragments and red life top right, then at the foot move (left) and reach (right) in a row on top of the **Move** (the plain attack, its red number is strength) and each **Special move** (ability or passive) in white boxes with a white icon on the kingdom's colour. Moves cost nothing. Kingdoms: Namiria (crown), Koros (burst), Synthea (squares), Abyssum (evil face), Altea (arrow) — `data/faces.ts`. Classes are not printed; only flavor text hints at them.
 - One rule for the card's shapes: every slant 13.75deg; white edges, gaps and grey lines all one `--g` wide; a number has the same room either side. Change `ui.css` by those, never by eye.
 - On a card, no percentages and no word "damage" after a number: `low(20% life or less)` prints "low" and shows the rest in a speech bubble on that word. Text is never balanced or shrunk; the owner breaks lines in the Workbench.
 - In battle a card's orders are Move, Action, Protect, Wait, Cancel; Action lists the move and the special move, never passives. Neither side blocks more than four blows in a fight.
@@ -89,6 +89,7 @@ A change the owner asks for is meant to end up live. If this session works on a 
 
 ## Things to know
 
+- On a phone, `input/finger.ts` refuses every touch outside scrolling lists and form fields, to keep the iPhone's magnifying glass away, and sends the click itself: nothing may rely on `:active` or native mouse events from a finger.
 - The player calls the card editor the **Workbench**; in code it is still `Workshop`.
 
 - `src/engine/` has no UI code; change rules there and cover them in `tests/`.
