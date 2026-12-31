@@ -8,7 +8,7 @@ import type { Action, Ctx, Side } from '../engine/types';
 import type { Item, Listing, SeasonRecord } from './ladder';
 import type { Gain, Purse } from './season';
 import type { Board, GameConfig } from './settings';
-import type { PlayerCard, Profile, Relation, Social } from './social';
+import type { PlayerCard, Profile, Relation, Social, Standing } from './social';
 
 import type { Custom } from './custom';
 /** The game as it comes, without the owner's shared changes (`custom.ts` adds those). */
@@ -129,6 +129,7 @@ export type ClientMessage =
   | { t: 'open'; match: string; deck?: Deck; version: string } // a match link; with a deck, to play
   | { t: 'leave' } // stop watching, leave a finished match's chat, or stop listening for the list
   | { t: 'social' } // friends and requests, as they stand now
+  | { t: 'ladder' } // everyone, for the leaderboard; no account needed
   | { t: 'find'; q: string }
   | { t: 'profile'; name: string }
   | { t: 'friend'; name: string } // ask, or accept their asking
@@ -159,6 +160,7 @@ export type ServerMessage =
   | { t: 'rematch'; match: string; state: 'offered' | 'gone' } // your rival wants another, or has left
   | { t: 'matches'; list: LiveMatch[] }
   | ({ t: 'social' } & Social)
+  | { t: 'ladder'; list: Standing[] }
   | { t: 'found'; q: string; list: (PlayerCard & { relation: Relation })[] }
   | { t: 'profile'; profile: Profile }
   | { t: 'notice'; message: string } // something about friends or challenges worth saying

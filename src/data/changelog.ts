@@ -10,6 +10,14 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.84',
+    date: '2026-12-31',
+    notes: [
+      'New: the Leaderboard, with every player and their MMR. Press the trophy on the main menu, then anyone to see their profile.',
+      'The music button left the main menu. Songs are still changed in Settings.',
+    ],
+  },
+  {
     version: '0.83',
     date: '2026-12-31',
     notes: [

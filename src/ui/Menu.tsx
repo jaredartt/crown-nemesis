@@ -1,6 +1,6 @@
 /** The front door. The line above the buttons says what the thing under your pointer does. */
 import {
-  IconArrowLeft, IconAward, IconBrandDiscord, IconBuildingStore, IconCards, IconCrownFilled, IconEye, IconHammer, IconMusic, IconPlayerPlayFilled, IconPower, IconRobot, IconSettings, IconSwords, IconTrophy, IconUsers,
+  IconArrowLeft, IconAward, IconBrandDiscord, IconBuildingStore, IconCards, IconCrownFilled, IconEye, IconHammer, IconPlayerPlayFilled, IconPower, IconRobot, IconSettings, IconSwords, IconTrophy, IconTrophyFilled, IconUsers,
 } from '@tabler/icons-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { VERSION } from '../data/changelog';
@@ -16,7 +16,6 @@ import { Avatar } from './Avatar';
 import { Art } from './CardFace';
 import { Mark } from './Mark';
 import { Quit } from './Quit';
-import { announce } from '../store/music';
 import { tr, heard } from '../lang';
 import { onFinger } from '../input/finger';
 
@@ -229,8 +228,8 @@ export function Menu() {
           </button>
         </Push>
         <Push colour="purple">
-          <button className="btn big ghost" onClick={announce} aria-label={tr('Music')} {...tip(tr('Music: see what is playing and pick another song.'))}>
-            <IconMusic />
+          <button className="btn big ghost" onClick={() => go('leaderboard')} aria-label={tr('Leaderboard')} {...tip(tr('Leaderboard: see where everyone stands.'))}>
+            <IconTrophyFilled />
           </button>
         </Push>
         <Push colour="purple">

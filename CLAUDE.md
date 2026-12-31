@@ -40,6 +40,7 @@ A change the owner asks for is meant to end up live. If this session works on a 
 - The menu and every match start at the beginning of day.
 - With a finger, a button under it looks and moves as under a mouse (`input/finger.ts`; `:hover` styles are copied for it at build).
 - On the main menu, Back is half as wide as the other buttons.
+- The main menu has no music button (songs are changed in Settings). Its place is the Leaderboard's trophy: every player with their rank and MMR, the first three larger, your own line pinned below, those in placements last as Unranked.
 - Cards on the board are a little smaller than their tile, with a soft shadow round the edges and no outline. The drawings keep their true colours: never light or shade the art itself (normal maps were tried in 0.19 and the owner hated it). The one exception, asked for in 0.73: uncoloured sketches (Miah, Aurelle) are darkened a little in their file so the card's white boxes stand out; do the same for any new sketch.
 - Health bars on the board show no numbers.
 - The card in the hand is the large card cut down to its top (name, fragments, life; no number or flavor) with move and reach in the bottom corners, boxes as tall as the fragment and life ones; pointing at it or holding it brings up the whole card, which comes out in 3D and drifts. The card in flight to the board is painted to match (`paintCard`). A king's rhombus on the deck page carries a crown; unchosen rhombuses there are dark, the chosen ones white. Corners are poker corners (4.76% / 3.4%). No shadows under the move boxes.

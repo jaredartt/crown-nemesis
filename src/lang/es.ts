@@ -268,6 +268,8 @@ export const ES: Record<string, string> = {
   'How hard should the bot be?': '¿Cómo de difícil quieres el bot?',
   'Version {version}: see what changed': 'Versión {version}: mira qué ha cambiado',
   'Fight for your kingdom.': 'Lucha por tu reino.',
+  Leaderboard: 'Clasificación',
+  'Leaderboard: see where everyone stands.': 'Clasificación: mira cómo va todo el mundo.',
   Kingdoms: 'Reinos',
   'Build your kingdom.': 'Construye tu reino.',
   'Buy cards, cosmetics, and more.': 'Compra cartas, adornos y más.',

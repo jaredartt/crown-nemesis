@@ -345,7 +345,7 @@ export function leaveBattle() {
   stage?.setBoard(board.width, board.height);
   set(initial());
   // back to where you came from
-  useApp.getState().go(replay || online?.friendly ? 'social' : online ? (online.side === null ? 'watch' : online.casual ? 'informal' : 'ranked') : 'menu');
+  useApp.getState().go(replay ? replayFrom : online?.friendly ? 'social' : online ? (online.side === null ? 'watch' : online.casual ? 'informal' : 'ranked') : 'menu');
   // out of the tutorial, finished or skipped: someone with no account is asked to make one
   if (coach) {
     const { player } = useApp.getState();
@@ -613,9 +613,12 @@ function fromServer(msg: Extract<ServerMessage, { t: 'start' | 'watching' | 'act
 // Nothing is worked out here: each action comes with what it did and the board it left, and both are shown.
 
 /** Watch a recording, from the first move. */
+let replayFrom: 'social' | 'leaderboard' = 'social'; // where leaving a replay goes back to
+
 export function startReplay(data: Replay) {
   if (!stage) return;
   const app = useApp.getState();
+  if (app.screen !== 'battle') replayFrom = app.screen === 'leaderboard' ? 'leaderboard' : 'social';
   cancelIntro();
   stopClock();
   canon = null;

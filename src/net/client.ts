@@ -10,7 +10,7 @@ import {
 } from './protocol';
 import type { Listing } from './ladder';
 import type { GameConfig } from './settings';
-import type { PlayerCard, Profile, Relation, Replay, Social } from './social';
+import type { PlayerCard, Profile, Relation, Replay, Social, Standing } from './social';
 
 interface NetState {
   connected: boolean;
@@ -25,6 +25,7 @@ interface NetState {
   returned: SignInReturn | null; // back from Google or Discord, and a player name is still needed
   market: Listing[]; // season rewards players have up for sale
   social: Social | null; // friends, requests and challenges
+  ladder: Standing[] | null; // the leaderboard, as last sent
   found: { q: string; list: (PlayerCard & { relation: Relation })[] } | null; // the last search
   profile: Profile | null; // the last player looked at
   viewing: string; // whose profile window is up
@@ -36,7 +37,7 @@ interface NetState {
 
 const NOBODY = { social: null, found: null, profile: null, viewing: '', viewingFace: '', back: '', edited: null };
 
-export const useNet = create<NetState>(() => ({ connected: false, me: null, searching: false, since: 0, link: '', posted: false, invite: null, matches: [], notice: '', returned: null, market: [], said: '', ...NOBODY }));
+export const useNet = create<NetState>(() => ({ connected: false, me: null, searching: false, since: 0, link: '', posted: false, invite: null, matches: [], notice: '', returned: null, market: [], ladder: null, said: '', ...NOBODY }));
 const set = useNet.setState;
 
 type MatchMessage = Extract<ServerMessage, { t: 'start' | 'watching' | 'action' | 'resync' | 'over' | 'chat' | 'look' | 'rematch' | 'draw' }>;
@@ -108,6 +109,7 @@ export function connect() {
       set({ notice: msg.message, searching: false });
     }
     else if (msg.t === 'social') set({ social: msg });
+    else if (msg.t === 'ladder') set({ ladder: msg.list });
     else if (msg.t === 'found') set({ found: { q: msg.q, list: msg.list } });
     else if (msg.t === 'profile') set({ profile: msg.profile });
     else if (msg.t === 'notice') set({ said: msg.message });
@@ -133,7 +135,7 @@ export function send(msg: ClientMessage) {
   if (msg.t === 'list' || msg.t === 'watch') following = msg;
   if (msg.t === 'leave') following = null;
   if (socket && ready) return socket.send(JSON.stringify(msg));
-  if (msg.t === 'social' || msg.t === 'profile' || msg.t === 'find' || msg.t === 'queue' || msg.t === 'open' || msg.t === 'list' || msg.t === 'watch' || msg.t === 'avatar' || msg.t === 'edit' || msg.t === 'buy' || msg.t === 'config' || msg.t === 'market' || msg.t === 'sell' || msg.t === 'take' || msg.t === 'wear') waiting.push(msg);
+  if (msg.t === 'social' || msg.t === 'ladder' || msg.t === 'profile' || msg.t === 'find' || msg.t === 'queue' || msg.t === 'open' || msg.t === 'list' || msg.t === 'watch' || msg.t === 'avatar' || msg.t === 'edit' || msg.t === 'buy' || msg.t === 'config' || msg.t === 'market' || msg.t === 'sell' || msg.t === 'take' || msg.t === 'wear') waiting.push(msg);
   connect();
 }
 
