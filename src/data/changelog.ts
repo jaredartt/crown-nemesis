@@ -10,6 +10,11 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.89',
+    date: '2026-12-31',
+    notes: ['On a phone, the battle log is a little bigger, and the view sits higher so your blue banners show above your hand.'],
+  },
+  {
     version: '0.88',
     date: '2026-12-31',
     notes: ['On a phone, the battle log now sits lower, down the left of the board.'],

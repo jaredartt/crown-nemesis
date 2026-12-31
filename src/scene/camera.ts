@@ -4,6 +4,8 @@ import { TILE } from './meshes';
 
 /** Narrower than this, width to height, and a screen counts as standing upright. */
 export const PORTRAIT = 0.85;
+/** On an upright screen, the room in pixels kept under your own banners, so their cloth clears the hand. */
+const HEM = 16;
 
 /**
  * The shots shown behind the screens you wait on: low, nearly level views of the island that drift one way,
@@ -257,15 +259,18 @@ export class CameraRig {
       ...[-flag, flag].map((x) => new THREE.Vector3(x, 1.45, -(this.board.height / 2) * TILE - (portrait ? 0.5 : 0))),
       new THREE.Vector3(0, 2.15, -(this.board.height / 2) * TILE + TILE / 2 - 0.45),
     ];
-    // and the feet of your own two flags, which must clear the hand
-    const feet = this.mode === 'battle' ? [-flag, flag].map((x) => new THREE.Vector3(x, 0, (this.board.height / 2) * TILE + (portrait ? 0.5 : 0))) : [];
+    // and the feet of your own two flags, which must clear the hand: seen from nearly above, the hem of the
+    // cloth, hanging in front of the pole, is what reaches lowest
+    const own = portrait ? (this.board.width / 2) * TILE - 0.2 : flag; // yours stand further in there (island.ts)
+    const feet = this.mode === 'battle' ? [-own, own].map((x) => new THREE.Vector3(x, portrait ? 0.34 : 0, (this.board.height / 2) * TILE + (portrait ? 0.62 : 0))) : [];
+    const hem = portrait ? HEM : 4;
     const probe = new THREE.Vector3();
     const fits = (d: number, tz: number) => {
       camera.position.set(0, Math.sin(pitch) * d, tz + Math.cos(pitch) * d);
       camera.lookAt(0, 0, tz);
       camera.updateMatrixWorld();
       const low = high.every((p) => ((1 - probe.copy(p).project(camera).y) / 2) * H >= insets.top + (insets.top ? 8 : 0));
-      const clear = feet.every((p) => ((1 - probe.copy(p).project(camera).y) / 2) * H <= H - insets.bottom - 4);
+      const clear = feet.every((p) => ((1 - probe.copy(p).project(camera).y) / 2) * H <= H - insets.bottom - hem);
       return low && clear && points.every((p) => {
         probe.copy(p).project(camera);
         const px = ((probe.x + 1) / 2) * W;
@@ -290,7 +295,8 @@ export class CameraRig {
     const { tz } = best;
     fits(d, tz);
     if (insets.bottom) {
-      const lowest = Math.max(...[...points, ...feet].map((p) => ((1 - probe.copy(p).project(camera).y) / 2) * H));
+      const down = (p: THREE.Vector3) => ((1 - probe.copy(p).project(camera).y) / 2) * H;
+      const lowest = Math.max(...points.map(down), ...feet.map((p) => down(p) + (portrait ? HEM : 0)));
       const across = points.map((p) => ((probe.copy(p).project(camera).x + 1) / 2) * W);
       const slide = Math.max(0, Math.min((insets.log ?? 0) - Math.min(...across), W - insets.right - Math.max(...across)));
       camera.setViewOffset(W, H, W / 2 - cx - slide, H / 2 - cy - (H - insets.bottom - lowest), W, H);
