@@ -10,6 +10,14 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.92',
+    date: '2026-12-31',
+    notes: [
+      'The attack and special move boxes in a match no longer have a grey line.',
+      'In the tutorial, what you should tap now gently pulses.',
+    ],
+  },
+  {
     version: '0.91',
     date: '2026-12-31',
     notes: [

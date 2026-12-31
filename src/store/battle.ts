@@ -1677,7 +1677,7 @@ export function refresh() {
   const lesson = coach && !busy ? LESSONS[coach.step] : undefined;
   const talked = lesson && !lesson.order && lesson.who ? state?.units.find((u) => u.owner === 0 && u.cardId === lesson.who) : undefined;
   const gold = coachPress()?.tile ?? (talked ? [talked.x, talked.y] : undefined);
-  if (gold) marks.set(`${gold[0]},${gold[1]}`, 'selected');
+  if (gold) marks.set(`${gold[0]},${gold[1]}`, talked ? 'selected' : 'press');
   stage.setMarks(marks);
   stage.setPath(path);
   // the cursor rests on the chosen target, or else on the card you are commanding, until you point somewhere else

@@ -326,6 +326,8 @@ export class Stage {
       }
     }
     for (const token of this.tokens.values()) token.pulse(this.time);
+    // the training battle's square to tap, in step with the glow on its buttons (ui.css, 1.3s)
+    for (const mark of this.marks) if (mark.visible && mark.userData.press) mark.material.opacity = 0.6 - 0.32 * Math.cos((this.time / 1.3) * Math.PI * 2);
     this.ambientFx();
     this.fx.tick(dt, this.rig.camera);
     this.fx.paint(true);
@@ -652,6 +654,7 @@ export class Stage {
     this.marks.forEach((mesh, i) => {
       const kind = marks.get(`${i % this.width},${Math.floor(i / this.width)}`);
       mesh.visible = !!kind;
+      mesh.userData.press = kind === 'press';
       if (!kind) return;
       const look = MARKS[kind];
       mesh.material.color.set(look.color);
