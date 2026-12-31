@@ -1,5 +1,9 @@
 /** The update notes in Spanish, by version. A version missing here shows in English. */
 export const CHANGELOG_ES: Record<string, string[]> = {
+  '0.92': [
+    'Las casillas de ataque y movimiento especial en la partida ya no tienen línea gris.',
+    'En el tutorial, lo que tienes que tocar ahora late suavemente.',
+  ],
   '0.91': [
     'El tutorial te lleva ahora pulsación a pulsación: lo que hay que pulsar brilla y lo demás se ve gris.',
     'Wuzu explica más, y usa los nombres que las cartas y los movimientos tienen ahora.',

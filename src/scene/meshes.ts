@@ -75,7 +75,7 @@ const paintCursor = (canvas: HTMLCanvasElement) => {
   }
 };
 
-export type MarkKind = 'move' | 'foe' | 'attack' | 'reach' | 'heal' | 'summon' | 'danger' | 'selected';
+export type MarkKind = 'move' | 'foe' | 'attack' | 'reach' | 'heal' | 'summon' | 'danger' | 'selected' | 'press';
 export const MARKS: Record<MarkKind, { color: string; opacity: number }> = {
   // as in Fire Emblem: blue where a card can walk, red where it can strike, for either side
   move: { color: '#1f6bff', opacity: 0.56 },
@@ -88,6 +88,8 @@ export const MARKS: Record<MarkKind, { color: string; opacity: number }> = {
   summon: { color: '#1f6bff', opacity: 0.56 },
   danger: { color: '#a1348f', opacity: 0.38 },
   selected: { color: '#f2ae1c', opacity: 0.56 },
+  // the training battle's "tap here": the one mark that moves, breathing in and out (stage.ts)
+  press: { color: '#f2ae1c', opacity: 0.62 },
 };
 
 let markTex: THREE.Texture | null = null;
