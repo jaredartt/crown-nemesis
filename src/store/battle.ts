@@ -306,8 +306,13 @@ export function nextLesson() {
 /** Wuzu's line has been read: they get out of the way, and stay there if the board is busy for a moment. */
 export function readLesson() {
   const { coach } = get();
-  if (coach) set({ coach: { ...coach, read: true } });
+  if (!coach) return;
+  set({ coach: { ...coach, read: true } });
+  refresh(); // the square to tap starts breathing only now
 }
+
+/** An upright phone, where Wuzu's line waits in the middle of the screen to be read. */
+export const COACH_PHONE = '(max-width: 899px) and (orientation: portrait)';
 
 /** The one thing to press next in the training battle. Everything else is grayed out and does nothing. */
 export interface Press {
@@ -1677,7 +1682,9 @@ export function refresh() {
   const lesson = coach && !busy ? LESSONS[coach.step] : undefined;
   const talked = lesson && !lesson.order && lesson.who ? state?.units.find((u) => u.owner === 0 && u.cardId === lesson.who) : undefined;
   const gold = coachPress()?.tile ?? (talked ? [talked.x, talked.y] : undefined);
-  if (gold) marks.set(`${gold[0]},${gold[1]}`, talked ? 'selected' : 'press');
+  // it breathes only once there is no line in the way waiting to be read
+  const unread = !!coach && !coach.read && window.matchMedia(COACH_PHONE).matches;
+  if (gold) marks.set(`${gold[0]},${gold[1]}`, talked || unread ? 'selected' : 'press');
   stage.setMarks(marks);
   stage.setPath(path);
   // the cursor rests on the chosen target, or else on the card you are commanding, until you point somewhere else
@@ -1688,5 +1695,7 @@ export function refresh() {
 }
 
 useBattle.subscribe((now, before) => {
-  if (!!now.coach !== !!before.coach) setTraining(!!now.coach);
+  if (!!now.coach === !!before.coach) return;
+  setTraining(!!now.coach);
+  stage?.holdDay(!!now.coach); // and there it is always day
 });

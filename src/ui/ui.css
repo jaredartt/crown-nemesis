@@ -1289,6 +1289,10 @@ ul { list-style: none; }
 /* while Wuzu talks about fragments their box stands out of the dim, glowing. The glow is on what is round
    the box, which is cut to its slant and would cut its own */
 .teach-fragments .tray .wallet { z-index: 12; animation: lit 1.3s ease-in-out infinite; }
+/* while Wuzu's line waits to be read, nothing breathes: not behind it, not in it */
+.battle:has(.guide-dim) :is(.hand .slot.coach-card .card, .action-menu button[data-press], .tray > div:has(> [data-press])),
+.guide.reading .coach .btn[data-press] { animation: none; }
+.battle.teach-fragments:has(.guide-dim) .tray .wallet { animation: none; filter: drop-shadow(0 0 14px rgba(255, 216, 116, 0.95)); }
 .battle.teach-fragments:has(.guide-dim) .tray { z-index: auto; }
 @keyframes lit { 0%, 100% { filter: drop-shadow(0 0 4px rgba(255, 216, 116, 0.6)); } 50% { filter: drop-shadow(0 0 22px rgb(255, 216, 116)); scale: 1.04; } }
 

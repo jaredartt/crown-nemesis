@@ -5,7 +5,7 @@
  */
 import { IconArrowRight } from '@tabler/icons-react';
 import { useEffect, useRef, useState } from 'react';
-import { coachPress, nextLesson, readLesson, useBattle } from '../store/battle';
+import { COACH_PHONE as PHONE, coachPress, nextLesson, readLesson, useBattle } from '../store/battle';
 import type { Ctx } from '../engine/types';
 import { specialsOf } from '../engine/describe';
 import { faceOf } from '../data/faces';
@@ -15,7 +15,6 @@ import { Art } from './CardFace';
 import { tr } from '../lang';
 
 const FACE = { x: 0.48, y: 0.29, zoom: 1.8 };
-const PHONE = '(max-width: 899px) and (orientation: portrait)';
 
 /** The names Wuzu uses, as the cards and buttons have them now. */
 function words(ctx: Ctx) {

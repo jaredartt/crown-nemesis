@@ -587,6 +587,11 @@ export class Stage {
     if (moved < 12) this.on.click(this.tileFromEvent(e));
   };
 
+  /** Keep it day for as long as this is on. */
+  holdDay(on: boolean) {
+    this.sky.still = on;
+  }
+
   /** Back to the start of day. */
   morning() {
     this.sky.restart(this.time);
