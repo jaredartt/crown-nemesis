@@ -25,6 +25,7 @@ export interface Insets {
   right: number;
   bottom: number;
   left: number;
+  log?: number; // keep the board's left edge this far in if the other side has room: the battle log stands there
 }
 
 export class CameraRig {
@@ -58,9 +59,9 @@ export class CameraRig {
     this.fit();
   }
 
-  /** From a little further out than the whole board, to about three tiles across. */
+  /** From the opening view, the board as large as the bars leave room for, to about three tiles across. */
   private get limits(): [number, number] {
-    return [0.62, THREE.MathUtils.clamp(Math.max(this.board.width / 4, this.board.height / 5) * 2.2, 2.2, 6)];
+    return [1, THREE.MathUtils.clamp(Math.max(this.board.width / 4, this.board.height / 5) * 2.2, 2.2, 6)];
   }
 
   /**
@@ -290,7 +291,9 @@ export class CameraRig {
     fits(d, tz);
     if (insets.bottom) {
       const lowest = Math.max(...[...points, ...feet].map((p) => ((1 - probe.copy(p).project(camera).y) / 2) * H));
-      camera.setViewOffset(W, H, W / 2 - cx, H / 2 - cy - (H - insets.bottom - lowest), W, H);
+      const across = points.map((p) => ((probe.copy(p).project(camera).x + 1) / 2) * W);
+      const slide = Math.max(0, Math.min((insets.log ?? 0) - Math.min(...across), W - insets.right - Math.max(...across)));
+      camera.setViewOffset(W, H, W / 2 - cx - slide, H / 2 - cy - (H - insets.bottom - lowest), W, H);
       camera.updateProjectionMatrix();
     }
     this.homeTarget.set(0, 0, tz);

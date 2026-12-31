@@ -112,6 +112,7 @@ export interface TokenInfo {
   king: boolean;
   statuses: { icon: string; color: string }[];
   spent: boolean;
+  bare?: boolean; // in a fight the life stands under the card, not on it
 }
 
 export function tokenInfo(ctx: Ctx, s: GameState, u: Unit): TokenInfo {
@@ -149,35 +150,37 @@ export function paintToken(canvas: HTMLCanvasElement, card: CardDef, info: Token
   }
   g.restore();
 
-  // no edge round the picture: whose it is shows in the colour of the life bar
-  // life: one continuous skewed bar, never a number
-  const x0 = 46 * u;
-  const width = S - 92 * u;
-  const y = S - 76 * u;
-  const h = 34 * u;
-  const skew = 9 * u;
-  const bar = (w: number, color: string) => {
+  if (!info.bare) {
+    // no edge round the picture: whose it is shows in the colour of the life bar
+    // life: one continuous skewed bar, never a number
+    const x0 = 46 * u;
+    const width = S - 92 * u;
+    const y = S - 76 * u;
+    const h = 34 * u;
+    const skew = 9 * u;
+    const bar = (w: number, color: string) => {
+      g.beginPath();
+      g.moveTo(x0 + skew, y);
+      g.lineTo(x0 + w + skew, y);
+      g.lineTo(x0 + w - skew, y + h);
+      g.lineTo(x0 - skew, y + h);
+      g.closePath();
+      g.fillStyle = color;
+      g.fill();
+    };
+    // a white rim, so it reads over any picture without shading the card
+    g.fillStyle = '#ffffff';
     g.beginPath();
-    g.moveTo(x0 + skew, y);
-    g.lineTo(x0 + w + skew, y);
-    g.lineTo(x0 + w - skew, y + h);
-    g.lineTo(x0 - skew, y + h);
+    g.moveTo(x0 + skew + 2 * u - 8 * u, y - 7 * u);
+    g.lineTo(x0 + width + skew + 14 * u, y - 7 * u);
+    g.lineTo(x0 + width - skew - 2 * u + 8 * u, y + h + 7 * u);
+    g.lineTo(x0 - skew - 14 * u, y + h + 7 * u);
     g.closePath();
-    g.fillStyle = color;
     g.fill();
-  };
-  // a white rim, so it reads over any picture without shading the card
-  g.fillStyle = '#ffffff';
-  g.beginPath();
-  g.moveTo(x0 + skew + 2 * u - 8 * u, y - 7 * u);
-  g.lineTo(x0 + width + skew + 14 * u, y - 7 * u);
-  g.lineTo(x0 + width - skew - 2 * u + 8 * u, y + h + 7 * u);
-  g.lineTo(x0 - skew - 14 * u, y + h + 7 * u);
-  g.closePath();
-  g.fill();
-  bar(width, '#1a1730'); // the life that is gone
-  const share = Math.max(0, Math.min(1, info.life / Math.max(1, info.maxLife)));
-  if (share > 0) bar(width * share, info.owner === 0 ? '#5b93ff' : '#ff6079');
+    bar(width, '#1a1730'); // the life that is gone
+    const share = Math.max(0, Math.min(1, info.life / Math.max(1, info.maxLife)));
+    if (share > 0) bar(width * share, info.owner === 0 ? '#5b93ff' : '#ff6079');
+  }
 
   // a king wears its crown in the top left corner; statuses stack down the top right
   const mark = (cx: number, cy: number, color: string, name: string) => {

@@ -10,6 +10,16 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.87',
+    date: '2026-12-31',
+    notes: [
+      'On a phone, the battle log now stands down the left side, and tips are speech bubbles that point at what they mean. The board gets the room.',
+      'Zooming all the way out now stops at the view a match opens with.',
+      'In a fight, each card’s life stands right under it, and the card itself shows no second bar.',
+      'Fights on phones should fly more smoothly.',
+    ],
+  },
+  {
     version: '0.86',
     date: '2026-12-31',
     notes: [
