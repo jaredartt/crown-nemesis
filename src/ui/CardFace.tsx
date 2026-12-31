@@ -60,6 +60,16 @@ export function iconFor(ab: AbilityDef): string {
 
 const asset = (path: string) => `${import.meta.env.BASE_URL}${path}`;
 
+/** The coloured square beside a move, with its white icon. */
+export function MoveBlock({ icon, tall = false }: { icon: string; tall?: boolean }) {
+  const Icon = moveIcon(icon);
+  return (
+    <i className={`fc-block ${tall ? 'tall' : ''}`} style={{ ['--tex' as string]: `url(${asset(tall ? 'card/tex-tall.png' : 'card/tex-square.png')})` }}>
+      <Icon />
+    </i>
+  );
+}
+
 /**
  * The reading card, poker shaped, after the printed design: the drawing to the edges, emblem and name on a
  * white bar, fragments and life top right, then the move and each special move at the foot.
@@ -87,14 +97,6 @@ function Face({ card, ctx, detail, live, statuses = [], className = '' }: Props)
   const shut = (e: React.MouseEvent) => {
     e.stopPropagation();
     setTold(null);
-  };
-  const block = (icon: string, tall: boolean) => {
-    const Icon = moveIcon(icon);
-    return (
-      <i className={`fc-block ${tall ? 'tall' : ''}`} style={{ ['--tex' as string]: `url(${asset(tall ? 'card/tex-tall.png' : 'card/tex-square.png')})` }}>
-        <Icon />
-      </i>
-    );
   };
   const tone_ = (key: keyof Live) => tone(live?.[key] ?? card[key], card[key]);
   // move and reach: in the bottom corners of the hand's card, in a row on top of the moves on the reading card
@@ -154,7 +156,7 @@ function Face({ card, ctx, detail, live, statuses = [], className = '' }: Props)
         {range}
         {plays && (card.type !== 'structure' || card.strength > 0) && (
           <section className="fc-move hits">
-            {block(face.moveIcon, false)}
+            <MoveBlock icon={face.moveIcon} />
             <h5>{moveNameOf(card, face.moveName)}</h5>
             <b className={`fc-num fc-hits ${tone_('strength')}`} title={tr('Attack')}>
               {live?.strength ?? card.strength}
@@ -163,7 +165,7 @@ function Face({ card, ctx, detail, live, statuses = [], className = '' }: Props)
         )}
         {specials.map((p, i) => (
           <section className={`fc-special ${p.hits !== null ? 'hits' : ''}`} key={p.key}>
-                        {block(p.icon, true)}
+                        <MoveBlock icon={p.icon} tall />
             <div>
               <h5>{p.name}</h5>
               <p>{rich(ctx, p.text, tell)}</p>

@@ -10,6 +10,15 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.91',
+    date: '2026-12-31',
+    notes: [
+      'The tutorial now leads you one press at a time: what to press glows, the rest is grayed out.',
+      'Wuzu explains more, and uses the names the cards and moves have now.',
+      'After Action, the attack and special move are drawn like the moves on a card.',
+    ],
+  },
+  {
     version: '0.90',
     date: '2026-12-31',
     notes: [

@@ -1,5 +1,10 @@
 /** The update notes in Spanish, by version. A version missing here shows in English. */
 export const CHANGELOG_ES: Record<string, string[]> = {
+  '0.91': [
+    'El tutorial te lleva ahora pulsación a pulsación: lo que hay que pulsar brilla y lo demás se ve gris.',
+    'Wuzu explica más, y usa los nombres que las cartas y los movimientos tienen ahora.',
+    'Tras Acción, el ataque y el movimiento especial se ven como los movimientos de una carta.',
+  ],
   '0.90': [
     'En el tutorial, Wuzu ya no dice «¡Casi!» después de una jugada equivocada.',
     'La casilla de tus fragmentos se ilumina mientras Wuzu habla de ellos.',

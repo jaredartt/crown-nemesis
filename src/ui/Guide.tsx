@@ -5,13 +5,34 @@
  */
 import { IconArrowRight } from '@tabler/icons-react';
 import { useEffect, useRef, useState } from 'react';
-import { nextLesson, readLesson, useBattle } from '../store/battle';
+import { coachPress, nextLesson, readLesson, useBattle } from '../store/battle';
+import type { Ctx } from '../engine/types';
+import { specialsOf } from '../engine/describe';
+import { faceOf } from '../data/faces';
+import { cardName, moveNameOf } from '../lang/card';
 import { LESSONS } from '../store/tutorial';
 import { Art } from './CardFace';
 import { tr } from '../lang';
 
 const FACE = { x: 0.48, y: 0.29, zoom: 1.8 };
 const PHONE = '(max-width: 899px) and (orientation: portrait)';
+
+/** The names Wuzu uses, as the cards and buttons have them now. */
+function words(ctx: Ctx) {
+  const card = (id: string) => ctx.lib[id];
+  return {
+    ...Object.fromEntries(['dereo', 'aurelle', 'mako', 'marin', 'cheneus', 'staccata'].map((id) => [id, cardName(card(id))])),
+    makoMove: moveNameOf(card('mako'), faceOf(card('mako')).moveName),
+    marinSpecial: specialsOf(ctx, card('marin')).find((p) => p.ability?.kind === 'ability')?.name ?? '',
+    cost: card('mako').cost,
+    move: tr('Move'),
+    action: tr('Action'),
+    protect: tr('Protect'),
+    confirm: tr('Confirm'),
+    end: tr('End turn'),
+    swap: tr('Swap'),
+  };
+}
 
 export function Guide() {
   const coach = useBattle((s) => s.coach)!;
@@ -20,6 +41,12 @@ export function Guide() {
   const [top, setTop] = useState<number>();
   const box = useRef<HTMLDivElement>(null);
   const lesson = LESSONS[coach.step];
+  const ctx = useBattle((s) => s.ctx);
+  useBattle((s) => s.selection);
+  useBattle((s) => s.listed);
+  useBattle((s) => s.shown);
+  const press = coachPress();
+  const names = words(ctx);
   const reading = phone && !coach.read;
 
   useEffect(() => {
@@ -55,14 +82,15 @@ export function Guide() {
         >
           <strong>Wuzu</strong>
           <p>
-            {tr(lesson.text)}
+            {(reading || !phone || !press) && tr(lesson.text, names)}
           </p>
+          {!reading && press && <p className="now">{tr(press.say, { ...names, it: press.it ?? '' })}</p>}
           <div>
             <small>
               {coach.step + 1}/{LESSONS.length}
             </small>
             {!lesson.wants ? (
-              <button className="btn small primary" onClick={nextLesson}>
+              <button className="btn small primary" data-press onClick={nextLesson}>
                 {tr('Next')}{' '}<IconArrowRight />
               </button>
             ) : (
