@@ -1,4 +1,4 @@
-/** Profile pictures: a rhombus cut from any card's art. */
+/** Profile pictures: a rhombus cut from a king's or a unit's art. */
 import { IconPencil, IconX } from '@tabler/icons-react';
 import { useEffect } from 'react';
 import type { CardDef } from '../engine/types';
@@ -27,6 +27,9 @@ export function AvatarButton({ fallback, large }: { fallback: string; large?: bo
     </button>
   );
 }
+
+/** Kings and units, once they have a drawing: a card still waiting for one borrows the powder keg's. */
+export const hasFace = (card: CardDef) => (card.type === 'king' || card.type === 'unit') && !card.art.src.includes('powder-keg');
 
 /**
  * Where a face sits in the lattice: rows of four with rows of three set into their gaps. Each face spans
@@ -59,7 +62,7 @@ export function AvatarPicker() {
         </header>
         <div className="faces">
           <div>
-            {Object.values(currentCtx().lib).map((card, i) => (
+            {Object.values(currentCtx().lib).filter(hasFace).map((card, i) => (
               <button key={card.id} style={seat(i)} className={card.id === avatar ? 'on' : ''} onClick={() => chooseAvatar(card.id)} aria-label={cardName(card)} aria-pressed={card.id === avatar} title={card.name}>
                 <Avatar card={card} />
               </button>
