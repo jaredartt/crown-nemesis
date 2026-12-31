@@ -983,10 +983,10 @@ ul { list-style: none; }
   /* opened by holding a finger on a card, so it can be large */
   .zoom.held { --zoom-w: min(80vw, 320px, 64dvh); }
   /* down the left edge, newest first, beside the board rather than over the banner at its far corner */
-  .history { --entry: 24px; left: max(1px, env(safe-area-inset-left)); top: calc(var(--top-h) + (100% - var(--top-h) - var(--dock-h)) * 0.22); gap: 8px; padding: 5px 2px; }
+  .history { --entry: 30px; left: max(1px, env(safe-area-inset-left)); top: calc(var(--top-h) + (100% - var(--top-h) - var(--dock-h)) * 0.22); gap: 9px; padding: 6px 2px; }
   .battle .history button:hover, .battle .history button.on { transform: translateX(3px); }
-  .history .kind { width: 16px; height: 16px; top: -4px; right: -5px; }
-  .history .kind svg { width: 9px; height: 9px; }
+  .history .kind { width: 18px; height: 18px; top: -4px; right: -5px; }
+  .history .kind svg { width: 10px; height: 10px; }
   .history .aim { right: -7px; }
   /* commanding a unit takes over the space where the hand sits, so the board never has to move */
   .battle:has(.forecast) .hand { visibility: hidden; }

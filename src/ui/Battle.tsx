@@ -64,7 +64,7 @@ function useWindowSize() {
  *  The same test as the one in ui.css. */
 const sideways = (w: number, h: number) => w > h && h <= 500;
 
-const LOG_EDGE = 22; // where the board may begin beside the battle log on an upright phone (its cards start further in)
+const LOG_EDGE = 26; // where the board may begin beside the battle log on an upright phone (its cards start further in)
 const TIP_TIME = 1600; // how long a speech bubble stays
 
 export function handCardWidth(w: number, h: number) {

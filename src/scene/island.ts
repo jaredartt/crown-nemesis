@@ -321,7 +321,8 @@ export function buildIsland(renderer: THREE.WebGLRenderer, width: number, height
   const poles: THREE.Vector3[] = [];
   for (const sx of [-1, 1])
     for (const sz of [-1, 1]) {
-      const x = sx * (bw + flank);
+      // on a tall screen your own stand in under the board's corners, or the screen's sides cut them off
+      const x = sx * (bw + (snug && sz > 0 ? -0.2 : flank));
       const z = sz * (snug ? bh + 0.5 : bh);
       group.add(banner(x, z, sz > 0 ? '#3f6fc4' : '#a94f5c'));
       poles.push(new THREE.Vector3(x, 1.39, z));
