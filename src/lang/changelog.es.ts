@@ -1,5 +1,15 @@
 /** The update notes in Spanish, by version. A version missing here shows in English. */
 export const CHANGELOG_ES: Record<string, string[]> = {
+  '0.90': [
+    'En el tutorial, Wuzu ya no dice «¡Casi!» después de una jugada equivocada.',
+    'La casilla de tus fragmentos se ilumina mientras Wuzu habla de ellos.',
+    'El rombo de fragmentos de esa casilla se mantiene azul.',
+    'En el tutorial en el móvil, al tocar la pantalla, Wuzu sube suavemente a la parte de arriba.',
+    'El tutorial muestra el tablero igual que una partida, con el registro incluido.',
+    'La carta tuya de la que habla Wuzu brilla en el tablero.',
+    'Arreglado: las indicaciones de Wuzu nombran ahora los botones reales, paso a paso, y te acercan a la bruja y a la reina antes de atacar.',
+    'Arreglado: Wuzu ya no vuelve al centro después de que toques la pantalla.',
+  ],
   '0.89': ['En el móvil, el registro de la partida es un poco más grande, y la vista queda más arriba para que tus estandartes azules se vean por encima de tu mano.'],
   '0.88': ['En el móvil, el registro de la partida está ahora más abajo, a la izquierda del tablero.'],
   '0.87': [

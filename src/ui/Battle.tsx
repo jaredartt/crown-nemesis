@@ -141,7 +141,6 @@ export function Battle({ stage }: { stage: Stage }) {
   // training keeps Swap out of sight until Wuzu gets to it
   const swapKnown = !coach || coach.step >= LESSONS.findIndex((l) => l.button === 'swap');
   const presenting = useIntro((s) => !!s.intro);
-  const teaching = !!coach;
   const dragging = useCardDrag();
   const [w, h] = useWindowSize();
   const cardW = handCardWidth(w, h);
@@ -162,13 +161,13 @@ export function Battle({ stage }: { stage: Stage }) {
   useEffect(() => {
     // Wide screens keep room for the log on the left and the card on the right; an upright phone keeps the
     // log's narrow column on the left. The board stands right on the hand. Nothing in a turn moves the view.
-    // the tutorial's speaker stands beside the board on a wide screen, and above it on an upright phone
+    // The tutorial is framed exactly as a match is: Wuzu lies over it, and nothing makes room for them.
     const upright = !wide && h > w;
-    const side = wide ? (teaching ? Math.max(250, Math.min(340, w * 0.24)) : 250) : teaching && !upright ? Math.min(230, w * 0.28) : 2;
-    const log = upright && !teaching ? LOG_EDGE : 0; // the tutorial has no log
-    stage.setInsets({ top: bars[0] + (teaching && upright ? 120 : 6), bottom: bars[1] + 2, left: side, right: side, log });
+    const side = wide ? 250 : 2;
+    const log = upright ? LOG_EDGE : 0;
+    stage.setInsets({ top: bars[0] + 6, bottom: bars[1] + 2, left: side, right: side, log });
     return () => stage.setInsets({ top: 0, bottom: 0, left: 0, right: 0 });
-  }, [stage, bars, wide, teaching, w, h]);
+  }, [stage, bars, wide, w, h]);
 
   // fingers and mice read cards differently
   useEffect(() => {
@@ -246,7 +245,7 @@ export function Battle({ stage }: { stage: Stage }) {
     <>
     <Versus />
     <div
-      className={`battle ${over && !replay ? 'ended' : ''} ${presenting ? 'presenting' : ''} ${watching ? 'spectating' : ''} ${lesson?.button && !busy ? `teach-${lesson.button}` : ''}`}
+      className={`battle ${over && !replay ? 'ended' : ''} ${presenting ? 'presenting' : ''} ${watching ? 'spectating' : ''} ${lesson?.button && !busy ? `teach-${lesson.button}` : ''} ${lesson?.fragments ? 'teach-fragments' : ''}`}
       style={{ ['--hand-w' as string]: `${cardW}px`, ['--top-h' as string]: `${bars[0]}px`, ['--dock-h' as string]: `${bars[1]}px` }}
       onContextMenu={(e) => e.preventDefault()}
     >
@@ -335,7 +334,7 @@ export function Battle({ stage }: { stage: Stage }) {
       </div>
 
       {hint && !busy && !coach && !wide && !over && <Tip text={hint} about={selection} at={tipAt} />}
-      {lesson && !busy && !over && <Guide stage={stage} />}
+      {lesson && !busy && !over && <Guide />}
 
       {/* your hand, and under it the bar: fragments, end turn, swap */}
       <footer className={`dock ${replay ? 'replaying' : ''}`} ref={dock} onPointerDown={(e) => e.target === e.currentTarget && clearPinned()}>
