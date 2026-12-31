@@ -557,7 +557,10 @@ export class Hub extends DurableObject<Env> {
       this.ctx.storage.sql.exec('INSERT OR IGNORE INTO arts VALUES (?, ?, ?)', name, picture[1], data.buffer);
       c.art = { ...c.art, src: `${origin}/art?id=${name}` };
     }
-    const kept: Custom = { v: raw.v, cards: Object.fromEntries(cards), rules: raw.rules ?? {} };
+    const lines = Object.entries(raw.lines ?? {});
+    const bad = (t: unknown) => t !== undefined && (typeof t !== 'string' || t.length > 600);
+    if (lines.length > 100 || lines.some(([, l]) => !l || bad(l.en) || bad(l.es))) return null;
+    const kept: Custom = { v: raw.v, cards: Object.fromEntries(cards), rules: raw.rules ?? {}, ...(lines.length > 0 && { lines: raw.lines }) };
     const value = JSON.stringify(kept);
     if (value.length > ROW_LIMIT) return null;
     this.ctx.storage.sql.exec("INSERT OR REPLACE INTO settings VALUES ('cards', ?)", value);

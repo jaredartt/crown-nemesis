@@ -1,7 +1,7 @@
 /** Drives a match: what is selected, what gets highlighted, when the computer plays. */
 import { create } from 'zustand';
 import type { Gain } from '../net/season';
-import { LESSONS, TUTORIAL_CTX, tutorialLibrary, tutorialStart } from './tutorial';
+import { LESSONS, TUTORIAL_CTX, tutorialLibrary, tutorialStart, PRESS } from './tutorial';
 import { LIFE_PER_TILE, tilesOf } from '../engine/obstacles';
 import { setEnding, setTraining, sfx } from '../audio/audio';
 import { nextMove } from '../bot/client';
@@ -331,29 +331,29 @@ export function coachPress(): Press | null {
   const card = (id: string) => ctx.lib[id];
   if (o.do === 'king') {
     const id = shown.players[0].kingId;
-    return { say: 'Drag {it} from the bottom onto the glowing tile.', it: cardName(card(id)), hand: [id], tile: o.tile };
+    return { say: PRESS.king, it: cardName(card(id)), hand: [id], tile: o.tile };
   }
-  if (o.do === 'summon') return { say: 'Drag {it} onto the glowing tile.', it: cardName(card(o.card)), hand: [o.card], tile: o.tile };
-  if (o.do === 'end') return { say: 'Tap {end}.', button: 'end' };
+  if (o.do === 'summon') return { say: PRESS.summon, it: cardName(card(o.card)), hand: [o.card], tile: o.tile };
+  if (o.do === 'end') return { say: PRESS.end, button: 'end' };
   if (o.do === 'swap')
-    return sel?.kind === 'hand' ? { say: 'Now tap {swap}.', button: 'swap', hand: [sel.cardId] } : { say: 'Tap a card you don’t want.', hand: shown.players[0].hand };
+    return sel?.kind === 'hand' ? { say: PRESS.swap, button: 'swap', hand: [sel.cardId] } : { say: PRESS.pickCard, hand: shown.players[0].hand };
 
   const unit = shown.units.find((u) => u.owner === 0 && u.cardId === o.who);
   if (!unit) return null;
-  if (sel?.kind !== 'unit' || sel.uid !== unit.uid) return { say: 'Tap {it} on the board.', it: cardName(card(o.who)), tile: [unit.x, unit.y] };
+  if (sel?.kind !== 'unit' || sel.uid !== unit.uid) return { say: PRESS.pickUnit, it: cardName(card(o.who)), tile: [unit.x, unit.y] };
   if (o.from && (sel.to.x !== o.from[0] || sel.to.y !== o.from[1]))
-    return sel.mode === 'walk' ? { say: 'Now tap the glowing tile to walk there.', tile: o.from } : { say: 'Tap {move} to walk.', button: 'move' };
+    return sel.mode === 'walk' ? { say: PRESS.walkTo, tile: o.from } : { say: PRESS.walk, button: 'move' };
   if (sel.mode === 'menu' || sel.mode === 'move') {
-    if (o.do === 'defend') return { say: 'Tap {protect}.', button: 'defend' };
-    if (listed !== sel.uid) return { say: 'Tap {action} to see the moves.', button: 'action' };
+    if (o.do === 'defend') return { say: PRESS.protect, button: 'defend' };
+    if (listed !== sel.uid) return { say: PRESS.action, button: 'action' };
     return o.do === 'attack'
-      ? { say: 'Tap {it}, the attack.', it: moveNameOf(card(o.who), faceOf(card(o.who)).moveName), button: 'attack' }
-      : { say: 'Tap {it}, the special move.', it: specialsOf(ctx, card(o.who)).find((p) => p.ability?.kind === 'ability')?.name ?? '', button: 'ability' };
+      ? { say: PRESS.attack, it: moveNameOf(card(o.who), faceOf(card(o.who)).moveName), button: 'attack' }
+      : { say: PRESS.ability, it: specialsOf(ctx, card(o.who)).find((p) => p.ability?.kind === 'ability')?.name ?? '', button: 'ability' };
   }
   const aim = typeof o.on === 'number' ? shown.obstacles.find((x) => x.uid === o.on) : shown.units.find((u) => u.cardId === o.on);
   if (sel.mode === 'protect' || sel.target === null)
-    return aim ? { say: typeof o.on === 'number' ? 'Now tap the rock.' : 'Now tap {it}.', it: typeof o.on === 'number' ? undefined : cardName(card(o.on)), tile: [aim.x, aim.y] } : null;
-  return { say: 'Tap {confirm}.', button: 'confirm' };
+    return aim ? { say: typeof o.on === 'number' ? PRESS.rock : PRESS.aim, it: typeof o.on === 'number' ? undefined : cardName(card(o.on)), tile: [aim.x, aim.y] } : null;
+  return { say: PRESS.confirm, button: 'confirm' };
 }
 
 /** Is this card in your hand one the lesson does not ask for? */

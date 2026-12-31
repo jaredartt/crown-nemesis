@@ -6,6 +6,7 @@ import { randomDeck, type Difficulty } from '../engine/ai';
 import { DEFAULT_RULES } from '../engine/rules';
 import { DEFAULT_CONFIG, cleanConfig, onBoard, type GameConfig } from '../net/settings';
 import type { CardDef, Ctx, Library, Rules } from '../engine/types';
+import type { Lines } from '../net/custom';
 import { DATA_VERSION, hushed, quieter, recrowned, refill, renamed, upgrade } from './migrate';
 
 export type Screen = 'loading' | 'menu' | 'decks' | 'workshop' | 'shop' | 'season' | 'watch' | 'social' | 'leaderboard' | 'ranked' | 'informal' | 'battle';
@@ -51,6 +52,8 @@ interface AppState {
   screen: Screen;
   edits: Record<string, CardDef>;
   rules: Rules;
+  lines: Lines; // the tutorial's, where rewritten
+  setLine: (key: string, lang: 'en' | 'es', text: string | null) => void;
   config: GameConfig; // the board and season settings everyone shares, as the server last told them
   decks: SavedDeck[];
   activeDeck: string;
@@ -84,6 +87,14 @@ export const useApp = create<AppState>()(
       screen: 'loading',
       edits: {},
       rules: DEFAULT_RULES,
+      lines: {},
+      setLine: (key, lang, text) =>
+        set((s) => {
+          const own = { ...s.lines[key], [lang]: text ?? undefined };
+          const lines = { ...s.lines, [key]: own };
+          if (own.en === undefined && own.es === undefined) delete lines[key];
+          return { lines };
+        }),
       config: DEFAULT_CONFIG,
       decks: [STARTER],
       activeDeck: STARTER.id,
@@ -133,8 +144,8 @@ export const useApp = create<AppState>()(
       selectDeck: (id) => set({ activeDeck: id }),
       toggle: (key) => set((s) => ({ [key]: !s[key] })),
       exportData: () => {
-        const { edits, rules, decks } = get();
-        return JSON.stringify({ game: 'crown-nemesis', version: DATA_VERSION, edits, rules, decks }, null, 2);
+        const { edits, rules, lines, decks } = get();
+        return JSON.stringify({ game: 'crown-nemesis', version: DATA_VERSION, edits, rules, lines, decks }, null, 2);
       },
       importData: (json) => {
         try {
@@ -145,6 +156,7 @@ export const useApp = create<AppState>()(
           set({
             edits: old.cards,
             rules: old.rules ?? DEFAULT_RULES,
+            lines: data.lines ?? get().lines,
             decks: Array.isArray(data.decks) && data.decks.length ? data.decks.map((d: SavedDeck) => refill(d)) : get().decks,
           });
           return true;
@@ -152,7 +164,7 @@ export const useApp = create<AppState>()(
           return false;
         }
       },
-      resetAll: () => set({ edits: {}, rules: DEFAULT_RULES, decks: [STARTER], activeDeck: STARTER.id }),
+      resetAll: () => set({ edits: {}, rules: DEFAULT_RULES, lines: {}, decks: [STARTER], activeDeck: STARTER.id }),
     }),
     {
       name: 'crown-nemesis',
@@ -173,7 +185,7 @@ export const useApp = create<AppState>()(
           }
         },
       })),
-      partialize: ({ config, edits, rules, decks, activeDeck, duels, danger, difficulty, fancy, halfRate, chatOff, volumes, player, avatar, welcomed }) => ({ config, edits, rules, decks, activeDeck, duels, danger, difficulty, fancy, halfRate, chatOff, volumes, player, avatar, welcomed }),
+      partialize: ({ config, edits, rules, lines, decks, activeDeck, duels, danger, difficulty, fancy, halfRate, chatOff, volumes, player, avatar, welcomed }) => ({ config, edits, rules, lines, decks, activeDeck, duels, danger, difficulty, fancy, halfRate, chatOff, volumes, player, avatar, welcomed }),
       merge: (saved, current) => {
         const data = (saved ?? {}) as Partial<AppState>;
         return { ...current, ...data, rules: { ...DEFAULT_RULES, ...data.rules }, config: cleanConfig(data.config ?? DEFAULT_CONFIG) };

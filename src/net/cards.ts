@@ -36,10 +36,10 @@ let due: ReturnType<typeof setTimeout> | undefined;
 let sending = false;
 
 const mine = () => {
-  const { edits, rules } = useApp.getState();
-  return changes(DATA_VERSION, edits, rules);
+  const { edits, rules, lines } = useApp.getState();
+  return changes(DATA_VERSION, edits, rules, lines);
 };
-const anything = (c: Custom) => Object.keys(c.cards).length + Object.keys(c.rules).length > 0;
+const anything = (c: Custom) => Object.keys(c.cards).length + Object.keys(c.rules).length + Object.keys(c.lines ?? {}).length > 0;
 
 function take(custom: Custom) {
   applying = true;
@@ -103,7 +103,7 @@ export async function syncCards() {
 
 export function startCardSync() {
   useApp.subscribe((now, before) => {
-    if (!applying && isAdmin(now.player) && (now.edits !== before.edits || now.rules !== before.rules)) {
+    if (!applying && isAdmin(now.player) && (now.edits !== before.edits || now.rules !== before.rules || now.lines !== before.lines)) {
       edited++;
       write(DIRTY, '1');
       useShared.setState({ state: 'saving' });

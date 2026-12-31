@@ -12,12 +12,13 @@ import { faceOf } from '../data/faces';
 import { cardName, moveNameOf } from '../lang/card';
 import { LESSONS } from '../store/tutorial';
 import { Art } from './CardFace';
-import { tr } from '../lang';
+import { tr, spanish } from '../lang';
+import { useApp } from '../store/app';
 
 const FACE = { x: 0.48, y: 0.29, zoom: 1.8 };
 
 /** The names Wuzu uses, as the cards and buttons have them now. */
-function words(ctx: Ctx) {
+export function words(ctx: Ctx) {
   const card = (id: string) => ctx.lib[id];
   return {
     ...Object.fromEntries(['dereo', 'aurelle', 'mako', 'marin', 'cheneus', 'staccata'].map((id) => [id, cardName(card(id))])),
@@ -47,6 +48,12 @@ export function Guide() {
   const press = coachPress();
   const names = words(ctx);
   const reading = phone && !coach.read;
+  const lines = useApp((s) => s.lines);
+  // the owner's own wording, if they wrote one in the Workbench
+  const line = (key: string, parts: Record<string, string | number>) => {
+    const own = lines[key]?.[spanish() ? 'es' : 'en']?.trim();
+    return tr(own || key, parts);
+  };
 
   useEffect(() => {
     const query = window.matchMedia(PHONE);
@@ -81,9 +88,9 @@ export function Guide() {
         >
           <strong>Wuzu</strong>
           <p>
-            {(reading || !phone || !press) && tr(lesson.text, names)}
+            {(reading || !phone || !press) && line(lesson.text, names)}
           </p>
-          {!reading && press && <p className="now">{tr(press.say, { ...names, it: press.it ?? '' })}</p>}
+          {!reading && press && <p className="now">{line(press.say, { ...names, it: press.it ?? '' })}</p>}
           <div>
             <small>
               {coach.step + 1}/{LESSONS.length}

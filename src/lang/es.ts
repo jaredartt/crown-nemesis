@@ -889,4 +889,11 @@ export const ES: Record<string, string> = {
   'Saved for everyone. Matches already being played keep the old cards.': 'Guardado para todos. Las partidas ya empezadas siguen con las cartas de antes.',
   'Sign in as jaredartt to share your changes.': 'Inicia sesión como jaredartt para compartir tus cambios.',
   'Not shared yet: the server cannot be reached. It will try again.': 'Aún sin compartir: no se puede contactar con el servidor. Se volverá a intentar.',
+  'the card or move to tap': 'la carta o el movimiento que tocar',
+  'These will not fill themselves in: {list}': 'Estas no se rellenan solas: {list}',
+  'Back to the original': 'Volver al original',
+  'Words in {braces} fill themselves in with the names as they are now. An empty box shows the original.': 'Las palabras entre {llaves} se rellenan solas con los nombres actuales. Una casilla vacía muestra el original.',
+  'Step {n}': 'Paso {n}',
+  'What to press': 'Qué tocar',
+  'Instruction {n}': 'Indicación {n}',
 };
