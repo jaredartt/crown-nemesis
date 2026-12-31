@@ -38,7 +38,7 @@ A change the owner asks for is meant to end up live. If this session works on a 
 - The logo is one piece (`.lockup` in `index.html`), identical on the loading screen and the menu, the version on the same line as "Nemesis".
 - Low-poly scenery, not smoothed high-poly.
 - Grounding, as good games do it: heavy things go into the ground (no rounded edge resting on top); the sun's shadow map gives the shadow, with as little bias as avoids acne (too much detaches it); contact shade is thin, faint and only where the two touch, never a wide dark halo. Check by looking close up from low down.
-- The sky below the island is laid flat (`sky.ts`): wrapped round like the sky above, it smeared into streaks under the hand (0.93).
+- Below the island is a sea of cloud seen from above, drawn in the shader from noise (`sky.ts`, `clouds.ts`), flat and hazing into the distance. Never wrap or lay the sky photographs there: wrapped they smeared into streaks (0.93), and laid flat their side-view clouds looked like a wall behind the island (the owner hated it, 0.97).
 - The camera never moves with the mouse.
 - The menu and every match start at the beginning of day.
 - In the iPhone home-screen app the status bar is solid (`default`, tinted by theme-color), so the game reaches the bottom; `black-translucent` left an empty strip there (0.85, on trial until the owner has seen it).
