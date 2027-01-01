@@ -1276,7 +1276,7 @@ ul { list-style: none; }
   .guide.right .coach::before { left: auto; right: -8px; clip-path: polygon(100% 50%, 0 0, 0 100%); }
   .coach p { font-size: 0.84rem; line-height: 1.38; }
 }
-@keyframes beckon { 50% { box-shadow: 0 0 28px 12px rgba(255, 216, 116, 0.9); scale: 1.05; } }
+@keyframes beckon { 50% { box-shadow: 0 0 18px 5px rgba(255, 216, 116, 0.65); scale: 1.015; } }
 /* what to press glows gold; the rest is grayed. The tray's pieces are cut to their slant, so their glow is on what is round them */
 .hand .slot.coach-card .card { animation: beckon 1.3s ease-in-out infinite; }
 .hand .slot.coach-off { filter: grayscale(1) brightness(0.55); }

@@ -6,7 +6,6 @@ import type { CardDef, Ctx, GameEvent, GameState, Side, VfxName } from '../engin
 import { arrowGeometry } from './arrow';
 import { SLOTS, cardFx, slotFx, statusFx, type SlotKey } from '../data/fx';
 import { useApp } from '../store/app';
-import { Backdrop } from './backdrop';
 import { Focus, FRONT_LAYER } from './focus';
 import { Glow } from './glow';
 import { setGrade } from './grade';
@@ -128,10 +127,6 @@ export class Stage {
   private height = 5;
   ctx!: Ctx;
   duels = true;
-  private backdrop = new Backdrop();
-  private handheld = matchMedia('(pointer: coarse)').matches;
-  private still3d = false; // a fight wants the world held
-  private kept = false; // and it has been
   on: StageEvents = { hover: () => {}, click: () => {}, hold: () => false, release: () => {}, cancel: () => {}, grab: () => null, lift: () => {}, drop: () => {}, banner: () => {}, duel: () => {} };
   turnText: [string, string] = ['Your turn', "Rival's turn"]; // what the banner says for each side
   backs: (string | undefined)[] = []; // the card back of each side
@@ -271,8 +266,6 @@ export class Stage {
     const ratio = this.renderer.getPixelRatio();
     this.glow.setSize(w * ratio, h * ratio);
     this.focus.setSize(this.renderer.domElement.width, this.renderer.domElement.height);
-    this.backdrop.setSize(this.renderer.domElement.width, this.renderer.domElement.height);
-    this.kept = false;
     this.rig.resize(w, h);
     // the phone was turned, or the window reshaped
     if (this.island && this.tall() !== this.snug) this.buildLand();
@@ -284,7 +277,6 @@ export class Stage {
     this.fx.dispose();
     this.glow.dispose();
     this.focus.dispose();
-    this.backdrop.dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();
     this.popups.remove();
@@ -312,21 +304,13 @@ export class Stage {
     for (const [uid, token] of this.tokens) {
       token.face.position.y = uid === this.picked ? 0.07 : 0.02;
     }
-    // behind a fight nothing is looked at: on a phone that frame is kept and laid down again, not drawn anew
-    if (this.still3d && this.kept) this.backdrop.show(this.renderer);
-    else {
-      this.draw();
-      // crystals bloom more after dark
-      const bloom = 0.95 + this.sky.night * 0.55;
-      if (this.fancy) this.glow.render(this.renderer, this.scene, this.rig.camera, bloom);
-      if (this.still3d) {
-        this.backdrop.keep(this.renderer);
-        this.kept = true;
-      }
-    }
+    this.draw();
+    // crystals bloom more after dark
+    const bloom = 0.95 + this.sky.night * 0.55;
+    if (this.fancy) this.glow.render(this.renderer, this.scene, this.rig.camera, bloom);
     for (const token of this.tokens.values()) token.pulse(this.time);
     // the training battle's square to tap, in step with the glow on its buttons (ui.css, 1.3s)
-    for (const mark of this.marks) if (mark.visible && mark.userData.press) mark.material.opacity = 0.6 - 0.32 * Math.cos((this.time / 1.3) * Math.PI * 2);
+    for (const mark of this.marks) if (mark.visible && mark.userData.press) mark.material.opacity = 0.3 - 0.3 * Math.cos((this.time / 1.3) * Math.PI * 2); // from the bare tile to a soft gold
     this.ambientFx();
     this.fx.tick(dt, this.rig.camera);
     this.fx.paint(true);
@@ -335,6 +319,7 @@ export class Stage {
     this.renderer.clearDepth();
     this.fx.paint(false);
     if (this.rig.cutting) this.dissolve();
+    this.fx.release();
   };
 
   /** Lay the frame just drawn over the view and let it fade: a cross-dissolve into whatever comes next. */
@@ -1252,7 +1237,6 @@ export class Stage {
   }
 
   private hideDim() {
-    this.still3d = false;
     this.dim.visible = false;
     this.dim.material.opacity = 0;
   }
@@ -1306,8 +1290,6 @@ export class Stage {
       const edge = this.project(new V((TOKEN / 2) * s, 0, 0).applyQuaternion(q).add(p));
       return { x: foot.x, y: foot.y, w: 2 * (edge.x - this.project(p).x) };
     };
-    this.still3d = this.handheld;
-    this.kept = false;
     hud();
     await Promise.all([this.showDim(), this.fly(a.group, poses.get(a.uid)!, 0.45, 0.3, easeOutSoft), this.fly(d.group, poses.get(d.uid)!, 0.45, 0.3, easeOutSoft)]);
     await this.tweens.wait(0.18);
