@@ -96,7 +96,9 @@ export class Effects {
   private async start() {
     if (!(await loadRuntime()) || this.disposed) return; // the game plays on without sparkle
     const context = effekseer.createContext();
+    this.release();
     context.init(this.renderer.getContext() as WebGLRenderingContext, { instanceMaxCount: 4000, squareMaxCount: 8000 });
+    this.release();
     // three.js keeps its own record of the graphics state, and is reset after we draw
     context.setRestorationOfStatesFlag(false);
     this.context = context;
@@ -107,9 +109,12 @@ export class Effects {
     if (!found) {
       found = this.load().then(async () => {
         if (!this.context) return null;
-        const effect = await loadFx(this.context, info);
+        this.release();
+        const loading = loadFx(this.context, info);
+        this.release();
+        const effect = await loading;
         if (effect) this.ready.set(info.id, effect);
-        this.renderer.state.reset();
+        this.release();
         return effect;
       });
       this.effects.set(info.id, found);
@@ -149,10 +154,22 @@ export class Effects {
   paint(ambient: boolean) {
     const context = this.context;
     if (!context || !this.live.size) return;
+    this.release();
     context.beginDraw();
     for (const [handle, life] of this.live) if (!!life.ambient === ambient) context.drawHandle(handle);
     context.endDraw();
-    this.renderer.state.reset();
+    this.release();
+  }
+
+  /**
+   * Let go of three.js's shape data before the effects library touches the graphics chip, and after it: the
+   * library loads into whatever vertex array is bound, and wrote its own corners into the one all the cards
+   * on the board share. They came out as slivers. Also called at the end of every frame, because effect
+   * files finish arriving between frames.
+   */
+  release() {
+    this.renderer.resetState();
+    (this.renderer.getContext() as WebGL2RenderingContext).bindVertexArray(null);
   }
 
   private spawn(info: FxInfo, at: THREE.Vector3, size: number, tint?: [number, number, number]) {

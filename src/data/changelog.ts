@@ -10,6 +10,15 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.101',
+    date: '2027-01-01',
+    notes: [
+      'Tutorial: the card to play grows much less, and the gold square fades softly from clear to lit.',
+      'On phones, the background during a fight now looks the same as on a computer.',
+      'Fixed cards on the board sometimes turning into coloured slivers.',
+    ],
+  },
+  {
     version: '0.100',
     date: '2026-12-31',
     notes: ['The tutorial is shorter: ten steps.'],
