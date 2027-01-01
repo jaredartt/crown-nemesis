@@ -14,12 +14,8 @@ const ANSWERS: ((s: GameState) => Action[])[] = [
   () => [{ type: 'summon', cardId: 'marin', x: 0, y: 4 }],
   () => [{ type: 'endTurn' }],
   (s) => [{ type: 'move', uid: id(s, 'marin'), x: 0, y: 2 }, { type: 'ability', uid: id(s, 'marin'), target: id(s, 'mako') }],
-  (s) => [{ type: 'attack', uid: id(s, 'dereo'), target: 90 }],
-  (s) => [{ type: 'attack', uid: id(s, 'mako'), target: id(s, 'cheneus') }],
+  (s) => [{ type: 'defend', uid: id(s, 'mako'), target: id(s, 'marin') }],
   () => [{ type: 'endTurn' }],
-  (s) => [{ type: 'defend', uid: id(s, 'marin'), target: id(s, 'mako') }],
-  () => [{ type: 'endTurn' }],
-  (s) => [{ type: 'cycle', cardId: s.players[0].hand[0] }],
   (s) => [{ type: 'move', uid: id(s, 'mako'), x: 1, y: 1 }, { type: 'attack', uid: id(s, 'mako'), target: id(s, 'aurelle') }],
 ];
 
@@ -27,6 +23,8 @@ describe('tutorial', () => {
   it('starts with nobody on the board but the rival queen', () => {
     expect(tutorialStart().units.map((u) => u.cardId)).toEqual(['aurelle']);
   });
+
+  it('is ten steps at most', () => expect(LESSONS.length).toBeLessThanOrEqual(10));
 
   it('can be played through exactly as written, and is won at the end', () => {
     let s = tutorialStart();
@@ -45,6 +43,5 @@ describe('tutorial', () => {
     }
     expect(next).toBe(ANSWERS.length);
     expect([s.phase, s.winner]).toEqual(['over', 0]);
-    expect(s.obstacles).toHaveLength(0);
   });
 });

@@ -21,7 +21,7 @@ const FACE = { x: 0.48, y: 0.29, zoom: 1.8 };
 export function words(ctx: Ctx) {
   const card = (id: string) => ctx.lib[id];
   return {
-    ...Object.fromEntries(['dereo', 'aurelle', 'mako', 'marin', 'cheneus', 'staccata'].map((id) => [id, cardName(card(id))])),
+    ...Object.fromEntries(['dereo', 'aurelle', 'mako', 'marin', 'cheneus'].map((id) => [id, cardName(card(id))])),
     makoMove: moveNameOf(card('mako'), faceOf(card('mako')).moveName),
     marinSpecial: specialsOf(ctx, card('marin')).find((p) => p.ability?.kind === 'ability')?.name ?? '',
     cost: card('mako').cost,
@@ -30,7 +30,6 @@ export function words(ctx: Ctx) {
     protect: tr('Protect'),
     confirm: tr('Confirm'),
     end: tr('End turn'),
-    swap: tr('Swap'),
   };
 }
 

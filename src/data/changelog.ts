@@ -10,6 +10,11 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.100',
+    date: '2026-12-31',
+    notes: ['The tutorial is shorter: ten steps.'],
+  },
+  {
     version: '0.99',
     date: '2026-12-31',
     notes: ['The life bars under the cards in a fight are back.', 'The “Your turn” and “Rival’s turn” banners are bigger.'],
