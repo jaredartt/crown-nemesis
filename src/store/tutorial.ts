@@ -35,8 +35,6 @@ export function tutorialLibrary(live: Library): Library {
   return out;
 }
 
-const ROCK = 90;
-
 export function tutorialStart(): GameState {
   let uid = 1;
   const unit = (cardId: string, owner: Side, x: number, y: number, life = DEFAULT_LIBRARY[cardId].life): Unit => ({
@@ -51,11 +49,11 @@ export function tutorialStart(): GameState {
     winner: null,
     players: [
       { coins: 2, hand: ['mako', 'marin', 'shu', 'keidos'], deck: deck(['solenne', 'eva', 'fey', 'lium', 'dorme']), cycles: 0, kingId: 'dereo' },
-      { coins: 5, hand: ['cheneus', 'staccata'], deck: [], cycles: 0, kingId: 'aurelle' },
+      { coins: 5, hand: ['cheneus'], deck: [], cycles: 0, kingId: 'aurelle' },
     ],
     // only the rival's queen is out, as when you are second to the table; she is already worn down
     units: [unit('aurelle', 1, 1, 0, 30)],
-    obstacles: [{ uid: ROCK, kind: 'rock', x: 2, y: 4, w: 1, h: 1, life: 25 }],
+    obstacles: [],
     nextUid: 100,
     seed: 1,
   };
@@ -68,8 +66,7 @@ export type Order =
   | { do: 'king'; tile: At }
   | { do: 'summon'; card: string; tile: At }
   | { do: 'end' }
-  | { do: 'swap' }
-  | { do: 'attack' | 'ability' | 'defend'; who: string; on: string | number; from?: At }; // on: a card, or the rock
+  | { do: 'attack' | 'ability' | 'defend'; who: string; on: string; from?: At };
 
 export interface Lesson {
   /** said by Wuzu when the step begins; {mako} and the like are filled in with the names as they are now */
@@ -86,8 +83,6 @@ export const PRESS = {
   king: 'Drag {it} from the bottom onto the glowing tile.',
   summon: 'Drag {it} onto the glowing tile.',
   end: 'Tap {end}.',
-  pickCard: 'Tap a card you don’t want.',
-  swap: 'Now tap {swap}.',
   pickUnit: 'Tap {it} on the board.',
   walk: 'Tap {move} to walk.',
   walkTo: 'Now tap the glowing tile to walk there.',
@@ -96,7 +91,6 @@ export const PRESS = {
   ability: 'Tap {it}, the special move.',
   protect: 'Tap {protect}.',
   aim: 'Now tap {it}.',
-  rock: 'Now tap the rock.',
   confirm: 'Tap {confirm}.',
 };
 
@@ -108,13 +102,13 @@ function wants(o: Order) {
     if (o.do === 'king') return a.type === 'placeKing' && a.x === o.tile[0];
     if (o.do === 'summon') return a.type === 'summon' && a.cardId === o.card && a.x === o.tile[0] && a.y === o.tile[1];
     if (o.do === 'end') return a.type === 'endTurn';
-    if (o.do === 'swap') return a.type === 'cycle';
     const type = o.do === 'defend' ? 'defend' : o.do;
-    return a.type === type && 'uid' in a && a.uid === uidOf(s, o.who) && 'target' in a && a.target === (typeof o.on === 'number' ? o.on : uidOf(s, o.on));
+    return a.type === type && 'uid' in a && a.uid === uidOf(s, o.who) && 'target' in a && a.target === uidOf(s, o.on);
   };
 }
 const act = (order: Order) => ({ order, wants: wants(order) });
 
+/** Ten steps at most (the owner's limit). */
 export const LESSONS: Lesson[] = [
   {
     text: 'Hi, I’m Wuzu! Let’s learn to play. This is your king, {dereo}: if your king falls, you lose. Beat the rival queen, {aurelle}, at the top, and you win!',
@@ -134,9 +128,8 @@ export const LESSONS: Lesson[] = [
     text: 'The rival played {cheneus}! On your turn a card can walk, then act. Walk {mako} up close, then attack with {makoMove}.',
     ...act({ do: 'attack', who: 'mako', on: 'cheneus', from: [1, 2] }),
   },
-  { text: 'Great hit! The red number on an attack is its damage. An enemy that can reach you hits back.' },
   {
-    text: '{marin} can heal your cards. Let’s bring {marin} in too.',
+    text: 'Great hit! The red number is its damage, and enemies in reach hit back. {marin} can heal, so let’s bring {marin} in too.',
     ...act({ do: 'summon', card: 'marin', tile: [0, 4] }),
   },
   {
@@ -144,41 +137,21 @@ export const LESSONS: Lesson[] = [
     ...act({ do: 'end' }),
     rival: (s) => [{ type: 'ability', uid: uidOf(s, 'cheneus'), target: uidOf(s, 'mako') }, { type: 'endTurn' }],
   },
-  { text: '{cheneus} set {mako} on fire! A burned card gets hurt every time it attacks. Healing cures it.', who: 'mako' },
   {
-    text: 'Let’s heal {mako} with {marinSpecial}, the special move of {marin}. Every card’s moves are under {action}. Walk closer first.',
+    text: '{cheneus} set {mako} on fire, and a burned card gets hurt when it attacks! Heal {mako} with {marinSpecial}, under {action}. Walk closer first.',
     ...act({ do: 'ability', who: 'marin', on: 'mako', from: [0, 2] }),
   },
   {
-    text: 'All better! Rocks block the way, but you can break them. {dereo} is right next to this one.',
-    ...act({ do: 'attack', who: 'dereo', on: ROCK }),
-  },
-  {
-    text: 'Boom! Each card acts once a turn, and {mako} still can. Finish off {cheneus}!',
-    ...act({ do: 'attack', who: 'mako', on: 'cheneus' }),
-  },
-  {
-    text: 'Great turn! Now end it.',
-    ...act({ do: 'end' }),
-    rival: () => [{ type: 'summon', cardId: 'staccata', x: 2, y: 0 }, { type: 'endTurn' }],
-  },
-  {
-    text: 'Here comes {staccata}, a knight! With {protect}, a card shields a neighbor, who takes less damage. Shield {mako} with {marin}.',
-    ...act({ do: 'defend', who: 'marin', on: 'mako' }),
+    text: 'All better! {mako} can still act. With {protect}, a card shields a neighbor, who takes less damage. Shield {marin}.',
+    ...act({ do: 'defend', who: 'mako', on: 'marin' }),
   },
   {
     text: 'Shields up! End your turn and watch.',
     ...act({ do: 'end' }),
-    rival: (s) => [{ type: 'move', uid: uidOf(s, 'staccata'), x: 2, y: 2 }, { type: 'attack', uid: uidOf(s, 'staccata'), target: uidOf(s, 'mako') }, ...pass()],
+    rival: (s) => [{ type: 'move', uid: uidOf(s, 'cheneus'), x: 0, y: 1 }, { type: 'attack', uid: uidOf(s, 'cheneus'), target: uidOf(s, 'marin') }, ...pass()],
   },
-  { text: 'The shield softened the blow: a quarter less damage. Well done!' },
   {
-    text: 'Don’t like a card in your hand? Once a turn you can {swap} it for a new one.',
-    ...act({ do: 'swap' }),
-  },
-  { text: 'Press and hold any card to read all about it. Pinch or scroll to zoom in.' },
-  {
-    text: 'The rival queen is wide open! Walk {mako} up to {aurelle} and finish it!',
+    text: 'The shield softened the blow! The rival queen is wide open: walk {mako} up to {aurelle} and finish it!',
     ...act({ do: 'attack', who: 'mako', on: 'aurelle', from: [1, 1] }),
   },
 ];

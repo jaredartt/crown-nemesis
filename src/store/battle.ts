@@ -320,7 +320,7 @@ export interface Press {
   it?: string;
   tile?: [number, number]; // on the board
   hand?: string[]; // cards in your hand
-  button?: 'move' | 'action' | 'attack' | 'ability' | 'defend' | 'confirm' | 'end' | 'swap';
+  button?: 'move' | 'action' | 'attack' | 'ability' | 'defend' | 'confirm' | 'end';
 }
 
 export function coachPress(): Press | null {
@@ -335,8 +335,6 @@ export function coachPress(): Press | null {
   }
   if (o.do === 'summon') return { say: PRESS.summon, it: cardName(card(o.card)), hand: [o.card], tile: o.tile };
   if (o.do === 'end') return { say: PRESS.end, button: 'end' };
-  if (o.do === 'swap')
-    return sel?.kind === 'hand' ? { say: PRESS.swap, button: 'swap', hand: [sel.cardId] } : { say: PRESS.pickCard, hand: shown.players[0].hand };
 
   const unit = shown.units.find((u) => u.owner === 0 && u.cardId === o.who);
   if (!unit) return null;
@@ -350,9 +348,9 @@ export function coachPress(): Press | null {
       ? { say: PRESS.attack, it: moveNameOf(card(o.who), faceOf(card(o.who)).moveName), button: 'attack' }
       : { say: PRESS.ability, it: specialsOf(ctx, card(o.who)).find((p) => p.ability?.kind === 'ability')?.name ?? '', button: 'ability' };
   }
-  const aim = typeof o.on === 'number' ? shown.obstacles.find((x) => x.uid === o.on) : shown.units.find((u) => u.cardId === o.on);
+  const aim = shown.units.find((u) => u.cardId === o.on);
   if (sel.mode === 'protect' || sel.target === null)
-    return aim ? { say: typeof o.on === 'number' ? PRESS.rock : PRESS.aim, it: typeof o.on === 'number' ? undefined : cardName(card(o.on)), tile: [aim.x, aim.y] } : null;
+    return aim ? { say: PRESS.aim, it: cardName(card(o.on)), tile: [aim.x, aim.y] } : null;
   return { say: PRESS.confirm, button: 'confirm' };
 }
 

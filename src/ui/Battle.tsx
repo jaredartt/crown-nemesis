@@ -139,8 +139,8 @@ export function Battle({ stage }: { stage: Stage }) {
   const unread = useUnread();
   const lesson = coach ? LESSONS[coach.step] : null;
   const turnsLeft = shown?.phase === 'play' && ctx.rules.turnLimit > 0 ? ctx.rules.turnLimit - shown.turn + 1 : 0;
-  // training keeps Swap out of sight until Wuzu gets to it
-  const swapKnown = !coach || coach.step >= LESSONS.findIndex((l) => l.order?.do === 'swap');
+  // training leaves Swap out: ten steps have no room for it
+  const swapKnown = !coach;
   const presenting = useIntro((s) => !!s.intro);
   const press = useCoachPress();
   // in the training battle every card but the one asked for is grayed
